@@ -71,6 +71,7 @@ class Player {
   async tap(selector) {
     const el = this.page.locator(selector);
     await el.waitFor({ state: 'visible' });
+    if (selector === '#btn-noon') await this.page.waitForSelector('#btn-noon:not([disabled])', { timeout: 3000 }); // Noon wakes a moment after a dawn opens
     assert.equal(await el.isEnabled(), true, `${selector} is enabled`);
     const box = await el.boundingBox();
     const x = box.x + box.width / 2;
@@ -257,8 +258,16 @@ async function fullPath(browser, base, profile, notes) {
   assert.match(await p.noon(), /Today: \$9k/);
   assert.equal(await page.locator('#btn-retry').isVisible(), false, 'no retry in the run');
   assert.match(await p.text('#bank'), /Bank \$9k/);
-  await p.tap('#btn-next');
+  {
+    // a double tap on "Night falls" must not also press Noon on the dawn it opens
+    const box = await page.locator('#btn-next').boundingBox();
+    const x = box.x + box.width * 0.8;
+    const y = box.y + box.height / 2;
+    if (profile.touch) { await page.touchscreen.tap(x, y); await page.touchscreen.tap(x, y); } else await page.mouse.dblclick(x, y);
+  }
   await p.dawn('Dawn 9');
+  await page.waitForTimeout(400);
+  assert.equal(await page.locator('#app').getAttribute('data-phase'), 'dawn', 'still at dawn after the double tap');
   await p.layout(`${tag} Dawn 9`);
   await p.tap('#btn-noonview');
   assert.match(await p.text('#status'), /HITS THE LODGE/);

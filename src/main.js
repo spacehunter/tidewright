@@ -59,6 +59,10 @@ function openDawn(state, storm) {
   game.message = '';
   game.result = null;
   game.phase = 'dawn';
+  // a second tap meant for the button that brought us here must not press Noon on the new dawn
+  const opened = {};
+  game.justOpened = opened;
+  setTimeout(() => { if (game.justOpened === opened) { game.justOpened = null; render(); } }, 700 / speed);
   render();
 }
 
@@ -149,7 +153,7 @@ function toggleView(view) {
 }
 
 async function pressNoon() {
-  if (game.phase !== 'dawn') return;
+  if (game.phase !== 'dawn' || game.justOpened) return;
   const pre = cloneState(game.state);
   const post = cloneState(game.state);
   game.selected = null;
@@ -520,7 +524,7 @@ function render() {
     btn.disabled = busy;
     btn.setAttribute('aria-pressed', String(game.view === view));
   }
-  $('btn-noon').disabled = busy;
+  $('btn-noon').disabled = busy || Boolean(game.justOpened);
 }
 
 function drawResult() {
