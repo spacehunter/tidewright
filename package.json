@@ -1,0 +1,9 @@
+{
+  "name": "tidewright",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "serve": "npx serve -l 5180 .",
+    "check": "node tools/solve.mjs"
+  }
+}
