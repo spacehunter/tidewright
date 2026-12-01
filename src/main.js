@@ -85,9 +85,9 @@ function frame(now) {
   perf.frames++;
   perf.lastTimes.push(dt * 1000); if (perf.lastTimes.length > 1200) perf.lastTimes.shift();
   // if the machine cannot keep up, give up some sharpness before giving up smoothness
-  if (perf.frames > 90) {
+  if (perf.frames > 30) {
     perf.slow = dt > 1 / 45 ? perf.slow + 1 : Math.max(0, perf.slow - 0.5);
-    if (perf.slow > 45) { perf.slow = 0; renderer.easeOff(); }
+    if (perf.slow > 24) { perf.slow = 0; renderer.easeOff(); }
   }
 }
 

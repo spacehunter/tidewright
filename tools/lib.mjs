@@ -31,7 +31,9 @@ export async function launch(extraArgs = []) {
   const where = process.env.PLAYWRIGHT || process.env.HARNESS_PLAYWRIGHT || 'playwright';
   const require = createRequire(import.meta.url);
   const { chromium } = require(where);
-  return chromium.launch({ args: ['--use-gl=angle', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=user-gesture-required', ...extraArgs] });
+  // TW_CHROME_ARGS adds flags, e.g. "--use-angle=swiftshader" to force software GL
+  const more = (process.env.TW_CHROME_ARGS || '').split(' ').filter(Boolean);
+  return chromium.launch({ args: ['--use-gl=angle', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=user-gesture-required', ...more, ...extraArgs] });
 }
 
 // Which GPU is drawing, as the page sees it.
