@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tidewright</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">
+    { "imports": { "three": "./vendor/three/three.module.js" } }
+  </script>
+</head>
+<body>
+  <canvas id="view" aria-label="Tidewright harbour diorama"></canvas>
+
+  <div id="hud" hidden>
+    <div class="hud-left">
+      <div id="level-name" class="title"></div>
+      <div id="level-hint" class="hint"></div>
+    </div>
+    <div class="hud-right">
+      <div class="storm" title="Each time the tide turns costs one tide. The storm arrives when they run out.">
+        <span class="storm-label">Storm in</span>
+        <span id="storm-pips" class="pips"></span>
+        <span id="storm-left" class="storm-left"></span>
+      </div>
+      <div class="buttons">
+        <button id="btn-undo" title="Undo (Z)">Undo <kbd>Z</kbd></button>
+        <button id="btn-restart" title="Restart (R)">Restart <kbd>R</kbd></button>
+        <button id="btn-levels" title="Levels (Esc)">Levels</button>
+      </div>
+    </div>
+    <div id="tide-dir" class="tide-dir"></div>
+    <div class="controls">Drag the moon (or anywhere) left and right &middot; <kbd>&larr;</kbd><kbd>&rarr;</kbd> / <kbd>A</kbd><kbd>D</kbd> move it one notch</div>
+  </div>
+
+  <div id="menu" class="overlay">
+    <div class="panel wide">
+      <h1>Tidewright</h1>
+      <p class="sub">Move the moon. Move the sea. Bring every boat home before the storm.</p>
+      <div id="chapters"></div>
+    </div>
+  </div>
+
+  <div id="result" class="overlay" hidden>
+    <div class="panel">
+      <h2 id="result-title"></h2>
+      <p id="result-text"></p>
+      <div id="result-shells" class="shells"></div>
+      <div class="buttons">
+        <button id="result-undo">Undo <kbd>Z</kbd></button>
+        <button id="result-retry">Restart <kbd>R</kbd></button>
+        <button id="result-next" class="primary">Next <kbd>Enter</kbd></button>
+        <button id="result-levels">Levels</button>
+      </div>
+    </div>
+  </div>
+
+  <noscript><p class="noscript">Tidewright needs JavaScript and WebGL.</p></noscript>
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>
