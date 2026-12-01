@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<title>Powder Keg: plain prototype</title>
+<link rel="stylesheet" href="src/style.css">
+</head>
+<body>
+<main id="app" data-phase="loading">
+  <header id="top">
+    <div id="titlebar">
+      <h1 id="title">Powder Keg</h1>
+      <span id="subtitle"></span>
+      <span id="bank"></span>
+    </div>
+    <p id="note"></p>
+  </header>
+
+  <section id="boardwrap" aria-label="The mountain">
+    <p id="caption"></p>
+    <div id="board"></div>
+  </section>
+
+  <div id="bottom">
+    <section id="dawnpanel">
+      <p id="status" aria-live="polite"></p>
+      <div class="row">
+        <div id="charges" aria-label="Charges left"></div>
+        <button id="btn-back" type="button" class="btn">Take back</button>
+        <button id="btn-fire" type="button" class="btn primary">Fire charge</button>
+      </div>
+      <div class="row">
+        <button id="btn-noonview" type="button" class="btn toggle">Noon view</button>
+        <button id="btn-tomorrow" type="button" class="btn toggle">Tomorrow</button>
+        <button id="btn-noon" type="button" class="btn noon">NOON</button>
+      </div>
+      <div id="legend" aria-label="Legend">
+        <span><i class="sw snow0"></i>settled</span>
+        <span><i class="sw snow1"></i>loaded</span>
+        <span><i class="sw snow2"></i>PRIMED</span>
+        <span><i class="sw deb"></i>debris</span>
+        <span><b class="flk">&#10052;</b>tonight</span>
+        <span><b class="num">3</b>size</span>
+      </div>
+    </section>
+
+    <section id="resultpanel" class="off">
+      <div id="runs"></div>
+      <p id="resulttext"></p>
+      <div class="row">
+        <button id="btn-retry" type="button" class="btn">Retry this dawn</button>
+        <button id="btn-next" type="button" class="btn primary">Next dawn</button>
+      </div>
+    </section>
+  </div>
+
+  <section id="summary" hidden>
+    <h2 id="sumtitle">The run</h2>
+    <p id="sumlodge"></p>
+    <p id="sumbank"></p>
+    <div id="sumdays"></div>
+    <p id="sumbest"></p>
+    <div class="row">
+      <button id="btn-again" type="button" class="btn primary">Play the run again</button>
+    </div>
+    <div class="row">
+      <button id="btn-restart" type="button" class="btn">Start over from Dawn 1</button>
+    </div>
+  </section>
+</main>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

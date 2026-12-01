@@ -43,7 +43,7 @@ test('Dawn 3: the tower is one cell away, and only two plans leave tomorrow clea
 test('the connected run starts on the Dawn 8 board with the season’s storms', () => {
   assert.equal(RUN.storms.length, 3);
   assert.equal(RUN.notes.length, RUN.storms.length);
-  assert.equal(stormText(RUN.storms[0]), 'west wind on the Gully and Horn (D, E), and snow on the Face (C, B2, D2)');
+  assert.equal(stormText(RUN.storms[0]), 'west wind (D, E) + Face (C, B2, D2)');
   const s = runStartState();
   assert.equal(s.snow.slice(0, 20).filter((x) => x === 2).length, 4, 'four cells are primed');
   assert.equal(s.snow.slice(0, 20).every((x) => x >= 1), true, 'every cell is loaded');
