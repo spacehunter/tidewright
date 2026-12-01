@@ -2,6 +2,15 @@
 
 OpenGame Game Jam #1, Puzzle & casual track. Desktop browser, mouse + keyboard. Story: see `STORYBOARD.md`.
 
+## What the judges score (opengame.io/jam#scoring: five criteria, equal weight)
+| Criterion | Our answer | How we check it |
+|-----------|-----------|-----------------|
+| Creativity & originality | You never touch a boat: you move the moon, and the sea does the rest. Flood carries boats in, ebb pulls them out, terrain becomes a ratchet. | Each chapter adds one twist to the tide, not a new genre. |
+| Depth | 24 solver-checked levels; conflicting boats (deep keel vs tall mast), locks, currents, two moons; 3-shell par per level as a reason to replay. | `tools/solve.mjs` par and budget on every level; no level ships with a trivial or wiggle solution. |
+| Fun | Playable in the first second (boots straight into level 1), one drag solves it, instant undo, short levels, a visible storm clock. | Timed first-minute playtests; time to first boat home under 15 s. |
+| Performance | Static files, ~2 MB of vendored three.js, no loading screen, 60 fps target. MSAA off on software renderers, resolution drops if fps < 45. | Playtest measures time to first frame at the jam's 5 window sizes and fps over 10 s at 1920x1080. Budget: < 10 MB total, playable < 2 s. |
+| Visual fidelity | Painted dusk/night diorama, moonlight on moving water, storm wall, lantern glow; every layer swappable for ComfyUI paintings in one style. | Same-camera before/after shots per art pass, judged blind; keep only what wins. |
+
 ## Core rules
 - **Moon → tide.** The moon rides a fixed arc across the sky with one notch per tide level (0 to 6). Its
   height *is* the tide: low on the left horizon is low water, high on the right is high water. The sea follows
@@ -46,10 +55,13 @@ are drawn to scale against the tide gauge, so a player can read every rule from 
 come from local ComfyUI (style in `art/STYLE.md`) and replace the greybox layer by layer.
 
 ## Audio plan
-WebAudio only, generated in the browser, no files to license: a soft sea bed (filtered noise, swells
-louder with high tide), a glassy chime per tide notch pitched with the tide, wood creak when boats drift,
-a harbour bell on mooring, rising thunder as the storm closes in, a short phrase on win. Mute toggle (M);
-audio starts only after the first click.
+The organisers say sound matters most and procedural sound often sounds thin, so the sea, wood and bells are
+real recordings (CC0, credited in `LICENSES.md`) or generated sound effects, with light WebAudio processing on
+top: a sea bed that swells louder at high tide, a glassy chime per tide notch pitched with the tide, wood creak
+when boats drift, a harbour bell on mooring, thunder that grows as the storm closes, a short musical phrase on
+win and a quiet night-time score per chapter. Opus files, small, streamed after the first frame. Mute toggle
+(M); audio starts only after the first input. (The jam's ElevenLabs sponsor track could cover the sound
+effects and voice lines; that needs Joe's account and is his call.)
 
 ## Milestones
 | | Dates | Deliverable |
@@ -58,4 +70,4 @@ audio starts only after the first click.
 | M2 | Dec 2 – Dec 4 | Chapter 1 complete (6 levels, multi-boat), storyboard approved, first painted layers in game |
 | M3 | Dec 5 – Dec 7 | Locks and currents (chapters 2–3, 12 levels), story panels between chapters |
 | M4 | Dec 8 – Dec 10 | Twin moons (chapter 4), audio, juice, full playtest pass and tuning |
-| M5 | Dec 11 – Dec 12 | Polish, perf on low-end GPUs, credits/licences, **upload Dec 12** (buffer to the Dec 18 close) |
+| M5 | Dec 11 – Dec 12 | Polish, perf on low-end GPUs, credits/licences, `opengame check`, private preview played, **upload Dec 12** (buffer to the Dec 18 close) |
