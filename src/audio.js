@@ -14,7 +14,7 @@ export class SeaSound {
     this.muted = false;
     this.voices = [];
     this.lastBoom = 0;
-    this.level = { wash: 0, pour: 0, boom: 0 };
+    this.level = { wash: 0, pour: 0, boom: 0, booms: 0 };
   }
 
   start() {
@@ -59,7 +59,7 @@ export class SeaSound {
     if (!ctx || ctx.state !== 'running') return;
     const t = ctx.currentTime, st = sea.stats;
     const run = Math.min(1, Math.sqrt(Math.max(0, st.energy)) * 6.5); // 0 still .. 1 a thrown wave
-    this.wash.g.gain.setTargetAtTime(0.012 + 0.34 * run, t, 0.06);
+    this.wash.g.gain.setTargetAtTime(0.012 + 0.44 * run, t, 0.06);
     this.wash.f.frequency.setTargetAtTime(330 + 2500 * run * run, t, 0.08);
     this.deep.g.gain.setTargetAtTime(0.5 * run, t, 0.1);
     this.hiss.g.gain.setTargetAtTime(0.05 * run * run, t, 0.1);
@@ -84,7 +84,7 @@ export class SeaSound {
 
   boom(strength) {
     const ctx = this.ctx, t = ctx.currentTime;
-    this.level.boom = strength;
+    this.level.boom = strength; this.level.booms++;
     const o = ctx.createOscillator(), g = ctx.createGain();
     o.type = 'sine';
     o.frequency.setValueAtTime(82, t); o.frequency.exponentialRampToValueAtTime(38, t + 0.5);
@@ -118,7 +118,7 @@ export class SeaSound {
     vib.frequency.value = 4.6 + 0.3 * i;
     vibAmt.gain.setValueAtTime(0, t); vibAmt.gain.linearRampToValueAtTime(9, t + 3.5); // cents
     vib.connect(vibAmt); vib.start(t);
-    const mix = ctx.createGain(); mix.gain.value = 0.22;
+    const mix = ctx.createGain(); mix.gain.value = 0.9;
     const oscs = [];
     for (const [type, mul, cents, gain] of [['sawtooth', 1, -5, 1], ['sawtooth', 1, 6, 0.8], ['triangle', 2, 2, 0.25]]) {
       const o = ctx.createOscillator(), g = ctx.createGain();
