@@ -1,0 +1,1557 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<title>Powder Keg: plain prototype</title>
+<style>
+/* Powder Keg plain prototype: flat squares, daylight contrast, portrait first. */
+:root {
+  --ink: #101c28;
+  --line: #8fa2b5;
+  --settled: #ffffff;
+  --loaded: #f7b500;
+  --primed: #d42a1b;
+  --apron: #d3dde7;
+  --forest: #14532d;
+  --flat: #cdbb97;
+  --green: #2fae5a;
+  --blue: #1f66d1;
+  --black: #191d22;
+  --lift: #6d28d9;
+  --lodge: #7a3410;
+  --debris: #4f6377;
+  --accent: #0b5cad;
+}
+* { box-sizing: border-box; }
+html {
+  height: 100%;
+  touch-action: manipulation; /* no double-tap zoom */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+body {
+  margin: 0;
+  min-height: 100%;
+  background: #eef2f6;
+  color: var(--ink);
+  font: 14px/1.3 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+button { font: inherit; color: inherit; touch-action: manipulation; }
+[hidden] { display: none !important; }
+
+#app {
+  height: 100vh;
+  height: 100dvh;
+  min-height: 560px;
+  max-width: 500px;
+  margin: 0 auto;
+  padding: max(6px, env(safe-area-inset-top)) 8px max(6px, env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  background: #fff;
+}
+
+/* ---- header ---- */
+#titlebar { display: flex; align-items: baseline; gap: 8px; }
+#title { margin: 0; font-size: 19px; line-height: 1.15; font-weight: 800; }
+#subtitle { flex: 1; font-size: 12px; font-weight: 600; color: #3c4d5e; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#bank { font-size: 15px; font-weight: 800; white-space: nowrap; }
+#note { margin: 2px 0 0; font-size: 13.5px; line-height: 1.28; min-height: 3.84em; }
+#note b { font-weight: 800; }
+
+/* ---- board ---- */
+#boardwrap {
+  flex: 1 1 auto;
+  min-height: 0;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-height: calc(min(100vw, 500px) * 1.4);
+}
+#caption {
+  margin: 0;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--accent);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#caption.tomorrow { background: var(--accent); color: #fff; }
+#caption.noonview { background: #101c28; color: #fff; }
+#board {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  grid-template-rows: repeat(4, 1fr) 4px repeat(3, 1fr);
+  gap: 3px;
+  padding: 3px;
+  background: #5c6f82;
+  border-radius: 6px;
+}
+#board.tomorrow { background: var(--accent); }
+#board.noonview { background: #101c28; }
+.divider { grid-column: 1 / -1; grid-row: 5; background: repeating-linear-gradient(90deg, #fff 0 8px, transparent 8px 14px); }
+
+.cell {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: var(--apron);
+  overflow: hidden;
+  cursor: default;
+  text-align: center;
+  line-height: 1;
+}
+.cell.snow0 { background: var(--settled); }
+.cell.snow1 { background: var(--loaded); cursor: pointer; }
+.cell.snow2 { background: var(--primed); color: #fff; cursor: pointer; }
+.cell .name { position: absolute; left: 3px; top: 2px; font-size: 10px; font-weight: 700; opacity: 0.6; }
+.cell.snow2 .name, .cell.dark .name { opacity: 0.85; }
+.cell .label {
+  position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%);
+  font-size: 12px; font-weight: 800; letter-spacing: 0.01em;
+}
+.cell.snow1 .label { color: #3a2900; }
+.cell .sub { display: block; font-size: 10.5px; font-weight: 700; margin-top: 2px; }
+.cell .arrow { position: absolute; left: 0; right: 0; bottom: 1px; font-size: 10px; font-weight: 700; opacity: 0.5; }
+.cell .arrow.side { font-size: 17px; opacity: 1; font-weight: 900; bottom: 0; }
+.cell .arrow.side.right { text-align: right; padding-right: 3px; }
+.cell .arrow.side.left { text-align: left; padding-left: 3px; }
+.cell .flake { position: absolute; right: 2px; top: 1px; font-size: 13px; font-weight: 800; color: var(--accent); }
+.cell.snow2 .flake { color: #fff; }
+.cell.fresh::after {
+  content: ''; position: absolute; inset: 0; border: 3px solid var(--accent); border-radius: 3px; pointer-events: none;
+}
+
+/* apron features */
+.cell.dark { color: #fff; }
+.cell.run-g { background: var(--green); }
+.cell.run-b { background: var(--blue); }
+.cell.run-k { background: var(--black); }
+.cell.forest { background: var(--forest); }
+.cell.flat { background: var(--flat); color: #4a3716; }
+.cell.lift { background: var(--lift); }
+.cell.lodge { background: var(--lodge); box-shadow: inset 0 0 0 3px #ffd400; }
+.cell.closed { background-image: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.55) 0 5px, transparent 5px 11px); }
+.cell.closed .label { background: #fff; color: var(--ink); padding: 1px 0; }
+.cell.out { background: #6b7280; background-image: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.4) 0 5px, transparent 5px 11px); }
+.cell.out .label, .cell.struck .label { background: #fff; color: #b0170b; padding: 1px 0; }
+.cell.struck { box-shadow: inset 0 0 0 4px var(--primed); }
+.cell .debris { position: absolute; left: 3px; right: 3px; bottom: 2px; display: flex; flex-direction: column-reverse; gap: 2px; }
+.cell .debris i { display: block; height: 5px; border-radius: 2px; background: var(--debris); box-shadow: 0 0 0 1px #fff; }
+
+/* slides: previews are dashed, real ones solid */
+.cell.rel::before {
+  content: ''; position: absolute; inset: 1px; border: 3px solid var(--ink); border-radius: 3px; pointer-events: none; z-index: 2;
+}
+.cell.rel.dashed::before { border-style: dashed; }
+.cell.snow2.rel::before { border-color: #fff; box-shadow: 0 0 0 1px var(--ink); }
+.cell .badge {
+  position: absolute; left: 50%; top: 50%; z-index: 3;
+  width: 26px; height: 26px; margin: -13px 0 0 -13px;
+  border-radius: 50%; border: 2.5px solid var(--ink); background: #fff; color: var(--ink);
+  font-size: 15px; font-weight: 900; line-height: 21px;
+}
+.cell .badge.dashed { border-style: dashed; }
+.cell .badge.hit { background: var(--primed); color: #fff; border-color: #fff; box-shadow: 0 0 0 2px var(--primed); }
+.cell .badge.stop::after {
+  content: ''; position: absolute; left: -5px; right: -5px; bottom: -8px; height: 4px; border-radius: 2px; background: var(--ink); box-shadow: 0 0 0 1px #fff;
+}
+.cell.has-badge .label { top: 2px; transform: none; font-size: 9.5px; left: auto; right: 3px; }
+.cell.has-badge.closed .label, .cell.has-badge.struck .label, .cell.has-badge.out .label { padding: 0 2px; }
+.cell.has-badge[data-snow='1'] .label, .cell.has-badge[data-snow='2'] .label,
+.cell.has-badge .sub, .cell.has-badge .arrow, .cell.struck .name, .cell.has-badge.closed .name { display: none; }
+.cell .mark {
+  position: absolute; right: 2px; bottom: 2px; z-index: 4;
+  width: 17px; height: 17px; border-radius: 50%; background: var(--ink); color: #ffd400;
+  font-size: 11px; font-weight: 900; line-height: 17px;
+}
+.cell.selected { box-shadow: inset 0 0 0 3px var(--ink); }
+
+/* ---- controls ---- */
+#bottom { display: grid; }
+#bottom > section { grid-area: 1 / 1; min-width: 0; }
+#bottom > section.off { visibility: hidden; pointer-events: none; }
+#status {
+  margin: 0;
+  height: 3.84em;
+  font-size: 13.5px;
+  line-height: 1.28;
+  font-weight: 600;
+}
+#status .warn { color: #b0170b; font-weight: 800; }
+.row { display: flex; gap: 6px; align-items: stretch; margin-top: 5px; }
+.btn {
+  flex: 1 1 0;
+  min-height: 46px;
+  padding: 4px 6px;
+  border: 2px solid var(--ink);
+  border-radius: 8px;
+  background: #fff;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.btn:disabled { opacity: 0.38; cursor: default; }
+.btn.primary { background: var(--ink); color: #fff; flex-grow: 1.6; }
+.btn.toggle[aria-pressed='true'] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.noon { background: #ffd400; flex-grow: 1.3; font-size: 16px; letter-spacing: 0.04em; }
+.btn:not(:disabled):active { transform: translateY(1px); filter: brightness(0.92); }
+#charges { display: flex; align-items: center; gap: 5px; padding: 0 2px; }
+#charges i { width: 17px; height: 17px; border-radius: 50%; border: 2.5px solid var(--ink); background: var(--ink); }
+#charges i.spent { background: #fff; }
+#legend { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 6px; margin-top: 6px; font-size: 11px; font-weight: 600; color: #2c3b4a; }
+#legend span { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
+#legend .sw { width: 12px; height: 12px; border-radius: 2px; border: 1px solid #5c6f82; display: inline-block; }
+#legend .sw.snow0 { background: var(--settled); }
+#legend .sw.snow1 { background: var(--loaded); }
+#legend .sw.snow2 { background: var(--primed); }
+#legend .sw.deb { background: var(--debris); height: 6px; }
+#legend .flk { color: var(--accent); font-size: 12px; }
+#legend .num { width: 14px; height: 14px; border: 1.5px solid var(--ink); border-radius: 50%; font-size: 9.5px; line-height: 11px; text-align: center; }
+
+/* ---- result ---- */
+#runs { display: flex; gap: 5px; }
+.pill { flex: 1; text-align: center; padding: 5px 2px; border-radius: 14px; font-size: 12.5px; font-weight: 800; color: #fff; border: 2px solid transparent; white-space: nowrap; }
+.pill.g { background: var(--green); border-color: var(--green); }
+.pill.b { background: var(--blue); border-color: var(--blue); }
+.pill.k { background: var(--black); border-color: var(--black); }
+.pill.shut { background: #fff; text-decoration: line-through; }
+.pill.g.shut { color: #1d7a3d; }
+.pill.b.shut { color: var(--blue); }
+.pill.k.shut { color: var(--black); }
+#resultpanel { display: flex; flex-direction: column; }
+#resultpanel .row { margin-top: auto; }
+#resulttext { margin: 6px 0 4px; font-size: 13.5px; line-height: 1.28; font-weight: 600; }
+#resulttext .big { font-size: 17px; font-weight: 900; }
+#resulttext .warn, #sumlodge.lost { color: #b0170b; font-weight: 800; }
+#resulttext .good { color: #17693a; font-weight: 800; }
+
+/* ---- summary ---- */
+#summary { flex: 1; display: flex; flex-direction: column; gap: 4px; padding-top: 4px; overflow-y: auto; }
+#summary h2 { margin: 0; font-size: 22px; }
+#summary p { margin: 4px 0; font-size: 15px; font-weight: 600; }
+#sumlodge { font-size: 19px !important; font-weight: 900 !important; color: #17693a; }
+#sumbank { font-size: 19px !important; font-weight: 900 !important; }
+#sumdays { display: grid; grid-template-columns: auto 1fr auto; gap: 6px 10px; padding: 8px; margin: 4px 0; border: 2px solid var(--line); border-radius: 8px; font-size: 14px; font-weight: 600; }
+#sumdays .money { text-align: right; font-weight: 900; }
+#sumdays .lost { color: #b0170b; }
+
+@media (min-width: 700px) {
+  body { font-size: 15px; }
+}
+@media (max-height: 660px) {
+  #app { gap: 3px; }
+  #title { font-size: 17px; }
+  #note, #status, #resulttext { font-size: 13px; }
+  .btn { min-height: 44px; }
+  .row { margin-top: 4px; }
+  #legend { margin-top: 4px; }
+}
+</style>
+</head>
+<body>
+<main id="app" data-phase="loading">
+  <header id="top">
+    <div id="titlebar">
+      <h1 id="title">Powder Keg</h1>
+      <span id="subtitle"></span>
+      <span id="bank"></span>
+    </div>
+    <p id="note"></p>
+  </header>
+
+  <section id="boardwrap" aria-label="The mountain">
+    <p id="caption"></p>
+    <div id="board"></div>
+  </section>
+
+  <div id="bottom">
+    <section id="dawnpanel">
+      <p id="status" aria-live="polite"></p>
+      <div class="row">
+        <div id="charges" aria-label="Charges left"></div>
+        <button id="btn-back" type="button" class="btn">Take back</button>
+        <button id="btn-fire" type="button" class="btn primary">Fire charge</button>
+      </div>
+      <div class="row">
+        <button id="btn-noonview" type="button" class="btn toggle">Noon view</button>
+        <button id="btn-tomorrow" type="button" class="btn toggle">Tomorrow</button>
+        <button id="btn-noon" type="button" class="btn noon">NOON</button>
+      </div>
+      <div id="legend" aria-label="Legend">
+        <span><i class="sw snow0"></i>settled</span>
+        <span><i class="sw snow1"></i>loaded</span>
+        <span><i class="sw snow2"></i>PRIMED</span>
+        <span><i class="sw deb"></i>debris</span>
+        <span><b class="flk">&#10052;</b>tonight</span>
+        <span><b class="num">3</b>size</span>
+      </div>
+    </section>
+
+    <section id="resultpanel" class="off">
+      <div id="runs"></div>
+      <p id="resulttext"></p>
+      <div class="row">
+        <button id="btn-retry" type="button" class="btn">Retry this dawn</button>
+        <button id="btn-next" type="button" class="btn primary">Next dawn</button>
+      </div>
+    </section>
+  </div>
+
+  <section id="summary" hidden>
+    <h2 id="sumtitle">The run</h2>
+    <p id="sumlodge"></p>
+    <p id="sumbank"></p>
+    <div id="sumdays"></div>
+    <p id="sumbest"></p>
+    <div class="row">
+      <button id="btn-again" type="button" class="btn primary">Play the run again</button>
+    </div>
+    <div class="row">
+      <button id="btn-restart" type="button" class="btn">Start over from Dawn 1</button>
+    </div>
+  </section>
+</main>
+<script>
+(() => {
+'use strict';
+// ---- src/rules.js ----
+// Powder Keg rules. Pure logic: no DOM, no timers, no randomness.
+// A port of the bot-checked rules model behind docs/powder_keg_deep_dive.html.
+// Cells are numbered row by row from the ridge: index = row * 5 + column.
+
+const COLS = 5;
+const ROWS = 7;
+const STEEP = 4; // rows 1-4 hold snow; rows 5-7 are the apron
+const N = COLS * ROWS;
+const LETTERS = 'ABCDE';
+const LANES = ['Nursery', 'Bowl', 'Face', 'Gully', 'Horn'];
+
+const RULES = Object.freeze({
+  loaded: 1,
+  primed: 2,
+  cap: 2, // snow never goes above primed
+  apronCost: 1, // each apron cell a slide enters costs it 1
+  forestExtra: 1, // standing forest costs 1 more
+  debrisCap: 2, // layers of debris a cell can hold
+  forestBreak: 3, // a slide entering forest at this size or more flattens it
+  towerDownDays: 2, // today and tomorrow
+  chargesPerDawn: 3, // charges do not keep
+  debrisSettle: 1, // layers lost per night off the pistes
+});
+
+const RUNS = Object.freeze({
+  g: Object.freeze({ name: 'Green', income: 2 }),
+  b: Object.freeze({ name: 'Blue', income: 3 }),
+  k: Object.freeze({ name: 'Black', income: 4 }),
+});
+const RUN_KEYS = Object.freeze(['g', 'b', 'k']);
+const FULL_DAY = RUN_KEYS.reduce((sum, k) => sum + RUNS[k].income, 0);
+
+// Where each start cell drains: | straight down, \ down-right, / down-left.
+const FALL_ROWS = [
+  '\\ | | | |', // row 1: A1 drains into B2
+  '| | | | /', //  row 2: E2 drains into D3
+  '| | | | |',
+  '| | | | |',
+  '| | | | |',
+  '| | | | |',
+  '| | | | |',
+];
+// . open ground, T forest, g/b/k ski runs, W lift tower, L lodge
+const APRON_ROWS = [
+  '. . T . .', // row 5
+  'g . T b k', // row 6
+  'g W L b k', // row 7
+];
+// Storm parts: the start cells each one hits.
+const STORM_CELLS = {
+  WW: ['D1', 'D2', 'D3', 'D4', 'E1', 'E2', 'E3', 'E4'], // west wind loads the east side
+  EW: ['A1', 'A2', 'A3', 'A4', 'B1', 'B2', 'B3', 'B4'], // east wind loads the west side
+  RG: ['A1', 'B1', 'C1', 'D1', 'E1', 'A2', 'B2', 'C2', 'D2', 'E2'], // ridge storm
+  LO: ['A3', 'B3', 'C3', 'D3', 'E3', 'A4', 'B4', 'C4', 'D4', 'E4'], // low storm
+  CF: ['C1', 'C2', 'C3', 'C4', 'B2', 'D2'], // the Face
+};
+
+const idx = (row, col) => row * COLS + col;
+const rowOf = (i) => Math.floor(i / COLS);
+const colOf = (i) => i % COLS;
+const cellName = (i) => LETTERS[colOf(i)] + (rowOf(i) + 1);
+const cellIndex = (name) => idx(parseInt(name.slice(1), 10) - 1, LETTERS.indexOf(name[0]));
+
+function buildMountain() {
+  const fall = new Array(N).fill(-1);
+  const feat = new Array(N).fill('.');
+  const runs = {};
+  for (let r = 0; r < ROWS; r++) {
+    const arrows = FALL_ROWS[r].split(/\s+/);
+    for (let c = 0; c < COLS; c++) {
+      const d = arrows[c] === '|' ? 0 : arrows[c] === '/' ? -1 : 1;
+      const nc = c + d;
+      fall[idx(r, c)] = r + 1 >= ROWS ? -1 : nc < 0 || nc >= COLS ? idx(r + 1, c) : idx(r + 1, nc);
+    }
+    if (r >= STEEP) {
+      const row = APRON_ROWS[r - STEEP].split(/\s+/);
+      for (let c = 0; c < COLS; c++) {
+        feat[idx(r, c)] = row[c];
+        if (RUN_KEYS.includes(row[c])) (runs[row[c]] = runs[row[c]] || []).push(idx(r, c));
+      }
+    }
+  }
+  // start cells that share a side (red spreads along these)
+  const neighbours = [];
+  for (let i = 0; i < N; i++) {
+    const r = rowOf(i);
+    const c = colOf(i);
+    const list = [];
+    if (r < STEEP) {
+      if (c > 0) list.push(idx(r, c - 1));
+      if (c < COLS - 1) list.push(idx(r, c + 1));
+      if (r > 0) list.push(idx(r - 1, c));
+      if (r < STEEP - 1) list.push(idx(r + 1, c));
+    }
+    neighbours.push(list);
+  }
+  return { fall, feat, runs, neighbours };
+}
+
+const MOUNTAIN = buildMountain();
+
+function newState() {
+  return {
+    snow: new Array(N).fill(0), // 0 settled, 1 loaded, 2 primed (start cells only)
+    debris: new Array(N).fill(0), // layers (apron cells only)
+    forest: MOUNTAIN.feat.map((f) => (f === 'T' ? 1 : 0)), // 1 while the trees stand
+    towerDown: 0, // days the lift stays out, today included
+    lodgeHit: false,
+    charges: RULES.chargesPerDawn,
+    day: 1,
+    bank: 0,
+  };
+}
+
+function cloneState(s) {
+  return {
+    snow: s.snow.slice(),
+    debris: s.debris.slice(),
+    forest: s.forest.slice(),
+    towerDown: s.towerDown,
+    lodgeHit: s.lodgeHit,
+    charges: s.charges,
+    day: s.day,
+    bank: s.bank,
+  };
+}
+
+// Everything that decides how the rest of a dawn can go.
+function stateKey(s) {
+  return `${s.snow.join('')}|${s.debris.join('')}|${s.forest.join('')}|${s.towerDown}|${s.charges}`;
+}
+
+// Build a state from four strings of snow digits, ridge row first, e.g. ['02200', ...].
+function stateFromRows(rows, extra = {}) {
+  const s = newState();
+  rows.forEach((row, r) => [...row].forEach((ch, c) => { s.snow[idx(r, c)] = Number(ch); }));
+  for (const [name, layers] of Object.entries(extra.debris || {})) s.debris[cellIndex(name)] = layers;
+  for (const name of extra.forestLost || []) s.forest[cellIndex(name)] = 0;
+  if (extra.towerDown) s.towerDown = extra.towerDown;
+  return s;
+}
+
+const canFire = (s, i) => rowOf(i) < STEEP && s.snow[i] >= RULES.loaded;
+
+// One slide: a charge on one cell, or the noon release of many.
+// Changes `s` and returns what happened.
+function slide(s, starts) {
+  const { fall, feat, neighbours } = MOUNTAIN;
+  const released = new Array(N).fill(false);
+  const stack = [];
+  const release = (i) => {
+    if (!released[i] && s.snow[i] >= RULES.loaded) {
+      released[i] = true;
+      stack.push(i);
+    }
+  };
+  // red spreads: a cell that lets go takes every primed neighbour with it
+  const spread = () => {
+    while (stack.length) {
+      const i = stack.pop();
+      for (const n of neighbours[i]) if (s.snow[n] >= RULES.primed) release(n);
+    }
+  };
+  for (const i of starts) release(i);
+  spread();
+  // every loaded or primed cell the slide flows into joins it (repeat until nothing new)
+  let changed = true;
+  while (changed) {
+    changed = false;
+    const inc = new Array(N).fill(0);
+    for (let i = 0; i < STEEP * COLS; i++) {
+      let out = inc[i];
+      if (inc[i] > 0 && !released[i] && s.snow[i] >= RULES.loaded) {
+        release(i);
+        spread();
+        changed = true;
+      }
+      if (released[i]) out += 1;
+      if (out > 0 && fall[i] >= 0) inc[fall[i]] += out;
+    }
+  }
+  // run it down the mountain
+  const log = {
+    released: [], // cells that let go
+    flow: new Array(N).fill(0), // slide size in each cell it passed (apron: size on entry)
+    stops: [], // apron cells where a tongue died
+    buried: [], // runs it entered
+    tower: false,
+    lodge: false,
+    forestLost: [],
+    deposits: [], // apron cells that gained a layer of debris
+    mass: 0, // number of cells that let go
+    offBottom: 0,
+  };
+  const inc = new Array(N).fill(0);
+  for (let i = 0; i < N; i++) {
+    if (rowOf(i) < STEEP) {
+      let out = inc[i];
+      if (released[i]) {
+        out += 1;
+        log.mass += 1;
+        log.released.push(i);
+        s.snow[i] = 0;
+      }
+      log.flow[i] = out;
+      if (out > 0) inc[fall[i]] += out;
+      continue;
+    }
+    let m = inc[i];
+    if (m <= 0) continue;
+    log.flow[i] = m;
+    const f = feat[i];
+    if (f === 'L') {
+      log.lodge = true;
+      s.lodgeHit = true;
+      log.stops.push(i);
+      continue;
+    }
+    if (f === 'W') {
+      log.tower = true;
+      s.towerDown = RULES.towerDownDays;
+    }
+    if (RUN_KEYS.includes(f) && !log.buried.includes(f)) log.buried.push(f);
+    let cost = RULES.apronCost + s.debris[i];
+    if (s.forest[i]) {
+      cost += RULES.forestExtra;
+      if (m >= RULES.forestBreak) {
+        s.forest[i] = 0;
+        log.forestLost.push(i);
+      }
+    }
+    if (s.debris[i] < RULES.debrisCap) {
+      s.debris[i] += 1;
+      log.deposits.push(i);
+    }
+    m -= cost;
+    if (m > 0) {
+      if (fall[i] >= 0) inc[fall[i]] += m;
+      else log.offBottom += m;
+    } else {
+      log.stops.push(i);
+    }
+  }
+  return log;
+}
+
+// The same slide on a copy: what the preview shows.
+function previewSlide(s, starts) {
+  return slide(cloneState(s), starts);
+}
+
+// Fire one charge. Returns the slide's log, or null if the shot is not legal.
+function fireCharge(s, i) {
+  if (s.charges <= 0 || !canFire(s, i)) return null;
+  s.charges -= 1;
+  return slide(s, [i]);
+}
+
+// What lets go by itself at noon. The prototype only has 'sun' days;
+// 'cold' (nothing goes) and 'thaw' (loaded goes too) are in the checked model.
+function noonStarts(s, weather = 'sun') {
+  const threshold = weather === 'cold' ? 99 : weather === 'thaw' ? RULES.loaded : RULES.primed;
+  const list = [];
+  for (let i = 0; i < STEEP * COLS; i++) if (s.snow[i] >= threshold) list.push(i);
+  return list;
+}
+
+function previewNoon(s, weather = 'sun') {
+  const starts = noonStarts(s, weather);
+  return starts.length ? previewSlide(s, starts) : null;
+}
+
+// Noon, then the resort opens. `dawnBuried` lists the runs this dawn's charges already entered.
+// Changes `s` (the noon slide) and returns the day's result. Does not touch s.bank.
+function openResort(s, weather = 'sun', dawnBuried = []) {
+  const starts = noonStarts(s, weather);
+  const noonLog = starts.length ? slide(s, starts) : null;
+  const closed = new Set(dawnBuried);
+  if (noonLog) for (const k of noonLog.buried) closed.add(k);
+  let income = 0;
+  const open = [];
+  if (!s.lodgeHit && s.towerDown === 0) {
+    for (const k of RUN_KEYS) {
+      if (!closed.has(k)) {
+        income += RUNS[k].income;
+        open.push(k);
+      }
+    }
+  }
+  return { income, open, closed: RUN_KEYS.filter((k) => closed.has(k)), noonLog };
+}
+
+// Night: pistes are groomed clean, a layer of debris sinks elsewhere, the lift
+// is one day nearer repair, the storm lands, and three fresh charges arrive.
+function night(s, storm) {
+  const { feat } = MOUNTAIN;
+  for (let i = STEEP * COLS; i < N; i++) {
+    if (RUN_KEYS.includes(feat[i])) s.debris[i] = 0;
+    else s.debris[i] = Math.max(0, s.debris[i] - RULES.debrisSettle);
+  }
+  if (s.towerDown > 0) s.towerDown -= 1;
+  if (storm) for (let i = 0; i < STEEP * COLS; i++) s.snow[i] = Math.min(RULES.cap, s.snow[i] + storm[i]);
+  s.day += 1;
+  s.charges = RULES.chargesPerDawn;
+}
+
+// A storm as steps of snow per cell. `kind` is parts joined by '+':
+// WW, EW, RG, LO, CF (see STORM_CELLS) or A for every start cell. '' or '0' is a clear night.
+function stormMap(kind) {
+  const steps = new Array(N).fill(0);
+  if (!kind || kind === '0') return steps;
+  for (const part of kind.split('+')) {
+    if (part !== 'A' && !STORM_CELLS[part]) throw new Error(`unknown storm part: ${part}`);
+    for (let i = 0; i < STEEP * COLS; i++) {
+      if (part === 'A' || STORM_CELLS[part].includes(cellName(i))) steps[i] += 1;
+    }
+  }
+  return steps;
+}
+
+// Play a whole dawn in one call: the shots in order, then noon. Works on a copy.
+// A shot that is not legal when its turn comes is skipped, as in the model.
+function playDawn(s0, shots, weather = 'sun') {
+  const s = cloneState(s0);
+  const buried = [];
+  const logs = [];
+  for (const i of shots) {
+    const log = fireCharge(s, i);
+    if (!log) continue;
+    logs.push(log);
+    for (const k of log.buried) if (!buried.includes(k)) buried.push(k);
+    if (s.lodgeHit) return { state: s, income: 0, open: [], closed: buried, logs, noonLog: null, lodgeLost: true };
+  }
+  const day = openResort(s, weather, buried);
+  return { state: s, income: day.income, open: day.open, closed: day.closed, logs, noonLog: day.noonLog, lodgeLost: s.lodgeHit };
+}
+
+// ---- src/solver.js ----
+// Search and bots on top of the rules, ported from the model that checked them.
+// The page uses bestDay(); the tests use the bots to check the connected run.
+
+
+function legalShots(s) {
+  const list = [];
+  for (let i = 0; i < STEEP * COLS; i++) if (s.snow[i] >= RULES.loaded) list.push(i);
+  return list;
+}
+
+// Every distinct way a dawn can end (shots in order, then noon), one entry per
+// distinct board. Plans whose charge hits the lodge are left out: nobody picks them.
+function enumerateDawn(s0, weather = 'sun') {
+  const found = new Map(); // key -> { shots, s (before noon), buried }
+  const seen = new Map();
+  const walk = (s, shots, buried) => {
+    const key = `${stateKey(s)}|${[...buried].sort().join('')}`;
+    if (seen.has(key) && seen.get(key) <= shots.length) return;
+    seen.set(key, shots.length);
+    found.set(key, { shots: shots.slice(), s, buried });
+    if (s.charges <= 0) return;
+    for (const i of legalShots(s)) {
+      const t = cloneState(s);
+      const log = fireCharge(t, i);
+      if (t.lodgeHit) continue;
+      const b = new Set(buried);
+      for (const k of log.buried) b.add(k);
+      shots.push(i);
+      walk(t, shots, b);
+      shots.pop();
+    }
+  };
+  walk(cloneState(s0), [], new Set());
+  const results = [];
+  for (const v of found.values()) {
+    const state = cloneState(v.s);
+    const day = openResort(state, weather, [...v.buried]);
+    results.push({
+      shots: v.shots, state, income: day.income, open: day.open,
+      lodgeLost: state.lodgeHit, towerHit: state.towerDown === RULES.towerDownDays, noonLog: day.noonLog,
+    });
+  }
+  return results;
+}
+
+// The best income a dawn can still pay with the lodge standing, or null when
+// every plan loses the lodge. Ties go to the plan with fewer charges.
+function bestDay(s, weather = 'sun') {
+  let best = null;
+  for (const o of enumerateDawn(s, weather)) {
+    if (o.lodgeLost) continue;
+    if (!best || o.income > best.income || (o.income === best.income && o.shots.length < best.shots.length)) best = o;
+  }
+  return best;
+}
+
+// How much trouble a board holds (lower is better): snow by state, forest lost.
+function worry(s) {
+  let w = 0;
+  for (let i = 0; i < STEEP * COLS; i++) w += s.snow[i] >= RULES.primed ? 3 : s.snow[i] >= RULES.loaded ? 1.2 : s.snow[i] * 0.3;
+  for (let i = STEEP * COLS; i < N; i++) if (MOUNTAIN.feat[i] === 'T' && !s.forest[i]) w += 4;
+  return w;
+}
+
+// Fire by a fixed habit: the best-scoring legal cell whose slide misses the lodge, until charges run out.
+function habit(s0, score) {
+  const s = cloneState(s0);
+  const shots = [];
+  while (s.charges > 0) {
+    const order = legalShots(s).map((i) => ({ i, v: score(i, s) })).sort((a, b) => b.v - a.v);
+    let fired = false;
+    for (const { i } of order) {
+      const t = cloneState(s);
+      t.charges -= 1;
+      slide(t, [i]);
+      if (t.lodgeHit) continue;
+      shots.push(i);
+      Object.assign(s, t);
+      fired = true;
+      break;
+    }
+    if (!fired) break;
+  }
+  return shots;
+}
+
+// Each bot takes (state, ctx) and returns this dawn's shots.
+// ctx = { weather, nextStorm (steps per cell, or undefined), nextWeather }
+const bots = {
+  // fires nothing
+  idle: () => [],
+  // habit: always the reddest, highest cell
+  topdown: (s) => habit(s, (i, st) => st.snow[i] * 100 - rowOf(i)),
+  // habit: always undercut the lowest loaded cell
+  undercut: (s) => habit(s, (i, st) => rowOf(i) * 100 + st.snow[i]),
+  // takes the best-looking preview, one shot at a time
+  greedy: (s0, ctx) => {
+    let s = cloneState(s0);
+    const shots = [];
+    const buried = new Set();
+    const lookNow = (st, b) => {
+      const t = cloneState(st);
+      const day = openResort(t, ctx.weather, [...b]);
+      return t.lodgeHit ? -1e6 : day.income * 10 - worry(t);
+    };
+    let current = lookNow(s, buried);
+    while (s.charges > 0) {
+      let best = null;
+      for (const i of legalShots(s)) {
+        const t = cloneState(s);
+        const log = fireCharge(t, i);
+        if (t.lodgeHit) continue;
+        const b = new Set(buried);
+        for (const k of log.buried) b.add(k);
+        const v = lookNow(t, b);
+        if (!best || v > best.v) best = { v, i, t, b };
+      }
+      if (!best || best.v <= current) break;
+      s = best.t;
+      shots.push(best.i);
+      current = best.v;
+      for (const k of best.b) buried.add(k);
+    }
+    return shots;
+  },
+  // solves today perfectly, ignores the forecast
+  planner: (s, ctx) => {
+    let best = null;
+    for (const o of enumerateDawn(s, ctx.weather)) {
+      if (o.lodgeLost) continue;
+      const v = o.income * 10 - worry(o.state) - (o.state.towerDown ? 60 : 0) + 0.5 * o.state.charges - 0.01 * o.shots.length;
+      if (!best || v > best.v) best = { v, shots: o.shots };
+    }
+    return best ? best.shots : [];
+  },
+  // solves today and reads tonight's forecast: full search of tomorrow on the best of today's results
+  planner2: (s, ctx) => {
+    const value = (o) => o.income * 10 - worry(o.state) - (o.state.towerDown ? 60 : 0) + 0.5 * o.state.charges - 0.01 * o.shots.length;
+    const outs = enumerateDawn(s, ctx.weather).filter((o) => !o.lodgeLost);
+    if (!outs.length) return [];
+    for (const o of outs) o.v1 = value(o);
+    outs.sort((a, b) => b.v1 - a.v1);
+    const keep = new Set(outs.slice(0, ctx.K || 40));
+    const byIncome = {};
+    for (const o of outs) (byIncome[o.income] = byIncome[o.income] || []).push(o);
+    for (const list of Object.values(byIncome)) list.slice(0, 12).forEach((o) => keep.add(o));
+    [...outs].sort((a, b) => worry(a.state) - worry(b.state)).slice(0, 12).forEach((o) => keep.add(o));
+    const memo = new Map();
+    let best = null;
+    for (const o of keep) {
+      let v2 = 0;
+      if (ctx.nextStorm !== undefined) {
+        const t = cloneState(o.state);
+        night(t, ctx.nextStorm);
+        const key = stateKey(t);
+        if (!memo.has(key)) {
+          let b2 = -200; // no plan survives tomorrow
+          for (const p of enumerateDawn(t, ctx.nextWeather)) {
+            if (p.lodgeLost) continue;
+            const v = value(p);
+            if (v > b2) b2 = v;
+          }
+          memo.set(key, b2);
+        }
+        v2 = memo.get(key);
+      }
+      const v = o.income * 10 + v2 - (o.state.towerDown ? 30 : 0) - 0.01 * o.shots.length;
+      if (!best || v > best.v) best = { v, shots: o.shots };
+    }
+    return best.shots;
+  },
+};
+
+// Play a run of connected dawns with one bot. `storms[d]` falls on the night after dawn d;
+// the storm after the last dawn is forecast but never lands.
+function playRun(start, storms, bot, weather = 'sun') {
+  let s = cloneState(start);
+  let bank = 0;
+  const days = [];
+  for (let d = 0; d < storms.length; d++) {
+    const ctx = { weather, nextStorm: stormMap(storms[d]), nextWeather: weather };
+    const shots = bot(s, ctx);
+    const r = playDawn(s, shots, weather);
+    bank += r.income;
+    days.push({ shots, income: r.income, open: r.open, lodgeLost: r.lodgeLost, towerHit: r.state.towerDown === RULES.towerDownDays, before: s, after: r.state });
+    if (r.lodgeLost) return { bank, lodgeLostOn: d, days };
+    s = cloneState(r.state);
+    if (d + 1 < storms.length) night(s, stormMap(storms[d]));
+  }
+  return { bank, lodgeLostOn: -1, days };
+}
+
+// The most a run can bank with the lodge standing at the end (full search, memoised).
+// Returns null if no line keeps the lodge.
+function bestRun(start, storms, weather = 'sun') {
+  const memo = new Map();
+  const solve = (s, d) => {
+    const key = `${d}#${stateKey(s)}`;
+    if (memo.has(key)) return memo.get(key);
+    let best = null;
+    for (const o of enumerateDawn(s, weather)) {
+      if (o.lodgeLost) continue;
+      let bank = o.income;
+      let line = [o.shots];
+      if (d + 1 < storms.length) {
+        const t = cloneState(o.state);
+        night(t, stormMap(storms[d]));
+        const rest = solve(t, d + 1);
+        if (!rest) continue;
+        bank += rest.bank;
+        line = line.concat(rest.line);
+      }
+      if (!best || bank > best.bank) best = { bank, line };
+    }
+    memo.set(key, best);
+    return best;
+  };
+  return solve(cloneState(start), 0);
+}
+
+// ---- src/content.js ----
+// The boards of the prototype: three fixed teaching dawns, then one short run
+// of connected dawns. Boards and storms come from docs/powder_keg_deep_dive.html
+// and the model behind it (Dawn 2's board is not in either; see README).
+
+
+// Snow rows are ridge first, one digit per lane A-E: 0 settled, 1 loaded, 2 primed.
+const TEACHING = [
+  {
+    id: 'dawn1',
+    title: 'Dawn 1',
+    rows: ['00000', '00000', '00010', '00011'],
+    storm: '',
+    note: 'Tap an amber cell to preview its slide, then fire. A slide grows with each loaded cell it crosses.',
+    goal: 'Bring down all three; keep every run open.',
+    hint: 'Bottom first: D4 stops short and leaves debris, then D3 stops on it.',
+  },
+  {
+    id: 'dawn2',
+    title: 'Dawn 2',
+    rows: ['02200', '01000', '01000', '00001'],
+    storm: '',
+    note: 'Red is PRIMED: it goes by itself at noon and takes the red beside it. Noon view shows it reach the lift tower.',
+    goal: 'Make it stop short.',
+    hint: 'Don’t shoot the red or the cell under it. Take B3 away, then let noon work.',
+  },
+  {
+    id: 'dawn3',
+    title: 'Dawn 3',
+    rows: ['02200', '01001', '01010', '01010'],
+    storm: 'WW',
+    note: '❄ marks tonight’s storm: each cell it hits goes up one step. Red cells that touch can’t be split tomorrow.',
+    goal: 'Open every run; leave nothing to turn red.',
+    hint: 'One charge low in the Bowl for the lift, two on the Gully, bottom first.',
+  },
+];
+
+// The connected run: the document's Dawn 8 board (season 18 of the model, reached
+// by careful play) and the storms that followed it in that season.
+const RUN = {
+  firstDawn: 8,
+  start: {
+    rows: ['12112', '21112', '11111', '11111'],
+    debris: { B5: 1, D5: 1, E5: 1 },
+    forestLost: ['C5'],
+  },
+  // storms[d] falls on the night after the run's dawn d; the last is forecast only
+  storms: ['WW+CF', 'LO', 'EW+LO'],
+  notes: [
+    'Five dawns on. The mountain now carries over and Noon stands. The upper forest is flat: only C6 shields the lodge. Check Tomorrow before Noon.',
+    'Last night’s storm landed on the mountain you left. Check Noon view first.',
+    'Last dawn of this run.',
+  ],
+  // the most any plan can bank over the run with the lodge standing (checked in test/run.test.js)
+  bestBank: 22,
+};
+
+const teachingState = (dawn) => stateFromRows(dawn.rows);
+const runStartState = () => stateFromRows(RUN.start.rows, RUN.start);
+
+const STORM_TEXT = {
+  WW: 'west wind (D, E)',
+  EW: 'east wind (A, B)',
+  RG: 'ridge (rows 1, 2)',
+  LO: 'low (rows 3, 4)',
+  CF: 'Face (C, B2, D2)',
+  A: 'everywhere',
+};
+
+function stormText(kind) {
+  if (!kind || kind === '0') return 'clear';
+  return kind.split('+').map((part) => STORM_TEXT[part]).join(' + ');
+}
+
+// ---- src/main.js ----
+// The page: draws the board, takes taps, animates slides. All rules live in rules.js.
+
+
+const $ = (id) => document.getElementById(id);
+const speed = Math.min(20, Math.max(0.25, Number(new URLSearchParams(location.search).get('speed')) || 1));
+const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms / speed); });
+const money = (k) => `$${k}k`;
+const list = (items) => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`);
+
+const CHARGE_PACE = { crack: 200, step: 170, hold: 150 };
+const NOON_PACE = { crack: 900, step: 520, hold: 500 };
+
+const game = {
+  mode: 'teach', // 'teach' or 'run'
+  index: 0, // which teaching dawn, or which dawn of the run
+  state: null,
+  storm: '',
+  history: [], // boards before each charge of this dawn, for Take back
+  buried: [], // runs this dawn's charges have entered
+  shots: [], // cells fired on this dawn, in order
+  selected: null, // cell whose preview is shown
+  hover: null, // mouse only
+  view: 'board', // 'board', 'noon' or 'tomorrow'
+  phase: 'dawn', // 'dawn', 'busy', 'result' or 'summary'
+  trace: null, // the last slide that really ran, kept on the board until the next tap
+  anim: null, // a slide in motion: { pre, post, log, front }
+  message: '',
+  result: null,
+  fresh: null, // cells last night's storm lifted
+  bank: 0,
+  runLog: [],
+};
+
+const dawnDef = () => (game.mode === 'teach' ? TEACHING[game.index] : null);
+const dawnTitle = () => (game.mode === 'teach' ? TEACHING[game.index].title : `Dawn ${RUN.firstDawn + game.index}`);
+const views = () => (game.mode === 'run' ? ['noon', 'tomorrow'] : game.index === 0 ? [] : game.index === 1 ? ['noon'] : ['noon', 'tomorrow']);
+
+// ---- starting and moving between dawns ---------------------------------------
+
+function openDawn(state, storm) {
+  game.state = state;
+  game.dawnStart = cloneState(state);
+  game.storm = storm;
+  game.history = [];
+  game.buried = [];
+  game.shots = [];
+  game.selected = null;
+  game.hover = null;
+  game.view = 'board';
+  game.trace = null;
+  game.anim = null;
+  game.message = '';
+  game.result = null;
+  game.phase = 'dawn';
+  // a second tap meant for the button that brought us here must not press Noon on the new dawn
+  const opened = {};
+  game.justOpened = opened;
+  setTimeout(() => { if (game.justOpened === opened) { game.justOpened = null; render(); } }, 700 / speed);
+  render();
+}
+
+function startTeaching(index) {
+  game.mode = 'teach';
+  game.index = index;
+  game.fresh = null;
+  openDawn(teachingState(TEACHING[index]), TEACHING[index].storm);
+}
+
+function startRun() {
+  game.mode = 'run';
+  game.index = 0;
+  game.bank = 0;
+  game.runLog = [];
+  game.fresh = null;
+  openDawn(runStartState(), RUN.storms[0]);
+}
+
+function nextRunDawn() {
+  const s = cloneState(game.state);
+  const before = s.snow.slice();
+  night(s, stormMap(RUN.storms[game.index]));
+  game.fresh = s.snow.map((v, i) => v > before[i]);
+  game.index += 1;
+  openDawn(s, RUN.storms[game.index]);
+}
+
+// ---- what the player does ------------------------------------------------------
+
+function tapCell(i) {
+  if (game.phase !== 'dawn') return;
+  game.trace = null;
+  game.message = '';
+  if (game.view !== 'board') game.view = 'board';
+  if (rowOf(i) >= STEEP) {
+    game.selected = null;
+  } else if (!canFire(game.state, i)) {
+    game.selected = null;
+    game.message = `${cellName(i)} is settled snow: nothing to set off.`;
+  } else {
+    game.selected = i;
+  }
+  render();
+}
+
+async function fire() {
+  const i = game.selected;
+  if (game.phase !== 'dawn' || i === null || game.state.charges <= 0 || !canFire(game.state, i)) return;
+  const pre = cloneState(game.state);
+  const post = cloneState(game.state);
+  const log = fireCharge(post, i);
+  game.history.push({ state: pre, buried: game.buried.slice() });
+  game.shots.push(i);
+  game.selected = null;
+  game.hover = null;
+  game.phase = 'busy';
+  game.message = `Charge ${game.shots.length} on ${cellName(i)}…`;
+  await animate(pre, post, log, CHARGE_PACE);
+  game.state = post;
+  for (const k of log.buried) if (!game.buried.includes(k)) game.buried.push(k);
+  game.trace = { log, title: `Charge ${game.shots.length} on ${cellName(i)}` };
+  game.message = '';
+  game.phase = 'dawn';
+  render();
+}
+
+function takeBack() {
+  if (game.phase !== 'dawn' || !game.history.length) return;
+  const last = game.history.pop();
+  const cell = game.shots.pop();
+  game.state = last.state;
+  game.buried = last.buried;
+  game.selected = null;
+  game.trace = null;
+  game.view = 'board';
+  game.message = `Took back the charge on ${cellName(cell)}.`;
+  render();
+}
+
+function toggleView(view) {
+  if (game.phase !== 'dawn') return;
+  game.view = game.view === view ? 'board' : view;
+  game.selected = null;
+  game.trace = null;
+  game.message = '';
+  render();
+}
+
+async function pressNoon() {
+  if (game.phase !== 'dawn' || game.justOpened) return;
+  const pre = cloneState(game.state);
+  const post = cloneState(game.state);
+  game.selected = null;
+  game.hover = null;
+  game.view = 'board';
+  game.trace = null;
+  game.phase = 'busy';
+  let day;
+  if (post.lodgeHit) {
+    // a charge already reached the lodge: the season ends here, as in the model
+    day = { income: 0, open: [], closed: game.buried.slice(), noonLog: null };
+  } else {
+    day = openResort(post, 'sun', game.buried);
+  }
+  if (day.noonLog) {
+    game.message = 'NOON. The red lets go…';
+    await animate(pre, post, day.noonLog, NOON_PACE);
+    game.trace = { log: day.noonLog, title: 'Noon' };
+  } else {
+    game.message = post.lodgeHit ? 'NOON.' : 'NOON. Nothing is primed: nothing lets go.';
+    render();
+    await wait(700);
+  }
+  game.state = post;
+  game.result = judge(day, pre);
+  if (game.mode === 'run') {
+    game.bank += day.income;
+    game.runLog.push({ title: dawnTitle(), shots: game.shots.slice(), income: day.income, open: day.open, lodgeLost: post.lodgeHit, towerOut: post.towerDown > 0 });
+  }
+  game.message = '';
+  game.phase = 'result';
+  render();
+}
+
+// the day's result in words, plus the teaching goals
+function judge(day, beforeNoon) {
+  const s = game.state;
+  const r = { income: day.income, open: day.open, lodgeLost: s.lodgeHit, lines: [], goalMet: null };
+  // trees standing at first light that are down now
+  const atDawn = game.history.length ? game.history[0].state : beforeNoon;
+  const forestLost = [];
+  for (let i = STEEP * COLS; i < N; i++) if (atDawn.forest[i] && !s.forest[i]) forestLost.push(cellName(i));
+  if (s.lodgeHit) {
+    r.lines.push('<span class="warn">The lodge is hit. The season ends here.</span>');
+    // was there anything to be done this morning? If not, say when it was lost
+    const prev = game.runLog[game.runLog.length - 1];
+    if (game.mode === 'run' && prev && bestDay(game.dawnStart) === null) {
+      r.lines.push(`No plan could have saved it this morning. It was lost yesterday, on a ${money(prev.income)} day.`);
+      r.lostEarlier = prev;
+    }
+  }
+  else if (s.towerDown === RULES.towerDownDays) r.lines.push('<span class="warn">The lift tower is hit: no income today or tomorrow.</span>');
+  else if (s.towerDown > 0) r.lines.push('<span class="warn">The lift is still out: no income today.</span>');
+  if (forestLost.length) r.lines.push(`<span class="warn">Forest flattened at ${list(forestLost)}, for good.</span>`);
+  if (!s.lodgeHit && day.noonLog && !day.noonLog.tower) {
+    const margin = towerMargin(day.noonLog);
+    if (margin) r.lines.push(margin);
+  }
+  if (game.mode === 'teach') {
+    const def = dawnDef();
+    if (def.id === 'dawn1') r.goalMet = day.income === FULL_DAY && !s.snow.some(Boolean);
+    if (def.id === 'dawn2') r.goalMet = day.income === FULL_DAY;
+    if (def.id === 'dawn3') {
+      const t = cloneState(s);
+      night(t, stormMap(game.storm));
+      const best = bestDay(t);
+      r.goalMet = day.income === FULL_DAY && best.income === FULL_DAY && best.shots.length === 0;
+      const need = best.shots.length;
+      r.lines.push(`Tomorrow: ${best.income === FULL_DAY && !need ? 'every run opens with no charge needed.' : `at best ${money(best.income)}${need ? `, with ${need} charge${need > 1 ? 's' : ''}` : ''}.`}`);
+    }
+    r.lines.push(r.goalMet ? '<span class="good">Goal met.</span>' : `<span class="warn">Goal missed.</span> ${def.hint}`);
+  }
+  return r;
+}
+
+// "stopped one cell above the lift tower": the count the player made
+function towerMargin(log) {
+  const lane = log.stops.filter((i) => colOf(i) === 1);
+  if (!lane.length) return '';
+  const gap = 6 - rowOf(lane[0]);
+  if (gap === 1) return 'Stopped one cell above the lift tower.';
+  if (gap === 2) return 'Stopped two cells above the lift tower.';
+  return '';
+}
+
+function next() {
+  if (game.phase !== 'result') return;
+  if (game.mode === 'teach') {
+    if (game.index + 1 < TEACHING.length) startTeaching(game.index + 1);
+    else startRun();
+    return;
+  }
+  if (game.state.lodgeHit || game.index + 1 >= RUN.storms.length) {
+    game.phase = 'summary';
+    render();
+    return;
+  }
+  nextRunDawn();
+}
+
+function retry() {
+  if (game.phase !== 'result' || game.mode !== 'teach') return;
+  startTeaching(game.index);
+}
+
+// ---- slides in motion ------------------------------------------------------------
+
+async function animate(pre, post, log, pace) {
+  const rows = [];
+  for (let i = 0; i < N; i++) if (log.flow[i] > 0) rows.push(rowOf(i));
+  const top = Math.min(...rows);
+  const bottom = Math.max(...rows);
+  game.anim = { pre, post, log, front: top - 1 };
+  render();
+  await wait(pace.crack);
+  for (let r = top; r <= bottom; r++) {
+    game.anim.front = r;
+    render();
+    await wait(pace.step);
+  }
+  await wait(pace.hold);
+  game.anim = null;
+}
+
+// ---- words -------------------------------------------------------------------------
+
+function describe(log) {
+  const went = `${log.mass} cell${log.mass === 1 ? ' lets' : 's let'} go.`;
+  // the worst thing first; once the lodge or the lift is hit the rest hardly matters
+  if (log.lodge) return `${went} <span class="warn">HITS THE LODGE: the season would end.</span>`;
+  const parts = [went];
+  if (log.tower) parts.push('<span class="warn">HITS THE LIFT TOWER: no income today or tomorrow.</span>');
+  if (log.forestLost.length) parts.push(`<span class="warn">Flattens the forest at ${list(log.forestLost.map(cellName))}.</span>`);
+  if (log.tower) return parts.join(' ');
+  if (log.buried.length) parts.push(`<span class="warn">Closes ${list(log.buried.map((k) => RUNS[k].name))} today.</span>`);
+  const stops = log.stops.map((i) => {
+    const name = cellName(i);
+    if (name === 'B6') return 'B6, one cell above the lift tower';
+    if (name === 'C6') return 'C6, one cell above the lodge';
+    return name;
+  });
+  if (stops.length) parts.push(`Stops at ${stops.join('; ')}.`);
+  return parts.join(' ');
+}
+
+function todayWouldPay(s, buried) {
+  const t = cloneState(s);
+  const day = openResort(t, 'sun', buried);
+  return { t, day };
+}
+
+function statusText() {
+  const s = game.state;
+  if (game.phase === 'busy') return game.message;
+  if (game.view === 'noon') {
+    const log = previewNoon(s);
+    const { t, day } = todayWouldPay(s, game.buried);
+    const pay = t.lodgeHit ? '' : ` Today would pay ${money(day.income)}.`;
+    if (!log) return `<b>At noon:</b> nothing is primed, nothing lets go.${pay}`;
+    return `<b>At noon:</b> ${describe(log)}${pay}`;
+  }
+  if (game.view === 'tomorrow') {
+    const { t, day } = todayWouldPay(s, game.buried);
+    if (t.lodgeHit) return '<b>Tomorrow:</b> <span class="warn">there is none. Noon reaches the lodge as the board stands.</span>';
+    const red = tomorrowState().snow.filter((v) => v >= RULES.primed).length;
+    return `<b>If you press Noon now:</b> today pays ${money(day.income)}, and this is tomorrow’s dawn. ${red ? `${red} cell${red > 1 ? 's' : ''} PRIMED.` : 'Nothing primed.'}`;
+  }
+  const shown = game.hover !== null ? game.hover : game.selected;
+  if (shown !== null) {
+    const log = previewSlide(s, [shown]);
+    return `<b>Charge on ${cellName(shown)}:</b> ${describe(log)}`;
+  }
+  const warn = s.lodgeHit ? ' <span class="warn">The lodge is hit. Take the charge back, or Noon ends the season.</span>' : '';
+  if (game.trace) return `<b>${game.trace.title}:</b> ${describe(game.trace.log).replace('the season would end', 'season over')}${warn}`;
+  if (game.message) return game.message + warn;
+  if (warn) return warn;
+  if (s.towerDown === 1) return '<span class="warn">The lift is out today: no income.</span> You still decide what the mountain does.';
+  if (s.charges <= 0) return 'No charges left. Take one back, or press Noon.';
+  return 'Tap a loaded or PRIMED cell to preview a charge.';
+}
+
+function tomorrowState() {
+  const t = cloneState(game.state);
+  openResort(t, 'sun', game.buried);
+  night(t, stormMap(game.storm));
+  return t;
+}
+
+// ---- drawing ------------------------------------------------------------------------
+
+const board = $('board');
+const cells = [];
+
+function buildBoard() {
+  for (let i = 0; i < N; i++) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'cell';
+    b.dataset.cell = cellName(i);
+    b.style.gridColumn = String(colOf(i) + 1);
+    b.style.gridRow = String(rowOf(i) < STEEP ? rowOf(i) + 1 : rowOf(i) + 2);
+    b.addEventListener('click', () => tapCell(i));
+    b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') setHover(i); });
+    b.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') setHover(null); });
+    board.appendChild(b);
+    cells.push(b);
+  }
+  const divider = document.createElement('div');
+  divider.className = 'divider';
+  board.appendChild(divider);
+}
+
+function setHover(i) {
+  const next = i !== null && game.phase === 'dawn' && game.view === 'board' && canFire(game.state, i) ? i : null;
+  if (next === game.hover) return;
+  game.hover = next;
+  render();
+}
+
+// what the board shows right now: a board state, maybe a slide on top
+function scene() {
+  if (game.anim) {
+    const { pre, post, log, front } = game.anim;
+    const mixed = cloneState(pre);
+    for (let i = 0; i < N; i++) {
+      if (rowOf(i) <= front) {
+        mixed.snow[i] = post.snow[i];
+        mixed.debris[i] = post.debris[i];
+        mixed.forest[i] = post.forest[i];
+      }
+    }
+    const reached = (feat) => log.flow.some((f, i) => f > 0 && MOUNTAIN.feat[i] === feat && rowOf(i) <= front);
+    mixed.towerDown = reached('W') ? post.towerDown : pre.towerDown;
+    mixed.lodgeHit = pre.lodgeHit || reached('L');
+    const buried = game.buried.slice();
+    for (const k of log.buried) if (MOUNTAIN.runs[k].some((i) => log.flow[i] > 0 && rowOf(i) <= front) && !buried.includes(k)) buried.push(k);
+    return { state: mixed, slide: log, front, dashed: false, buried, forecast: true };
+  }
+  if (game.phase === 'dawn' && game.view === 'tomorrow') {
+    const { t } = todayWouldPay(game.state, game.buried);
+    if (!t.lodgeHit) return { state: tomorrowState(), slide: null, buried: [], forecast: false, tomorrow: true };
+    return { state: game.state, slide: previewNoon(game.state), dashed: true, front: 99, buried: game.buried, forecast: false };
+  }
+  if (game.phase === 'dawn' && game.view === 'noon') {
+    const log = previewNoon(game.state);
+    return { state: game.state, slide: log, dashed: true, front: 99, buried: game.buried.concat(log ? log.buried : []), forecast: true };
+  }
+  const shown = game.phase === 'dawn' ? (game.hover !== null ? game.hover : game.selected) : null;
+  if (shown !== null) {
+    const log = previewSlide(game.state, [shown]);
+    return { state: game.state, slide: log, dashed: true, front: 99, buried: game.buried.concat(log.buried), forecast: true };
+  }
+  const closedAtNoon = game.phase === 'result' && game.trace ? game.trace.log.buried : [];
+  return { state: game.state, slide: game.trace ? game.trace.log : null, dashed: false, front: 99, buried: game.buried.concat(closedAtNoon), forecast: game.phase === 'dawn' };
+}
+
+function drawCell(i, sc, forecast) {
+  const s = sc.state;
+  const r = rowOf(i);
+  const f = MOUNTAIN.feat[i];
+  const cls = ['cell'];
+  let html = `<span class="name">${cellName(i)}</span>`;
+  const b = cells[i];
+  b.dataset.snow = r < STEEP ? String(s.snow[i]) : '';
+  b.dataset.debris = r < STEEP ? '' : String(s.debris[i]);
+  if (r < STEEP) {
+    const snow = s.snow[i];
+    cls.push(`snow${snow}`);
+    if (snow) html += `<span class="label">${snow >= RULES.primed ? 'PRIMED' : 'loaded'}</span>`;
+    const dc = colOf(MOUNTAIN.fall[i]) - colOf(i);
+    html += dc === 0 ? '<span class="arrow">▾</span>' : `<span class="arrow side ${dc > 0 ? 'right' : 'left'}">${dc > 0 ? '↘' : '↙'}</span>`;
+    if (forecast && forecast[i]) html += `<span class="flake">${'❄'.repeat(forecast[i])}</span>`;
+    if (sc.tomorrow && game.stormSteps[i]) cls.push('fresh');
+    else if (!sc.tomorrow && !game.anim && game.fresh && game.fresh[i] && !game.shots.length && game.phase === 'dawn') cls.push('fresh');
+    const shot = game.shots.indexOf(i);
+    if (shot >= 0 && !sc.tomorrow) html += `<span class="mark">${shot + 1}</span>`;
+    if (game.selected === i && game.phase === 'dawn') cls.push('selected');
+  } else {
+    const closed = RUN_KEYS.includes(f) && sc.buried.includes(f);
+    if (RUN_KEYS.includes(f)) {
+      cls.push('dark', `run-${f}`);
+      if (closed) cls.push('closed');
+      html += `<span class="label">${RUNS[f].name.toUpperCase()}<span class="sub">${closed ? 'closed' : money(RUNS[f].income)}</span></span>`;
+    } else if (f === 'T') {
+      if (s.forest[i]) { cls.push('dark', 'forest'); html += '<span class="label">▲▲▲<span class="sub">forest</span></span>'; }
+      else { cls.push('flat'); html += '<span class="label">▁▁▁<span class="sub">flattened</span></span>'; }
+    } else if (f === 'W') {
+      cls.push('dark', 'lift');
+      if (s.towerDown === RULES.towerDownDays) { cls.push('struck'); html += '<span class="label">LIFT HIT</span>'; }
+      else if (s.towerDown > 0) { cls.push('out'); html += '<span class="label">LIFT OUT</span>'; }
+      else html += '<span class="label">LIFT<span class="sub">tower</span></span>';
+    } else if (f === 'L') {
+      cls.push('dark', 'lodge');
+      if (s.lodgeHit) { cls.push('struck'); html += '<span class="label">LODGE HIT</span>'; }
+      else html += '<span class="label">LODGE</span>';
+    }
+    if (s.debris[i]) html += `<span class="debris">${'<i></i>'.repeat(s.debris[i])}</span>`;
+  }
+  const log = sc.slide;
+  if (log) {
+    if (log.released.includes(i)) { cls.push('rel'); if (sc.dashed) cls.push('dashed'); }
+    if (log.flow[i] > 0 && r <= sc.front) {
+      const hit = f === 'W' || f === 'L';
+      const stop = log.stops.includes(i) && !hit;
+      cls.push('has-badge');
+      html += `<span class="badge${sc.dashed ? ' dashed' : ''}${hit ? ' hit' : ''}${stop ? ' stop' : ''}">${log.flow[i]}</span>`;
+    }
+  }
+  b.className = cls.join(' ');
+  b.innerHTML = html;
+}
+
+function render() {
+  const app = $('app');
+  const s = game.state;
+  const def = dawnDef();
+  app.dataset.phase = game.phase;
+  app.dataset.mode = game.mode;
+  app.dataset.dawn = dawnTitle();
+  game.stormSteps = stormMap(game.storm);
+
+  const summary = game.phase === 'summary';
+  $('boardwrap').hidden = summary;
+  $('note').hidden = summary;
+  $('bottom').hidden = summary;
+  $('dawnpanel').classList.toggle('off', game.phase !== 'dawn' && game.phase !== 'busy');
+  $('resultpanel').classList.toggle('off', game.phase !== 'result');
+  $('summary').hidden = !summary;
+
+  // header
+  $('title').textContent = summary ? 'Powder Keg' : dawnTitle();
+  $('subtitle').textContent = summary ? 'plain prototype' : game.mode === 'teach' ? `teaching ${game.index + 1} of ${TEACHING.length} · retry allowed` : `run ${game.index + 1} of ${RUN.storms.length} · no retry`;
+  $('bank').textContent = game.mode === 'run' ? `Bank ${money(game.bank)}` : '';
+  if (summary) { drawSummary(); return; }
+
+  const hasForecast = Boolean(game.storm);
+  $('note').innerHTML = game.mode === 'teach' ? `${def.note} <b>${def.goal}</b>` : RUN.notes[game.index];
+
+  // board
+  const sc = scene();
+  const forecast = sc.forecast && hasForecast ? game.stormSteps : null;
+  for (let i = 0; i < N; i++) drawCell(i, sc, forecast);
+  // the line above the board says which board this is: today's (with tonight's forecast), noon, or tomorrow
+  const viewing = game.phase === 'dawn' ? game.view : 'board';
+  board.className = viewing === 'board' ? '' : viewing === 'noon' ? 'noonview' : 'tomorrow';
+  const caption = $('caption');
+  caption.className = board.className;
+  caption.textContent = viewing === 'noon' ? 'NOON VIEW: noon as the board stands'
+    : viewing === 'tomorrow' ? (sc.tomorrow ? 'TOMORROW’S DAWN if you press Noon now' : 'NO TOMORROW: noon reaches the lodge')
+      : `❄ Tonight: ${hasForecast ? stormText(game.storm) : 'clear'}`;
+
+  if (game.phase === 'result') { drawResult(); return; }
+
+  // dawn controls
+  const busy = game.phase === 'busy';
+  $('status').innerHTML = statusText();
+  $('charges').innerHTML = Array.from({ length: RULES.chargesPerDawn }, (_, k) => `<i class="${k < s.charges ? '' : 'spent'}"></i>`).join('');
+  $('charges').dataset.left = String(s.charges);
+  const fireBtn = $('btn-fire');
+  const canShoot = !busy && game.selected !== null && s.charges > 0;
+  fireBtn.disabled = !canShoot;
+  fireBtn.textContent = game.selected !== null ? (s.charges > 0 ? `Fire charge on ${cellName(game.selected)}` : 'No charges left') : 'Fire charge';
+  $('btn-back').disabled = busy || !game.history.length;
+  const allowed = views();
+  for (const [id, view] of [['btn-noonview', 'noon'], ['btn-tomorrow', 'tomorrow']]) {
+    const btn = $(id);
+    btn.hidden = !allowed.includes(view);
+    btn.disabled = busy;
+    btn.setAttribute('aria-pressed', String(game.view === view));
+  }
+  $('btn-noon').disabled = busy || Boolean(game.justOpened);
+}
+
+function drawResult() {
+  const r = game.result;
+  $('runs').innerHTML = RUN_KEYS.map((k) => {
+    const open = r.open.includes(k);
+    return `<span class="pill ${k}${open ? '' : ' shut'}">${RUNS[k].name} ${open ? `+${money(RUNS[k].income)}` : 'closed'}</span>`;
+  }).join('');
+  $('resulttext').innerHTML = `<span class="big">Today: ${money(r.income)}.</span> ${r.lines.join(' ')}`;
+  const retryBtn = $('btn-retry');
+  const nextBtn = $('btn-next');
+  retryBtn.hidden = game.mode !== 'teach';
+  if (game.mode === 'teach') {
+    nextBtn.textContent = game.index + 1 < TEACHING.length ? `Next: ${TEACHING[game.index + 1].title}` : `Next: the run (Dawn ${RUN.firstDawn})`;
+    // a missed goal makes Retry the main button
+    retryBtn.classList.toggle('primary', !r.goalMet);
+    nextBtn.classList.toggle('primary', Boolean(r.goalMet));
+  } else {
+    nextBtn.classList.add('primary');
+    const last = game.state.lodgeHit || game.index + 1 >= RUN.storms.length;
+    nextBtn.textContent = last ? 'See how the run went' : `Night falls. On to Dawn ${RUN.firstDawn + game.index + 1}`;
+  }
+}
+
+function drawSummary() {
+  const possible = FULL_DAY * RUN.storms.length;
+  const lost = game.runLog.find((d) => d.lodgeLost);
+  const doomed = game.result && game.result.lostEarlier;
+  $('sumlodge').textContent = lost ? `The lodge was lost at ${lost.title}${doomed ? `: decided at ${doomed.title}, on a ${money(doomed.income)} day` : ''}.` : 'The lodge stands.';
+  $('sumlodge').className = lost ? 'lost' : '';
+  $('sumbank').textContent = `Banked ${money(game.bank)} of ${money(possible)} possible.`;
+  let rows = '';
+  for (let d = 0; d < RUN.storms.length; d++) {
+    const day = game.runLog[d];
+    const title = `Dawn ${RUN.firstDawn + d}`;
+    if (!day) { rows += `<span>${title}</span><span>not played</span><span class="money">–</span>`; continue; }
+    const what = day.lodgeLost ? '<span class="lost">lodge hit</span>' : day.towerOut ? '<span class="lost">lift out</span>' : day.open.length === RUN_KEYS.length ? 'every run open' : day.open.length ? `${list(day.open.map((k) => RUNS[k].name))} open` : 'no run open';
+    rows += `<span>${title}</span><span>${what} · charges: ${day.shots.map(cellName).join(', ') || 'none'}</span><span class="money">${money(day.income)}</span>`;
+  }
+  $('sumdays').innerHTML = rows;
+  $('sumbest').textContent = `${money(possible)} is every run open on all ${RUN.storms.length} days. On this mountain the most any plan can bank with the lodge standing is ${money(RUN.bestBank)}.`;
+}
+
+// ---- wiring ----------------------------------------------------------------------------
+
+buildBoard();
+$('btn-fire').addEventListener('click', fire);
+$('btn-back').addEventListener('click', takeBack);
+$('btn-noonview').addEventListener('click', () => toggleView('noon'));
+$('btn-tomorrow').addEventListener('click', () => toggleView('tomorrow'));
+$('btn-noon').addEventListener('click', pressNoon);
+$('btn-next').addEventListener('click', next);
+$('btn-retry').addEventListener('click', retry);
+$('btn-again').addEventListener('click', startRun);
+$('btn-restart').addEventListener('click', () => startTeaching(0));
+// no pinch or double-tap zoom, no long-press menu: taps are the whole interface
+document.addEventListener('gesturestart', (e) => e.preventDefault());
+document.addEventListener('dblclick', (e) => e.preventDefault());
+document.addEventListener('contextmenu', (e) => e.preventDefault());
+// ?start=2, ?start=3 or ?start=run opens on a later dawn (for testing; the game has no menu)
+const startAt = new URLSearchParams(location.search).get('start');
+if (startAt === 'run') startRun();
+else startTeaching(Math.min(TEACHING.length, Math.max(1, Number(startAt) || 1)) - 1);
+
+})();
+</script>
+</body>
+</html>
