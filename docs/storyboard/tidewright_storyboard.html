@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tidewright — storyboard for approval</title>
+<style>
+  :root { --ink:#0b1430; --deep:#12285a; --teal:#1f7a8c; --shal:#7fd1c7; --bone:#f2ebdd; --basalt:#16161a; --rust:#c8452b; --pool:#7bc47f; --gold:#e2b33c; }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin:0; background:var(--ink); color:var(--bone); font: 17px/1.55 Georgia, "Times New Roman", serif; }
+  main { max-width: 780px; margin: 0 auto; padding: 20px 18px 64px; }
+  h1 { font-size: 40px; letter-spacing: .14em; margin: 18px 0 2px; color: var(--gold); font-weight: normal; }
+  h2 { font: bold 13px/1.3 -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; letter-spacing: .16em; text-transform: uppercase; color: var(--gold); margin: 44px 0 10px; padding-top: 16px; border-top: 1px solid rgba(226,179,60,.35); }
+  h3 { font-size: 19px; margin: 22px 0 4px; color: #fff; font-weight: bold; }
+  p { margin: 0 0 12px; }
+  .meta, .small { font: 13px/1.45 -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; color: #a9b6d3; }
+  .pitch { font-size: 21px; line-height: 1.45; color:#fff; }
+  .box { background: rgba(255,255,255,.06); border-left: 3px solid var(--gold); padding: 12px 14px; margin: 14px 0; border-radius: 0 6px 6px 0; }
+  .box p:last-child, .box ul:last-child { margin-bottom: 0; }
+  ul { margin: 0 0 12px; padding-left: 20px; }
+  li { margin-bottom: 6px; }
+  figure { margin: 26px 0 30px; }
+  figure img { width: 100%; height: auto; display: block; border-radius: 6px; background:#000; }
+  figcaption { margin-top: 9px; }
+  .num { font: bold 12px/1 -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; letter-spacing: .14em; text-transform: uppercase; color: var(--gold); }
+  .scene { font-size: 19px; color:#fff; font-weight: bold; display:block; margin: 3px 0 4px; }
+  .do { display:block; margin-top: 5px; color:#cfe9e5; }
+  .do b { color: var(--shal); font: bold 12px/1 -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; letter-spacing:.1em; text-transform: uppercase; }
+  .line { font-style: italic; color: var(--gold); display:block; margin-top: 5px; }
+  .card { background: rgba(255,255,255,.05); border-radius: 6px; padding: 12px 14px; margin: 10px 0; }
+  .card h3 { margin-top: 0; }
+  .card p:last-child { margin-bottom: 0; }
+  .tag { font: bold 11px/1 -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; letter-spacing:.12em; text-transform: uppercase; color: var(--shal); }
+  .sw { display:flex; flex-wrap:wrap; gap:8px; margin: 10px 0 14px; }
+  .sw div { flex: 1 0 76px; min-width:76px; height: 62px; border-radius: 5px; font: 11px/1.2 -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; padding: 6px; display:flex; align-items:flex-end; border: 1px solid rgba(255,255,255,.18); }
+  .ask { background: var(--gold); color: #1a1405; padding: 14px 16px; border-radius: 6px; font-size: 18px; }
+  .ask b { display:block; font: bold 12px/1 -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; letter-spacing:.14em; text-transform: uppercase; margin-bottom: 6px; }
+  a { color: var(--shal); }
+  @media print {
+    body { background:#fff; color:#111; font-size: 11.5pt; }
+    main { max-width: none; padding: 0; }
+    h1, h2, .num, .line { color:#8a6400; } h3, .scene, .pitch { color:#000; }
+    .meta, .small { color:#444; } .do { color:#123; } .do b, .tag { color:#0d5f6e; } a { color:#0d5f6e; }
+    .box, .card { background:#f4f1ea; } figure, .card, .box, .ask { break-inside: avoid; }
+    h2 { break-after: avoid; } .sw { flex-wrap: nowrap; gap: 4px; } .sw div { border-color:#999; flex: 1 1 0; min-width: 0; height: 50px; font-size: 6.5pt; padding: 3px; }
+    figure { margin: 0 0 14px; display: flex; gap: 14px; align-items: flex-start; } figure img { width: 50%; flex: 0 0 50%; } figcaption { flex: 1; margin: 0; font-size: 10pt; line-height: 1.4; } .scene { font-size: 12.5pt; }
+  }
+  @page { size: A4; margin: 14mm 13mm; }
+</style>
+</head>
+<body>
+<main>
+
+<p class="meta">Storyboard for Joe's approval · second attempt, written from scratch · nothing is built until this is agreed<br>
+OpenGame Game Jam #1 · Puzzle &amp; casual · entries close Dec 18, 2026 11:59 pm PT · build finished by Dec 12</p>
+<h1>TIDEWRIGHT</h1>
+<p class="meta">A puzzle game about the Moon, the sea, and four billion years of letting go.</p>
+
+<h2>The pitch</h2>
+<p class="pitch">You are the Moon, and the sea heaps up toward wherever you look: grab it, carry it, fling it and rock it to fill the tide pools where life begins. But every tide you raise pushes you a little further from the Earth, so the game is four billion years of teaching the sea to move before you are too far away to hold it.</p>
+
+<div class="box">
+<p><b>Why this is not the rejected game again.</b> That one was a slider: drag a moon, one water level goes up and down in a side-on night scene, boats float home. This one has no slider, no boats, no harbour, no keeper and no apprentice. The sea is real water seen from straight above; it piles up under your cursor, there is only so much of it, and it keeps moving after you let go. And the story is true: the tides the Moon raises are what push it away from us, 3.8 cm a year.</p>
+</div>
+
+<h2>The hook</h2>
+<p>The whole screen is a coast seen from straight above, painted like a sea chart that has come alive. Your cursor is the Moon's reflection, a disc of gold on the water. Hold the mouse button and the sea swells up under it into a smooth mound, with paler bands spreading outward like contour lines. Drag, and the mound follows with weight and a little lag. Push it against a shore and it spills over the rocks. Let go, and it collapses and runs outward as a wave. That is the only verb in the game. It feels good for the reason sloshing a bath feels good: the water has mass, it answers at once, it overshoots, and it keeps going after you stop. Every puzzle and the whole story come from three honest rules of that water: it heaps toward you, there is only so much of it, and it remembers its own motion.</p>
+<p class="small">Controls: move the mouse to move the reflection; hold the left button (or Space) to pull; release to let go. R restarts a level, Esc opens the era list, M mutes. No other verb is ever added.</p>
+
+<h2>Story, world and characters</h2>
+<p><b>You are the Moon.</b> You are never drawn in play; you are the gold reflection on the water, and the whole game is what you see when you look down.</p>
+<p><b>The Sea is the other character.</b> It has no face and says nothing; you know it by how it moves. At the start it is new, heavy as honey, and goes only where you hold it. Era by era it learns: it starts to run, to overshoot, to keep a beat. When you rest, it leans a little toward you by itself.</p>
+<p><b>The shore is what is at stake.</b> One coastline, over four billion years, seen from further away each chapter: a rock shelf, a lagoon, an estuary, a gulf, the whole planet. Tide pools are where life starts, and each level is something that dies dry or drowns without the right tide: the first green film in a rock pool, the first small walkers to leave the water, a forest spreading up a river, and finally people in a town on stilts.</p>
+<p><b>How it changes.</b> A small number sits in the corner of the screen with no label. It climbs whenever you pull. Each chapter you see more of the world, your pull is broader and weaker, and the sea is livelier. Holding gives way to throwing, and throwing to rocking.</p>
+<p><b>The turn.</b> At the end of chapter four the people on the shore measure you, and the number gets its unit: kilometres. It was your distance all along. Raising tides is what has been pushing you away. Then the game puts one more dry pool in front of you.</p>
+<p><b>The ending.</b> From so far away you cannot carry water at all. You set the whole ocean rocking in time with the turning of the world, and then you take your hand off the mouse, and it keeps going without you. Every pool you filled in the whole game lights up along the coasts as the tide passes. The number stops at 384,400. A spark leaves the shore. The last picture is a figure standing on you, holding a thumb up against a small blue Earth.</p>
+<p class="small">All of the game's text, eight lines, is the Moon's voice on the chapter cards. They are quoted under the scenes below.</p>
+
+<h2 id="scenes">Key scenes</h2>
+
+<figure>
+<img src="tw_panel_01.jpg" alt="An enormous moon over a flat black newborn sea, lava on the headlands">
+<figcaption><span class="num">Scene 1 · Cold open</span>
+<span class="scene">The still sea</span>
+A newborn Earth. The Moon fills half the sky and the sea lies flat as glass: it has never moved. The view tips down until we are looking straight at the water from above, and the title waits.
+<span class="do"><b>Player</b> Moves the mouse. The gold reflection glides over dead-still water. The first click makes the sea rise to meet it.</span>
+<span class="line">“I was close then. The sea was new, and did not know how to move.”</span></figcaption>
+</figure>
+
+<figure>
+<img src="tw_panel_02.jpg" alt="Seen from above: the sea heaped in bands around a gold moon reflection, spilling over black rock into a green pool">
+<figcaption><span class="num">Scene 2 · Chapter I, Hold · new idea: the heap</span>
+<span class="scene">The first pool</span>
+A shelf of black rock with dry hollows. Heap the sea against it and water spills over the lip into a hollow. Move away and the sea drops back, but the pool keeps what you gave it, and turns green. The title appears: TIDEWRIGHT.
+<span class="do"><b>Player</b> Holds the button, drags the mound of water to the rock, watches it pour in, lets go. Ten seconds, no words.</span>
+<span class="line">“So I held it.”</span></figcaption>
+</figure>
+
+<figure>
+<img src="tw_panel_03.jpg" alt="Seen from above: a chain of rock pools on a terrace, water cascading from one to the next">
+<figcaption><span class="num">Scene 3 · Chapter I · new idea: there is only so much sea</span>
+<span class="scene">Highest first</span>
+A small walled-in sea and pools at three heights. Every pool you fill is water the sea no longer has, so the mound you can raise afterwards is lower. Fill the easy pool first and the high one is out of reach for good. Later, one long hold sends a waterfall down a whole chain of pools.
+<span class="do"><b>Player</b> Reads the heights from the contour bands, chooses an order, and learns that giving has a cost.</span></figcaption>
+</figure>
+
+<figure>
+<img src="tw_panel_04.jpg" alt="Seen from above: a lagoon with the sea pulled to one side, a sandbar exposed, small creatures crossing it">
+<figcaption><span class="num">Scene 4 · Chapter II, Lean · new idea: pulling here drains there</span>
+<span class="scene">The crossing</span>
+A lagoon. The first small walkers need to cross a sandbar that lies under a hand's depth of water. You cannot push water away, only pull it. So you pull the sea away from it and hold it there, and the bar comes up dry behind you. But eggs lie on the beach where you are holding the sea.
+<span class="do"><b>Player</b> Hunts for the one place where the sea can be parked without drowning anything, and holds it there while the walkers cross.</span>
+<span class="line">“What I gave to one shore, I took from another.”</span></figcaption>
+</figure>
+
+<figure>
+<img src="tw_panel_05.jpg" alt="A small crab-like creature on wet sand looking up at a very large moon">
+<figcaption><span class="num">Scene 5 · End of chapter II · chapter card</span>
+<span class="scene">Something looks back</span>
+The first thing ever to walk out of the sea stops on the wet sand and looks up. The Moon is still huge. This is the first time anything has looked at you.
+<span class="do"><b>Player</b> Watches for four seconds. The number in the corner has passed 100,000 and still has no label.</span></figcaption>
+</figure>
+
+<figure>
+<img src="tw_panel_06.jpg" alt="Seen from above: a wave running up a narrowing river between mangroves, carrying seeds">
+<figcaption><span class="num">Scene 6 · Chapter III, Throw · new idea: the sea keeps going</span>
+<span class="scene">The bore</span>
+The sea has learned to run. Drag the mound fast toward a river mouth and let go: the wave carries on without you, squeezes into the narrowing river, and travels far past the edge of your reach. Floating seeds ride it and are left stranded wherever the water turns back, and a forest grows along that line.
+<span class="do"><b>Player</b> Takes a run-up across open water, releases at the right moment, and judges how hard to throw so the seeds land on the right bank.</span>
+<span class="line">“It learned to run. I learned to let go of it in mid-step.”</span></figcaption>
+</figure>
+
+<figure>
+<img src="tw_panel_07.jpg" alt="Seen from above: a gulf with two fjords, a tide mill at the head of one and a stilt village at the other">
+<figcaption><span class="num">Scene 7 · Chapter IV, Rock · new idea: rhythm</span>
+<span class="scene">Two cradles</span>
+You are far away now, and the strongest pull lifts the water less than a hand. But every bay sloshes at its own pace, like a bath. Rock the sea in time with a bay and it climbs higher with every swing. A long fjord answers a slow beat and a short one a fast beat, so the beat you choose decides which shore gets the tide.
+<span class="do"><b>Player</b> Sways the mouse side to side, feels for the beat of the long fjord, and builds a tide for the mill without flooding the village next door.</span>
+<span class="line">“By then I was too far to lift it. So I rocked it, the way you rock something to sleep.”</span></figcaption>
+</figure>
+
+<figure>
+<img src="tw_panel_08.jpg" alt="A child on a pier holding a thumb up against a small moon">
+<figcaption><span class="num">Scene 8 · The turn</span>
+<span class="scene">The thumb</span>
+A child at the end of the pier holds up a thumb and covers the Moon with it. It fits. The town has kept a tally of you for generations, and tonight the number in the corner finally gets its unit: 361,000 km. It has been your distance since the first pool.
+<span class="do"><b>Player</b> Understands what the counter was. Then the next level opens on a dry pool, and the only way to fill it is to pull.</span>
+<span class="line">“They measured me. Every tide I raise pushes me a little further off. It always has.”</span></figcaption>
+</figure>
+
+<figure>
+<img src="tw_panel_09.jpg" alt="The whole Earth seen from the Moon, gold points of light along its coasts">
+<figcaption><span class="num">Scene 9 · Chapter V, Let go · new idea: stop</span>
+<span class="scene">The whole sea</span>
+The entire planet, turning. Every pool, lagoon, river and fjord from the game is a point of gold on its coasts. Your pull is two faint swells on a whole ocean, and the world turns under them. Find the place to stand where the turning Earth carries every coast through your tide, and then release the button. The tide goes on.
+<span class="do"><b>Player</b> Places the reflection, rocks once to start the ocean, and lets go of the mouse. The game waits until they do.</span>
+<span class="line">“I raised it anyway.”</span></figcaption>
+</figure>
+
+<figure>
+<img src="tw_panel_10.jpg" alt="The night side of the Earth, city lights on a coast, a thin streak of fire rising">
+<figcaption><span class="num">Scene 10 · Finale</span>
+<span class="scene">The spark</span>
+The number stops at 384,400 km. The night coast is the gulf from chapter four, now lit from end to end. With no input from the player, the lights along the shore brighten and dim with the tide. Then one of them leaves the ground.
+<span class="do"><b>Player</b> Hands off. This is the only time in the game something comes toward you.</span></figcaption>
+</figure>
+
+<figure>
+<img src="tw_panel_11.jpg" alt="On the Moon: an astronaut seen from behind raises a thumb toward the small blue Earth">
+<figcaption><span class="num">Scene 11 · Last image</span>
+<span class="scene">The thumb, again</span>
+Grey dust, boot prints, and one figure who raises a thumb against the small blue Earth, the way the child did on the pier. For the first time, something casts a shadow on you.
+<span class="do"><b>Player</b> Reads the last line, then is returned to the first pool with every era open and a count of the kilometres each level cost.</span>
+<span class="line">“The sea reached for me twice a day for four billion years. In the end it sent someone.”</span></figcaption>
+</figure>
+
+<h2>How the puzzles deepen</h2>
+<p>Nothing is added to what the player can do. Two dials turn between chapters: the Moon's pull gets broader and weaker, and the sea gets livelier. The same gesture means something new each time.</p>
+
+<div class="card"><span class="tag">I · Hold · rock shelf · 4 levels</span>
+<p>Pull is a tall, narrow hill; the sea is heavy and stops when you stop. <b>Aha:</b> pools keep water, and the sea is finite, so order matters.</p></div>
+<div class="card"><span class="tag">II · Lean · lagoon · 4 levels</span>
+<p>The hill is wider than the bays. <b>Aha:</b> you dry a place by pulling the sea somewhere else; the puzzle is where to put the sea, and what you drown by putting it there.</p></div>
+<div class="card"><span class="tag">III · Throw · estuary · 4 levels</span>
+<p>The sea now has momentum. <b>Aha:</b> a wave travels where your pull cannot, narrows make it taller, and floating things are left at the high-water line.</p></div>
+<div class="card"><span class="tag">IV · Rock · gulf · 5 levels</span>
+<p>Too weak to lift. <b>Aha:</b> each bay has its own beat, the beat picks the bay, and rocking against the beat calms water instead of raising it.</p></div>
+<div class="card"><span class="tag">V · Let go · the planet · finale</span>
+<p><b>Aha:</b> the solution is to stop touching it.</p></div>
+<p class="small">18 levels, 35 to 50 minutes the first time through. Each level also reports the kilometres it cost you (how much you pulled), so there is a reason to come back and solve it with less. All five eras are open from the menu from the start, so a judge with five minutes can jump to the rocking.</p>
+
+<h3>Four puzzles, concretely</h3>
+
+<div class="card"><h3>“Highest First” (I-3)</h3>
+<p>A sea the size of the screen, closed off by a reef. Three dry pools on a stepped shelf, at heights 1, 2 and 3. At the start your mound can reach height 3.2. Each pool you fill lowers the whole sea, and your reach, by 0.4. Fill the low pool first because it is nearest, then the middle one, and you arrive at the top pool able to reach 2.4. The sea visibly sits lower against the rock; you can see why you failed. Restart, go to the hardest one first, and all three fall: 3.2, then 2.8, then 2.4. One idea, learned by getting it wrong once.</p></div>
+
+<div class="card"><h3>“The Crossing” (II-2)</h3>
+<p>A crescent lagoon. Six walkers wait on the west beach; they need to reach an islet along a sandbar that is just under water. Pull the sea into the north cove, the obvious place, and the bar dries, but the swollen water reaches a clutch of eggs on the north beach and the level resets. Pull it south and the bar itself floods. The answer is the deep bight behind the rock spit in the east: far from the bar, steep-sided, nothing living on it. Hold the sea there for eight seconds while they scuttle across. Release too early and the returning water floats them back to the start, unharmed. In a later level there is no safe corner, and you have to walk the mound slowly around the lagoon, staying opposite the walkers as they go.</p></div>
+
+<div class="card"><h3>“The Bore” (III-3)</h3>
+<p>An estuary that narrows into a river running off the top of the screen, beyond your pull. Seed pods float at the mouth. Three bare mudbanks upriver sit at three heights. Drag the mound from far out at sea toward the mouth and let go: the wave funnels into the river and runs up it, and each seed is left on the mud where the water turns back. A short run-up reaches only the first bank; a full-width run-up reaches the third. A low island of nesting birds sits just beside the mouth, so a big throw has to be aimed straight down the channel. Three throws of three sizes, each one a small skill shot with a visible result.</p></div>
+
+<div class="card"><h3>“Two Cradles” (IV-2)</h3>
+<p>Two fjords open off the gulf. The long one has a tide mill at its head that needs six good tides. The short one has a stilt village whose floors are a hand above still water. One pull lifts the water at the mill less than half of what it needs. Give the gulf a single tug and watch: the long fjord rises and falls slowly, about once every five seconds; the short one bobs every two. Sway the mouse across the gulf mouth in time with the slow one and the water at the mill climbs with every swing while the village barely moves. Sway fast and the lanterns go out. The last level of the chapter turns it round: a swell is coming in on the village's beat, and you rock against it to still the water.</p></div>
+
+<h2>Art direction</h2>
+<p>A living sea chart. The water is not realistic: depth is drawn in flat bands of gouache colour with thin ink lines between them, exactly like the contours on a chart, so when the sea heaps up the bands crowd toward your cursor and you can read its height at a glance. Land is matte paint with inked hatching. Foam is bone white, the Moon's reflection and everything that comes alive is gold leaf. It is top-down, with a slight tilt so the mound has shape. In three.js this is one full-screen shader over a small water grid plus a few hundred instanced props, which an ordinary laptop draws at 60 fps, and the bands are also the game's readout, so there is almost no interface on screen. Each era shifts the accent colours: black rock and ember, pink sand and turquoise, mangrove green and river gold, dusk violet and lantern light, and last the blue planet.</p>
+<div class="sw">
+  <div style="background:#0b1430;color:#fff">Ink night<br>#0B1430</div>
+  <div style="background:#12285a;color:#fff">Deep<br>#12285A</div>
+  <div style="background:#1f7a8c;color:#fff">Teal<br>#1F7A8C</div>
+  <div style="background:#7fd1c7;color:#111">Shallows<br>#7FD1C7</div>
+  <div style="background:#f2ebdd;color:#111">Foam, paper<br>#F2EBDD</div>
+  <div style="background:#16161a;color:#fff">Basalt<br>#16161A</div>
+  <div style="background:#c8452b;color:#fff">Ember, seed<br>#C8452B</div>
+  <div style="background:#7bc47f;color:#111">Living pool<br>#7BC47F</div>
+  <div style="background:#e2b33c;color:#111">Gold leaf<br>#E2B33C</div>
+</div>
+
+<h2>Sound</h2>
+<p>All of it is made in the browser, with no audio files to load. The sea is filtered noise that follows the real motion of the water: a hush when it creeps, a rush when it runs, a low boom when a wave you threw hits rock. Each pool that comes alive adds one long sung note that stays, so by the end of a level the player has built a chord, and by the end of the game a choir. In chapter four the rocking sets a slow pulse and the music falls in with the rhythm the player is keeping. At the ending the player lets go and the music does not stop.</p>
+
+<h2>Why it scores</h2>
+<ul>
+<li><b>Creativity and originality.</b> A sea that heaps toward the cursor, seen from the Moon, with a cost counter that turns out to be the story. I found no game that does this (search notes below).</li>
+<li><b>Depth.</b> One verb, three rules of water, five different games: ordering, placement, throwing, rhythm, restraint. Cost per level gives a reason to return.</li>
+<li><b>Fun.</b> The first ten seconds are a water toy that is pleasant with nothing to do. Every level ends with something visibly coming alive.</li>
+<li><b>Performance.</b> A small water grid on the CPU, one shader, generated sound, under 5 MB, no physics library. Target: playable two seconds after the page opens.</li>
+<li><b>Visual fidelity.</b> A look that is stylised on purpose, so it holds together: the chart bands are the art, the feedback and the interface at once, and they resize cleanly to all five window sizes the jam tests.</li>
+</ul>
+
+<div class="box">
+<p><b>The honest biggest risk.</b> The water has to feel wonderful and be fair, and that is tuning, not code. If the sea feels floaty, or a level is lost by a hair, this is a tech demo with a sad ending. So the build order is the safeguard: days 1 to 3 make only the first rock pool, tuned until dragging the sea is fun with no goal at all, and you play that before any other level exists. Goals are generous and stay done once reached; nothing is timed; every level is checked by a recorded cursor path so it is known to be solvable. Cuts if time runs short, in this order: the cost counts per level, one level from chapter III, the planet scene reduced to hold-and-release. Not cut: chapter I, the turn, the ending.</p>
+</div>
+
+<h2>Checked against existing games</h2>
+<p class="small">No game named Tidewright turned up. “The Moon moves the tide” does exist in a few small jam games, all side-on and all with one water level: Tricky Tides (2022, move a moon with the keyboard to float a ship to a goal), Ride the Tide (pull water toward the cursor to free a boat), and Perigee (2026, set the Moon's orbit distance to run a coastal settlement). From Dust and Wet shape terrain to steer water. None has a sea heaping under the cursor from above, a finite sea, tides built by rhythm, or the receding Moon as its story. The last panel's thumb is a nod to a gesture astronauts have described; it copies no image.</p>
+
+<h2>About the panels</h2>
+<p class="small">Painted on the Spark's own ComfyUI with Qwen-Image 2512 and its 4-step Lightning LoRA, one prompt template and the same settings for all eleven (the last one is grey on purpose: it is the only picture without the sea). Both are released under Apache-2.0, which allows commercial use of the model and places no restriction on the images, so this look can carry into the shipped game. No paid service was used. They are concept panels: the game draws its scenes live.</p>
+
+<h2>If not this: two runners-up</h2>
+<div class="card"><h3>The Sea Organ</h3>
+<p>The tidewright builds instruments that the sea plays. Bells and pipes stand on a sculpted shore; drag the waterline up and down the beach and it strums them, like a finger along a music box. Each puzzle is a tune the harbour needs (a fog signal, a wedding, a funeral), and you move bells and cut channels so that one tide, in and out, plays it; a hollow behind a sandbar fills all at once and gives you a chord. Story: a town that steered its boats home by ear, and the daughter rebuilding her mother's song. Delightful to touch and nothing like it exists, but its puzzles are close to transcription, and it leans hard on the player's ear.</p></div>
+<div class="card"><h3>Paper Sea</h3>
+<p>The tidewright is the stagehand under a paper toy theatre who works the sea: rows of cut-out waves on cranks. Turn the rows to carry paper ships and actors to their marks as a play called “The Tidewright” is performed above you, and things go wrong backstage. The safest to build and the easiest to make beautiful (flat painted layers, footlights), with a charming frame; but under the costume it is a sliding-row puzzle, the least new of the three.</p></div>
+<p class="small">Also considered and cut: raising a drowned bell tower with floats and ropes on the tide's two strokes (a contraption builder: seen before, heavy to build); the sea as a cloth you pull by its hem (lovely to touch, no clear puzzle); a world mirrored at the waterline (clever on paper, not readable in ten seconds); drawing in sand that each tide erases (a sandcastle defence game by another name).</p>
+
+<h2>Decision</h2>
+<div class="ask"><b>The one thing I need from you</b>
+Is the game “you are the Moon, teaching the sea to move as you drift away”? If yes, the first build is a three-day water toy of the first rock pool for you to play before any other level is made. If no, name a runner-up, or say what is missing.</div>
+
+</main>
+</body>
+</html>
