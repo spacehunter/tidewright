@@ -32,19 +32,28 @@ const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--ena
 const results = {};
 try {
   // 1. Screenshots at three sizes, menu and in play.
-  for (const [w, h, name] of [[1280, 720, 'desktop-1280x720'], [1920, 1080, 'desktop-1920x1080'], [390, 844, 'narrow-390x844']]) {
+  // The jam tests 1920x1080 first, then 1366x768, 2560x1440, 3440x1440 and 1024x640.
+  const sizes = [[1280, 720], [1920, 1080], [1366, 768], [2560, 1440], [3440, 1440], [1024, 640], [390, 844]];
+  results.timeToFirstFrameMs = {};
+  for (const [w, h] of sizes) {
+    const name = `${w}x${h}`;
     const ctx = await browser.newContext({ viewport: { width: w, height: h } });
     const page = await ctx.newPage();
     watch(page, name);
+    const t0 = Date.now();
     await page.goto(base);
-    await page.waitForTimeout(1200);
-    await page.screenshot({ path: join(out, `${name}-menu.png`) });
-    await page.keyboard.press('Enter');
-    await page.waitForTimeout(400);
+    await page.waitForFunction(() => window.tidewright && window.tidewright.screen === 'play');
+    results.timeToFirstFrameMs[name] = Date.now() - t0;
+    await page.waitForTimeout(800);
     await page.keyboard.press('ArrowRight');
     await page.keyboard.press('ArrowRight');
     await page.waitForTimeout(1500);
     await page.screenshot({ path: join(out, `${name}-play.png`) });
+    if (w === 1280) {
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(300);
+      await page.screenshot({ path: join(out, `${name}-levels.png`) });
+    }
     await ctx.close();
   }
 
@@ -86,6 +95,7 @@ try {
     await page.evaluate(() => localStorage.clear());
     await page.reload();
     await page.waitForTimeout(1000);
+    await page.keyboard.press('Escape');
     results.play = {};
     for (const [id, targets] of Object.entries(solutions)) {
       await page.getByRole('button', { name: new RegExp(`^${id}`) }).click();
@@ -124,6 +134,7 @@ try {
     watch(page, 'keys');
     await page.addInitScript(unlockAll);
     await page.goto(base);
+    await page.keyboard.press('Escape');
     await page.getByRole('button', { name: /^1-3/ }).click();
     await page.waitForTimeout(300);
     const st = () => page.evaluate(() => ({ ...window.tidewright.state, screen: window.tidewright.screen }));
@@ -138,13 +149,14 @@ try {
     await ctx.close();
   }
 
-  // 5. Frame rate over 10 seconds in play at 1280x720.
+  // 5. Frame rate over 10 seconds in play at 1920x1080 (the jam's main size).
   {
-    const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    const ctx = await browser.newContext({ viewport: { width: 1920, height: 1080 } });
     const page = await ctx.newPage();
     watch(page, 'fps');
     await page.addInitScript(unlockAll);
     await page.goto(base);
+    await page.keyboard.press('Escape');
     await page.getByRole('button', { name: /^1-3/ }).click();
     await page.waitForTimeout(800);
     results.fps = await page.evaluate(() => new Promise((res) => {

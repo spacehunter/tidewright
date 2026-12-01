@@ -10,8 +10,35 @@ const HYSTERESIS = 0.12; // tide levels past the halfway point before a step com
 const $ = (id) => document.getElementById(id);
 
 const canvas = $('view');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+// MSAA is cheap on a GPU but halves the frame rate on software renderers, so skip it there.
+function softwareGL() {
+  try {
+    const gl = document.createElement('canvas').getContext('webgl2');
+    const ext = gl?.getExtension('WEBGL_debug_renderer_info');
+    const name = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : '';
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+    return /swiftshader|llvmpipe|software/i.test(name);
+  } catch {
+    return false;
+  }
+}
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: !softwareGL(), powerPreference: 'high-performance' });
+let pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+renderer.setPixelRatio(pixelRatio);
+// If frames run slow for a couple of seconds, render fewer pixels.
+const perf = { frames: 0, time: 0 };
+function guardFrameRate(dt) {
+  perf.frames++;
+  perf.time += dt;
+  if (perf.time < 2) return;
+  const fps = perf.frames / perf.time;
+  perf.frames = perf.time = 0;
+  if (fps < 45 && pixelRatio > 0.75) {
+    pixelRatio = Math.max(0.75, pixelRatio * 0.8);
+    renderer.setPixelRatio(pixelRatio);
+    resize();
+  }
+}
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 const diorama = new Diorama(renderer);
 
@@ -158,6 +185,7 @@ window.addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase();
   if (game.screen === 'menu') {
     if (k === 'enter' || k === ' ') { e.preventDefault(); startLevel(firstOpenLevel()); }
+    else if (k === 'escape') showScreen(game.state.status === 'play' ? 'play' : 'result');
     return;
   }
   if (k === 'arrowright' || k === 'd' || k === 'arrowup' || k === 'w') { e.preventDefault(); nudge(1); }
@@ -273,8 +301,10 @@ window.addEventListener('resize', resize);
 
 let last = performance.now();
 function frame(now) {
-  const dt = Math.min(0.05, (now - last) / 1000);
+  const raw = (now - last) / 1000;
+  const dt = Math.min(0.05, raw);
   last = now;
+  if (raw < 0.5) guardFrameRate(raw);
   if (!game.drag) game.moonTide += (game.state.tide - game.moonTide) * Math.min(1, dt * 8);
   game.water += (game.moonTide - game.water) * Math.min(1, dt * 6);
   game.flash = Math.max(0, game.flash - dt * 2.5);
@@ -310,6 +340,11 @@ window.tidewright = {
   pxPerTide: () => diorama.pxPerTide(),
 };
 
-loadLevel(firstOpenLevel());
-showScreen('menu');
-requestAnimationFrame(frame);
+// Straight into play: time to playable is judged, and the level select is one key away.
+startLevel(firstOpenLevel());
+requestAnimationFrame((t) => {
+  last = t;
+  frame(t);
+  // Tell the OpenGame host the game is playable, when it provides the hook.
+  window.og?.ready?.();
+});
