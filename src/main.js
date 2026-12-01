@@ -33,7 +33,10 @@ function guardFrameRate(dt) {
   if (perf.time < 2) return;
   const fps = perf.frames / perf.time;
   perf.frames = perf.time = 0;
-  if (fps < 45 && pixelRatio > 0.75) {
+  // Two slow windows in a row, so a one-off hitch (loading, a resize) doesn't count.
+  perf.slow = fps < 45 ? (perf.slow || 0) + 1 : 0;
+  if (perf.slow >= 2 && pixelRatio > 0.75) {
+    perf.slow = 0;
     pixelRatio = Math.max(0.75, pixelRatio * 0.8);
     renderer.setPixelRatio(pixelRatio);
     resize();
