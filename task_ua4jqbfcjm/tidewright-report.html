@@ -1,0 +1,57 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tidewright: console and frame-rate report</title>
+<style>body{font:16px/1.5 Georgia,serif;background:#0b1430;color:#f2ebdd;max-width:980px;margin:0 auto;padding:24px 18px 60px}h1{color:#e2b33c;font-weight:normal;letter-spacing:.1em}h2{color:#e2b33c;font:bold 13px/1.3 sans-serif;letter-spacing:.14em;text-transform:uppercase;margin-top:34px;border-top:1px solid rgba(226,179,60,.35);padding-top:14px}table{border-collapse:collapse;width:100%;font:14px/1.4 sans-serif}td,th{border-bottom:1px solid rgba(255,255,255,.15);padding:6px 8px;text-align:left}th{color:#7fd1c7}.ok{color:#7bc47f}.small{font:13px/1.45 sans-serif;color:#a9b6d3}div.t{overflow-x:auto}</style>
+<h1>TIDEWRIGHT</h1><p>The first rock pool: console and frame-rate report. Run 2026-12-01 03:39 UTC on the Spark, served with <code>npx serve</code>, driven with real mouse events in headless Chromium.</p>
+<h2>Result</h2>
+<p class="ok"><b>Console errors and WebGL warnings: 0.</b> Requests to other origins: 0. The first pool filled and stayed full at every size.</p>
+<p>GPU as the page saw it: <b>ANGLE (NVIDIA Corporation, NVIDIA GB10/PCIe, OpenGL 4.5.0)</b>. This is hardware GL on the Spark's own GPU, <b>not software GL</b>, and it is a much stronger GPU than a laptop's integrated one, so the 60 fps below shows the toy is smooth, not that a laptop has headroom. Numbers that bear on a laptop are under "Headroom".</p>
+<h2>Four window sizes, 10 s of dragging each</h2>
+<div class="t"><table><tr><th>window</th><th>drawing buffer</th><th>water grid</th><th>fps</th><th>frame ms: mean / p95 / p99 / worst</th><th>first frame ms: in page / from navigation</th><th>pool alive</th><th>audio before → after first click</th></tr><tr><td>1280x720</td><td>1280x720</td><td>228x128</td><td><b>60</b></td><td>16.67 / 16.8 / 16.8 / 16.8</td><td>114 / 414</td><td>yes, kept 1.26</td><td>none → running</td></tr><tr><td>1920x1080</td><td>1920x1080</td><td>228x128</td><td><b>60</b></td><td>16.67 / 16.7 / 16.8 / 16.8</td><td>151 / 241</td><td>yes, kept 1.25</td><td>none → running</td></tr><tr><td>3440x1440</td><td>2967x1242</td><td>306x128</td><td><b>60</b></td><td>16.67 / 16.7 / 16.8 / 16.8</td><td>126 / 209</td><td>yes, kept 1.17</td><td>none → running</td></tr><tr><td>390x844</td><td>390x844</td><td>128x278</td><td><b>60</b></td><td>16.67 / 16.8 / 16.8 / 16.8</td><td>114 / 198</td><td>yes, kept 1.13</td><td>none → running</td></tr></table></div>
+<p class="small">60 fps is the display's refresh cap. At 3440x1440 the picture is drawn at 2967x1242 (a 2560x1440 pixel budget) and scaled up. "First frame in page" counts from the page's script starting to the first drawn frame.</p>
+<h2>Live resize</h2><p>One page, a heap held throughout, resized through: 1280x720 (grid 228x128), 1100x720 (grid 196x128), 900x700 (grid 165x128), 700x700 (grid 128x128), 520x760 (grid 128x188), 390x844 (grid 128x278), 844x390 (grid 278x128), 1600x600 (grid 342x128), 2200x900 (grid 313x128), 1280x720 (grid 228x128). The canvas matched the window at every step and the sea stayed finite. The world is laid out again for each window shape; filled pools carry over.</p>
+<h2>Headroom</h2>
+<table><tr><th>measure</th><th>1280x720</th><th>1920x1080</th><th>3440x1440</th></tr>
+<tr><td>Frame cap off, same GPU (fps while dragging)</td><td>1149</td><td>1119</td><td>788</td></tr>
+<tr><td>Software GL, SwiftShader (fps while dragging)</td><td>42</td><td>26</td><td>25</td></tr></table>
+<p class="small">The water itself is on the CPU: 3.5 ms of a 16.7 ms frame in Node on this machine (6 to 7 substeps on a 228x128 grid), 4 to 5 ms in the browser, and about 9.6 ms whenever the browser's thread lands on one of this machine's slower cores (it switches between the two figures within one run; the same code timed in Node stays flat at 3.5 ms). The GPU does one full-screen pass; the rock is painted once per window size. If frames run long the picture drops resolution in steps (to 60% at most) before it drops smoothness. Not measured: a real laptop with integrated graphics. That is the one number this report cannot give.</p>
+<h2>Other checks</h2>
+<ul><li>Single-file build opened from <code>file://</code> with no server: first frame 223 ms after opening, 1 request (the file itself), first click starts audio, drag to the lip fills the pool, title appears, 0 console messages.</li>
+<li>Touch at 390x844 (3x pixel ratio): press pulls, drag carries, pool alive 0.8 s after reaching the lip, lifting the finger lets go, the page does not scroll, 58.4 fps.</li>
+<li>Keys: Space pulls, M mutes (output peak 0), R starts over.</li>
+<li>Sound, checked by level and not by ear: silent until the first click; wash follows the water (peak 0.03 creeping, 0.3 running); the pour sounds only while a hollow fills; 2 booms in the film's path, both on waves landing on rock; 1 sung note after the pool comes alive; loudest sample 0.41 of full scale.</li>
+<li>Stress: 20 s of random scribbling with the button held conserves the sea's volume to 5 decimal places and stays finite.</li></ul>
+<h2>The feel, in numbers</h2><pre class="small" id="feel">world 228x128, sea area 1.002, hollows first@(1.04,0.66) cap 0.0166  small@(1.30,0.23) cap 0.0019  high@(1.32,0.46) cap 0.0030
+cost: 3.52 ms per frame, 6.9 substeps per frame (dt 2.40 ms)
+hold: heap settles at 0.742, 90% in 0.33 s, peaks 0.850 at 0.60 s (overshoot 15%), far sea level -0.121, volume drift 0.0000%
+release: sloshing dies to 5% in 2.9 s (peak energy 0.0141, held 0.0001)
+carry at 0.25/s: heap 0.792 high, 0.015 behind the Moon; 0.4 s after letting go 37% of the raised water is ahead
+carry at 0.5/s: heap 0.807 high, 0.038 behind the Moon; 0.4 s after letting go 44% of the raised water is ahead
+carry at 0.8/s: heap 0.731 high, 0.080 behind the Moon; 0.4 s after letting go 56% of the raised water is ahead
+carry at 1.2/s: heap 0.697 high, 0.140 behind the Moon; 0.4 s after letting go 37% of the raised water is ahead
+carry at 2/s: heap 0.566 high, 0.273 behind the Moon; 0.4 s after letting go 13% of the raised water is ahead
+first hollow, Moon -0.25 off the rim: water arrives 3.57 s, 90% full never, fill while held 0.07, kept after leaving 0.07
+first hollow, Moon -0.13 off the rim: water arrives 0.67 s, 90% full 5.23 s, fill while held 1.79, kept after leaving 1.26
+first hollow, Moon -0.03 off the rim: water arrives 0.57 s, 90% full 2.02 s, fill while held 1.77, kept after leaving 1.27
+first hollow, Moon 0.03 off the rim: water arrives 0.57 s, 90% full 1.68 s, fill while held 1.76, kept after leaving 1.27
+first hollow, Moon 0.08 off the rim: water arrives 0.58 s, 90% full 1.77 s, fill while held 1.70, kept after leaving 1.26
+first hollow, Moon 0.14 off the rim: water arrives 0.65 s, 90% full 2.62 s, fill while held 1.53, kept after leaving 1.23
+first hollow, Moon 0.20 off the rim: water arrives 0.75 s, 90% full 5.63 s, fill while held 1.26, kept after leaving 1.15
+small hollow, Moon -0.06 off the rim: water arrives never, 90% full never, fill while held 0.00, kept after leaving 0.00
+small hollow, Moon 0.15 off the rim: water arrives 1.50 s, 90% full 2.85 s, fill while held 1.53, kept after leaving 1.06
+small hollow, Moon 0.22 off the rim: water arrives 1.67 s, 90% full 4.57 s, fill while held 1.36, kept after leaving 1.06
+small hollow, Moon 0.29 off the rim: water arrives 2.50 s, 90% full never, fill while held 0.04, kept after leaving 0.04
+high hollow, Moon -0.07 off the rim: water arrives never, 90% full never, fill while held 0.00, kept after leaving 0.00
+high hollow, Moon 0.27 off the rim: water arrives 2.02 s, 90% full 7.92 s, fill while held 1.29, kept after leaving 1.07
+high hollow, Moon 0.34 off the rim: water arrives 2.45 s, 90% full never, fill while held 0.18, kept after leaving 0.19
+high hollow, Moon 0.41 off the rim: water arrives never, 90% full never, fill while held 0.00, kept after leaving 0.00
+fling at the first hollow, 0.7/s over 0.63: fill 0.13
+fling at the first hollow, 1/s over 0.63: fill 0.13
+fling at the first hollow, 1.4/s over 0.63: fill 0.10
+fling at the small hollow, 0.7/s over 0.80: fill 0.01
+fling at the small hollow, 1/s over 0.80: fill 0.01
+fling at the small hollow, 1.4/s over 0.80: fill 0.00
+fling at the high hollow, 0.7/s over 0.72: fill 0.00
+fling at the high hollow, 1/s over 0.72: fill 0.00
+fling at the high hollow, 1.4/s over 0.72: fill 0.00
+</pre>
+</html>
