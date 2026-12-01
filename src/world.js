@@ -41,8 +41,8 @@ const smooth = (a, b, x) => {
 // it on the seaward side, where water gets in and where the pool, once full, stands level.
 const HOLLOWS = [
   { name: 'first', du: 0.150, v: 0.655, r: 0.125, floor: -0.50, lip: 0.12, rim: 0.70, notchWidth: 0.036, channel: 0.075, fall: 0.14 },
-  { name: 'small', du: 0.235, v: 0.310, r: 0.058, floor: 0.26, lip: 0.55, rim: 0.74, notchWidth: 0.045, channel: 0.20, fall: 0.16 },
-  { name: 'high', du: 0.310, v: 0.440, r: 0.070, floor: 0.28, lip: 0.60, rim: 0.80, notchWidth: 0.045, channel: 0.29, fall: 0.42 },
+  { name: 'small', du: 0.215, v: 0.235, r: 0.058, floor: 0.26, lip: 0.55, rim: 0.74, notchWidth: 0.045, channel: 0.19, fall: 0.16 },
+  { name: 'high', du: 0.330, v: 0.455, r: 0.070, floor: 0.28, lip: 0.60, rim: 0.80, notchWidth: 0.045, channel: 0.31, fall: 0.42 },
 ];
 
 // Loose rocks standing in the shallows in front of the shelf.

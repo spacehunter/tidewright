@@ -43,7 +43,7 @@ export class ChartRenderer {
         ...shared,
         uState: { value: null }, uLand: { value: null }, uBed: { value: null },
         uRes: { value: new THREE.Vector2(1, 1) }, uTime: { value: 0 },
-        uMoon: { value: new THREE.Vector4(0, 0, 0, 0.034) }, uMoonAim: { value: new THREE.Vector2() },
+        uMoon: { value: new THREE.Vector4(0, 0, 0, 0.034) },
         uHint: { value: 1 }, uBand: { value: 0.1 },
       },
     });
@@ -137,7 +137,6 @@ export class ChartRenderer {
     const u = this.waterMat.uniforms;
     u.uTime.value = view.time;
     u.uMoon.value.set(view.moonX, view.moonY, view.pull, view.moonRadius);
-    u.uMoonAim.value.set(sea.moon.x, sea.moon.y);
     u.uHint.value = view.hint;
     u.uBand.value = view.band;
     for (let i = 0; i < this.pools.length; i++) this.pools[i].w = view.life[i] || 0;

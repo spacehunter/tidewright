@@ -53,6 +53,13 @@ export const PATHS = {
     return path(w).at(0, sx, sy, false).at(0.3, sx, sy, true).at(0.9, sx, sy, true)
       .at(0.85, lx, ly, false, true).at(0.5, lx - 0.1, ly - 0.2, false).at(3.0, x, y, false).keys;
   },
+  // what a hand does when it is not being careful: fast scribbles with the button held
+  scribble(w) {
+    const { x, y } = w.start, api = path(w).at(0, x, y, false).at(0.3, x, y, true);
+    let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < 16; i++) api.at(0.22 + 0.2 * rnd(), x + (rnd() - 0.5) * 0.9, y + (rnd() - 0.5) * 0.8, true);
+    return api.at(0.2, x, y, false).at(3.0, x, y, false).keys;
+  },
   // everything, for the film: heap, carry it over the lip, the pool fills; then rock it and fling it
   tour(w) {
     const p = w.hollows[0], [lx, ly] = lipOf(p, 0.05), { x, y } = w.start;

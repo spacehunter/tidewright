@@ -164,7 +164,6 @@ uniform sampler2D uBed;
 uniform vec2 uRes;
 uniform float uTime;
 uniform vec4 uMoon;       // x, y, pull (0..1), radius
-uniform vec2 uMoonAim;    // where the pull itself is centred (it trails the reflection)
 uniform float uHint;      // the wordless invitation to press, before the first hold
 uniform float uBand;      // height of one chart band
 in vec2 vUv;
@@ -242,7 +241,7 @@ void main() {
   vec3 ground = land * mix(1.0, 0.56, wet) + vec3(0.004, 0.012, 0.03) * wet;
   // life creeps onto the stones round a living pool, and across its floor
   vec3 moss = mix(vec3(0.16, 0.36, 0.20), POOL, stone);
-  ground = mix(ground, moss * (0.45 + 0.8 * dot(land, vec3(2.2))), nearLife * step(0.42, stone) * 0.8);
+  ground = mix(ground, moss * (0.38 + 0.55 * dot(land, vec3(2.0))), nearLife * step(0.42, stone) * 0.72);
   ground = mix(ground, ground * vec3(0.7, 1.5, 0.9) + vec3(0.0, 0.03, 0.01), life * 0.8);
 
   // water over ground: a film leaves the ground showing, a hand's depth hides it

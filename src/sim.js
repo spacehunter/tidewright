@@ -21,6 +21,7 @@ export const DEFAULTS = {
   skirtRadius: 0.30,  // ...which is what draws the far shore down
   pullAttack: 0.16,   // seconds for the pull to come on
   pullRelease: 0.10,  // and to let go
+  gripSpeed: 1.5,     // a Moon moving this fast holds the sea only half as hard: it cannot be whipped
   moonLag: 0.07,     // seconds the pull trails the cursor (smooths mouse jitter)
   drag: 0.40,         // per-second loss of flow in open water
   shoalDrag: 0.10,    // extra loss in shallow water (divided by the depth)
@@ -29,12 +30,13 @@ export const DEFAULTS = {
   churn: 1.5,         // loss that grows with speed: violent water tires quickly, gentle water does not
   bedFriction: 0.012, // extra loss where water is thin and fast
   thickness: 0.0009,  // spreading of the surface: kills short ripples, leaves long waves alone
-  maxDepth: 2.3,      // used only to choose a stable time step
+  maxDepth: 2.3,      // used with `courant` to choose a stable time step:
+  courant: 0.5,       // 0.55 still holds under wild scribbling, 0.65 does not
   foamLife: 1.25,      // seconds foam lasts
   wakeFoam: 0.45,      // how much foam a fast-carried heap leaves behind it
   spillSpeed: 0.38, spillFoam: 4.0, // water running over rock faster than this foams
   surfFoam: 2.5,      // the same at the sea's edge
-  breakSlope: 10, breakFoam: 0.8,  // a free wave steeper than this breaks
+  breakSlope: 10, breakFoam: 0.4,  // a free wave steeper than this breaks
   wetLife: 7.0,       // seconds rock stays dark after the water leaves
 };
 
@@ -64,7 +66,7 @@ export class Sea {
     this.gx1 = new Float32Array(nx); this.gy1 = new Float32Array(ny);
     this.gx2 = new Float32Array(nx); this.gy2 = new Float32Array(ny);
     const cmax = Math.sqrt(this.p.gravity * this.p.maxDepth);
-    this.dt = 0.42 * dx / cmax;
+    this.dt = this.p.courant * dx / cmax;
     const seaness = (bed) => { const t = Math.min(1, Math.max(0, (bed + 0.03) / 0.07)); return 1 - t * t * (3 - 2 * t); };
     for (let j = 0, k = 0; j < ny; j++) for (let i = 0; i < nx; i++, k++) {
       const w = seaness(this.b[k]);
@@ -82,7 +84,7 @@ export class Sea {
     }
     this.acc = 0;
     this.time = 0;
-    this.moon = { x: world.moonStart.x, y: world.moonStart.y, pull: 0, vx: 0, vy: 0 };
+    this.moon = { x: world.moonStart.x, y: world.moonStart.y, pull: 0, grip: 1, vx: 0, vy: 0 };
     this.poolVolume = new Float32Array(world.hollows.length);
     this.poolFill = new Float32Array(world.hollows.length);
     this.poolInflow = new Float32Array(world.hollows.length);
@@ -132,6 +134,7 @@ export class Sea {
     this.time += steps * dt;
     this.advectFoam(dtFrame);
     this.measure(dtFrame);
+    if (!Number.isFinite(this.stats.volume + this.stats.energy)) { this.reset(); return steps; } // never show a broken sea
     this.prepareDraw();
     return steps;
   }
@@ -141,7 +144,9 @@ export class Sea {
     const { gx1, gy1, gx2, gy2, wx, wy, dx0, dy0, cx, cy } = this;
 
     // The pull: two Gaussians (heap and skirt), each separable in x and y.
-    const a1 = p.pullHeight * moon.pull, a2 = p.skirtHeight * moon.pull;
+    const v2 = (moon.vx * moon.vx + moon.vy * moon.vy) / (p.gripSpeed * p.gripSpeed);
+    moon.grip += (1 / (1 + v2) - moon.grip) * (1 - Math.exp(-dt / 0.06));
+    const a1 = p.pullHeight * moon.pull * moon.grip, a2 = p.skirtHeight * moon.pull * moon.grip;
     const active = moon.pull > 1e-4;
     if (active) {
       const i1 = 1 / (2 * p.pullRadius * p.pullRadius), i2 = 1 / (2 * p.skirtRadius * p.skirtRadius);
@@ -251,7 +256,7 @@ export class Sea {
   // Foam is made where water runs fast and thin or breaks on rock; it rides the flow and fades.
   advectFoam(dt) {
     const { nx, ny, dx, h, b, qx, qy, foam, foam2, wet, p, phi, moon } = this;
-    const mv = Math.min(2.2, Math.hypot(moon.vx, moon.vy));
+    const mv = Math.min(1.3, Math.hypot(moon.vx, moon.vy));
     const wake = moon.pull > 0.05 ? p.wakeFoam * mv * mv * moon.pull : 0, invA = 1 / p.pullHeight;
     const fade = Math.exp(-dt / p.foamLife), dry = Math.exp(-dt / p.wetLife);
     const inv = 1 / dx;
@@ -291,10 +296,10 @@ export class Sea {
             if (steep > p.breakSlope && h[k + 1] > 0.02 && h[k - 1] > 0.02 && h[k + nx] > 0.02 && h[k - nx] > 0.02) make += (steep - p.breakSlope) * p.breakFoam;
           }
           // the wake: a heap carried fast tears the surface under it
-          if (wake > 0) { const c = phi[k] * invA; make += wake * c * c; }
+          if (wake > 0) { const c = phi[k] * invA; if (c > 0.2) make += wake * c * c; }
         }
         f += make * dt;
-        foam2[k] = f > 1.2 ? 1.2 : f;
+        foam2[k] = f > 1.05 ? 1.05 : f;
       }
     }
     this.foam = foam2; this.foam2 = foam;

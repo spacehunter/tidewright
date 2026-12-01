@@ -76,7 +76,7 @@ try {
     const perf = await page.evaluate(() => {
       const t = tidewright.perf.lastTimes.slice().sort((p, q) => p - q), n = t.length;
       const mean = t.reduce((s, v) => s + v, 0) / n;
-      const size = tidewright.renderer.renderer.getDrawingBufferSize({ x: 0, y: 0, set(x, y) { this.x = x; this.y = y; return this; } });
+      const cv = document.getElementById('sea'), size = { x: cv.width, y: cv.height };
       return { frames: n, meanMs: mean, p50: t[n >> 1], p95: t[Math.floor(n * 0.95)], p99: t[Math.floor(n * 0.99)], worst: t[n - 1], simMs: tidewright.perf.simMs, drawCallMs: tidewright.perf.drawMs, buffer: `${size.x}x${size.y}`, grid: `${tidewright.world.nx}x${tidewright.world.ny}` };
     });
     entry.drag = { seconds, fps: +(1000 / perf.meanMs).toFixed(1), frameMs: { mean: +perf.meanMs.toFixed(2), p50: +perf.p50.toFixed(2), p95: +perf.p95.toFixed(2), p99: +perf.p99.toFixed(2), worst: +perf.worst.toFixed(1) }, simMs: +perf.simMs.toFixed(2), drawCallMs: +perf.drawCallMs.toFixed(2), frames: perf.frames, drawingBuffer: perf.buffer, grid: perf.grid, peakSound: +peakSound.toFixed(3) };
