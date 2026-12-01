@@ -1,0 +1,70 @@
+Powder Keg plain prototype: test and bot results
+branch h/powder-keg-plain-playable-prototype-for--xhr7 at 3b8add0, 2026-12-01
+
+== npm test (rules, the document's diagrams, the checked model, the run) ==
+ok 1 - the bare mountain matches the rules diagram
+ok 2 - Dawn 1 (the first 60 seconds) matches the document
+ok 3 - Dawn 3 matches the document, move by move
+ok 4 - Dawn 3: the solver tally in the document
+ok 5 - Dawn 8 matches the document, move by move
+ok 6 - Dawn 8: the solver tally in the document
+ok 7 - every board diagram in the document was checked
+ok 8 - the mountain: 20 start cells, a 3-row apron, two lanes that drain sideways
+ok 9 - a charge sets off one loaded or primed cell; settled snow cannot be fired
+ok 10 - no more than three charges a dawn
+ok 11 - a slide picks up every loaded or primed cell in its path and crosses settled snow
+ok 12 - red spreads along the band, in every direction, but not into amber
+ok 13 - a slide that picks up a cell wakes the red beside it
+ok 14 - on clean ground a slide of size 3 reaches the third apron row
+ok 15 - forest costs 1 more; debris costs 1 more per layer; two layers at most
+ok 16 - forest entered at size 3 or more is flattened for good, and still brakes that slide
+ok 17 - the lift tower: no income today or tomorrow
+ok 18 - the lodge: a slide that reaches it ends the season and pays nothing
+ok 19 - noon: every primed cell lets go at once; loaded snow stays
+ok 20 - a run a slide enters is closed today, whether a charge or noon sent it
+ok 21 - night: pistes groomed clean, one layer sinks elsewhere, the storm lifts cells one step
+ok 22 - storms hit the cells the forecast names
+ok 23 - order matters: the same charges in another order give another board
+ok 24 - previews change nothing
+ok 25 - 250 random dawns give the same slides, boards and income as the checked model
+ok 26 - Dawn 1: bottom first clears the Gully with every run open; top first buries Blue
+ok 27 - Dawn 2: noon alone hits the lift tower; so does any charge on or under the red; B3 saves it
+ok 28 - Dawn 3: the tower is one cell away, and only two plans leave tomorrow clean
+ok 29 - the connected run starts on the Dawn 8 board with the season’s storms
+ok 30 - the planner clearly beats the greedy player over the connected run
+ok 31 - no plan banks more than the planner with the lodge standing
+ok 32 - first dawn of the run: every full-income plan costs the lodge; keeping it costs income today
+ok 33 - second dawn of the run: the lodge is still in reach, and the quick $9k costs $4k tomorrow
+ok 34 - every line of play reaches the end of the run: no dawn can get stuck
+# tests 34
+# pass 34
+# fail 0
+
+== npm run bots (connected run, Dawn 8 to 10) ==
+Connected run: Dawn 8 to Dawn 10, storms WW+CF, LO, EW+LO; $27k possible
+Solves the dawn and reads tonight's forecast         banked $22k  lodge stands
+    Dawn 8: C2>B3>E3 = $4k | Dawn 9: C3>D4>E4 = $9k | Dawn 10: B3>B2>D4 = $9k
+Solves each dawn perfectly, ignores the forecast     banked $ 9k  lodge lost at Dawn 9
+    Dawn 8: B3>D3>A4 = $9k | Dawn 9: no charge = $0k LODGE LOST
+Takes the best-looking preview, one shot at a time   banked $ 9k  lodge lost at Dawn 9
+    Dawn 8: B3>D3>A4 = $9k | Dawn 9: no charge = $0k LODGE LOST
+Habit: always undercut the lowest loaded cell        banked $ 6k  lodge lost at Dawn 9
+    Dawn 8: A4>B4>C4 = $6k | Dawn 9: E4>D4 = $0k LODGE LOST
+Habit: always the reddest, highest cell              banked $ 0k  lodge lost at Dawn 9
+    Dawn 8: B1>E1>A1 = $0k (lift hit) | Dawn 9: E3 = $0k LODGE LOST
+Fires nothing                                        banked $ 0k  lodge lost at Dawn 9
+    Dawn 8: no charge = $0k (lift hit) | Dawn 9: no charge = $0k LODGE LOST
+Full search, lodge standing: $22k  (C2>B3>E3 | C3>E3>D4 | no charge)
+
+== node test/e2e/play.mjs (headless Chromium, played by taps) ==
+ok  phone-390x844: played Dawn 1 to the summary twice (lodge lost, then lodge standing), 0 console errors
+ok  small-phone-360x640: played Dawn 1 to the summary twice (lodge lost, then lodge standing), 0 console errors
+ok  large-phone-430x932: played Dawn 1 to the summary twice (lodge lost, then lodge standing), 0 console errors
+ok  desktop-1280x720: played Dawn 1 to the summary twice (lodge lost, then lodge standing), 0 console errors
+e2e passed
+Each size: first screen to final summary, incl. preview, take back, Noon view, Tomorrow view, Retry of a teaching dawn,
+a run that loses the lodge, Play again, a run that keeps it; nothing off screen, no scrolling, no zoom or selection on double tap.
+
+== single file (the play link) ==
+ok  standalone: file:///home/nova/harness-work/.tmp/task_6e9b6cxhr7/final/powder-keg-play.html played Dawn 1 by touch, 1 request, 0 console errors
+e2e passed
