@@ -183,6 +183,7 @@ export class Sea {
         const slope = sl - sr - wx[k] * (phi[k] - phi[k + 1]);
         let q = qx[k] + gdt * hf * slope;
         const aq = q < 0 ? -q : q;
+        if (aq < 1e-9) { q = 0; }
         q /= 1 + dx0[k] + (kShoal + (cx[k] + kBed / hf) * aq) / hf;
         const qm = hf * vmax;
         if (q > qm) q = qm; else if (q < -qm) q = -qm;
@@ -205,6 +206,7 @@ export class Sea {
         const slope = sl - sr - wy[k] * (phi[k] - phi[kd]);
         let q = qy[k] + gdt * hf * slope;
         const aq = q < 0 ? -q : q;
+        if (aq < 1e-9) { q = 0; }
         q /= 1 + dy0[k] + (kShoal + (cy[k] + kBed / hf) * aq) / hf;
         const qm = hf * vmax;
         if (q > qm) q = qm; else if (q < -qm) q = -qm;
@@ -264,8 +266,9 @@ export class Sea {
       for (let i = 0; i < nx; i++, k++) {
         const hk = h[k];
         if (hk <= 0.002) {
-          foam2[k] = foam[k] * 0.86;
-          wet[k] *= dry;
+          const f0 = foam[k] * 0.86, w0 = wet[k] * dry;
+          foam2[k] = f0 > 1e-3 ? f0 : 0; // vanishing values go to exactly zero: numbers that
+          wet[k] = w0 > 1e-3 ? w0 : 0;   // small mean nothing and are slow on some CPUs
           continue;
         }
         wet[k] = 1;
@@ -299,7 +302,7 @@ export class Sea {
           if (wake > 0) { const c = phi[k] * invA; if (c > 0.2) make += wake * c * c; }
         }
         f += make * dt;
-        foam2[k] = f > 1.05 ? 1.05 : f;
+        foam2[k] = f > 1.05 ? 1.05 : f > 1e-3 ? f : 0;
       }
     }
     this.foam = foam2; this.foam2 = foam;
