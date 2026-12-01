@@ -1,0 +1,107 @@
+Tidewright M1 headless playtest (2026-12-01T01:06:05Z), Chromium headless, SwiftShader WebGL2
+Console messages captured (all types, all pages): 0 messages; errors/warnings/WebGL: 0; page errors: 0; failed requests: 0
+
+--- console.log ---
+
+(empty)
+
+--- results.json ---
+{
+  "timeToFirstFrameMs": {
+    "1280x720": 731,
+    "1920x1080": 284,
+    "1366x768": 287,
+    "2560x1440": 259,
+    "3440x1440": 302,
+    "1024x640": 275,
+    "390x844": 360
+  },
+  "resize": [
+    {
+      "win": [
+        390,
+        844
+      ],
+      "canvas": [
+        390,
+        844
+      ],
+      "buffer": [
+        390,
+        844
+      ]
+    },
+    {
+      "win": [
+        900,
+        500
+      ],
+      "canvas": [
+        900,
+        500
+      ],
+      "buffer": [
+        900,
+        500
+      ]
+    },
+    {
+      "win": [
+        1280,
+        720
+      ],
+      "canvas": [
+        1280,
+        720
+      ],
+      "buffer": [
+        1024,
+        576
+      ]
+    }
+  ],
+  "play": {
+    "1-1": {
+      "status": "won",
+      "moves": 1,
+      "screen": "result"
+    },
+    "1-2": {
+      "status": "won",
+      "moves": 2,
+      "screen": "result"
+    },
+    "1-3": {
+      "status": "won",
+      "moves": 3,
+      "screen": "result"
+    }
+  },
+  "menuAfterWin": "1. Moonrise\n1-1\nFirst Flood\n🐚🐚🐚\n1-2\nThe Low Arch\n1-3\nBar and Arch\n2. Lockscoming soon: gates that trap a water level\n3. Currentscoming soon: streams that push floating boats\n4. Twin Moonscoming soon: two tides combine",
+  "keys": {
+    "afterUp4": [
+      4,
+      4,
+      1
+    ],
+    "afterStorm": [
+      "lost",
+      "storm",
+      5
+    ],
+    "lostScreen": "result",
+    "afterUndo": [
+      "play",
+      5,
+      4
+    ],
+    "afterRestart": [
+      0,
+      0,
+      0
+    ]
+  },
+  "fps": 59.6,
+  "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)",
+  "problems": []
+}
