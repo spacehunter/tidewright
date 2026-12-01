@@ -92,11 +92,11 @@ for (const speed of [0.25, 0.5, 0.8, 1.2, 2.0]) {
 // 3. each hollow: park the heap at different distances from the rim, along its channel
 for (let n = 0; n < world.hollows.length; n++) {
   const p = world.hollows[n];
-  for (const off of n === 0 ? [0.0, 0.06, 0.12, 0.18, 0.24] : [p.channel - 0.04, p.channel + 0.03, p.channel + 0.1]) {
+  for (const off of n === 0 ? [-p.r * 2, -p.r, -0.03, 0.03, 0.08, 0.14, 0.20] : [-p.r, p.channel - 0.04, p.channel + 0.03, p.channel + 0.1]) {
     const sea = new Sea(world, overrides);
     const mx = p.x + p.nxDir * (p.r + off), my = p.y + p.nyDir * (p.r + off);
     let tFirst = null, tFull = null;
-    for (let f = 0; f < 600; f++) {
+    for (let f = 0; f < 720; f++) {
       sea.step(F, mx, my, true);
       if (tFirst === null && sea.poolFill[n] > 0.02) tFirst = f * F;
       if (tFull === null && sea.poolFill[n] >= 0.9) tFull = f * F;

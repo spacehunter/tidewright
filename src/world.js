@@ -37,12 +37,12 @@ const smooth = (a, b, x) => {
 };
 
 // The hollows, placed relative to the coast (du = distance inland from it).
-// `lip` is the height of the low point of the rim, where water gets in and
-// where the pool, once full, stands level with.
+// `rim` is the height of the wall round the hollow; `lip` is the sill of the notch cut in
+// it on the seaward side, where water gets in and where the pool, once full, stands level.
 const HOLLOWS = [
-  { name: 'first', du: 0.150, v: 0.640, r: 0.108, floor: -0.04, lip: 0.40, notchWidth: 0.055, channel: 0.09, fall: 0.14 },
-  { name: 'small', du: 0.235, v: 0.330, r: 0.058, floor: 0.30, lip: 0.55, notchWidth: 0.045, channel: 0.20, fall: 0.16 },
-  { name: 'high', du: 0.420, v: 0.555, r: 0.082, floor: 0.42, lip: 0.70, notchWidth: 0.05, channel: 0.20, fall: 0.10 },
+  { name: 'first', du: 0.150, v: 0.655, r: 0.125, floor: -0.50, lip: 0.12, rim: 0.70, notchWidth: 0.036, channel: 0.075, fall: 0.14 },
+  { name: 'small', du: 0.235, v: 0.310, r: 0.058, floor: 0.26, lip: 0.55, rim: 0.74, notchWidth: 0.045, channel: 0.20, fall: 0.16 },
+  { name: 'high', du: 0.310, v: 0.440, r: 0.070, floor: 0.28, lip: 0.60, rim: 0.80, notchWidth: 0.045, channel: 0.29, fall: 0.42 },
 ];
 
 // Loose rocks standing in the shallows in front of the shelf.
@@ -52,6 +52,45 @@ const STACKS = [
   { du: -0.120, v: 0.130, r: 0.040, top: 0.42 },
   { du: -0.150, v: 0.300, r: 0.018, top: 0.22 },
 ];
+
+// Outside the hollows the rock must shed water: fill every accidental dip up to its spill
+// level (a priority flood inward from the sea), leaving a slope so nothing stands.
+function drainRock(bed, poolId, nx, ny) {
+  const n = nx * ny, level = new Float32Array(n).fill(Infinity), done = new Uint8Array(n);
+  const heap = []; // binary min-heap of [level, cell]
+  const push = (l, k) => {
+    let i = heap.length; heap.push([l, k]);
+    while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; }
+  };
+  const pop = () => {
+    const top = heap[0], last = heap.pop();
+    if (heap.length) {
+      heap[0] = last; let i = 0;
+      for (;;) {
+        const l = 2 * i + 1, r = l + 1; let m = i;
+        if (l < heap.length && heap[l][0] < heap[m][0]) m = l;
+        if (r < heap.length && heap[r][0] < heap[m][0]) m = r;
+        if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m;
+      }
+    }
+    return top;
+  };
+  for (let k = 0; k < n; k++) if (bed[k] < 0 && !poolId[k]) { level[k] = bed[k]; done[k] = 1; push(bed[k], k); }
+  while (heap.length) {
+    const [l, k] = pop();
+    const i = k % nx, j = (k - i) / nx;
+    for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const ii = i + di, jj = j + dj;
+      if (ii < 0 || jj < 0 || ii >= nx || jj >= ny) continue;
+      const m = ii + jj * nx;
+      if (done[m]) continue;
+      done[m] = 1;
+      const spill = Math.max(bed[m], l + 0.002);
+      if (!poolId[m]) bed[m] = spill;
+      level[m] = spill; push(spill, m);
+    }
+  }
+}
 
 export function makeWorld(aspect, cellsAcross = CELLS_ACROSS) {
   const landscape = aspect >= 1;
@@ -104,24 +143,26 @@ export function makeWorld(aspect, cellsAcross = CELLS_ACROSS) {
         b += 0.02 * (fbm(u * 11.0 + 3.0, v * 11.0) - 0.5) * smooth(0.02, 0.2, s);
       } else {
         // the shelf: a low lip at the water, rising inland
-        const top = 0.48 + 0.50 * smooth(0.10, 0.52, d) + 0.05 * (fbm(u * 9.0 + 11.0, v * 9.0 + 5.0) - 0.5);
+        const top = 0.43 + 0.9 * Math.min(d, 0.12) + 0.42 * smooth(0.12, 0.52, d) + 0.03 * (fbm(u * 9.0 + 11.0, v * 9.0 + 5.0) - 0.5);
         b = top * smooth(0.0, 0.035, d);
       }
       for (const s of stacks) {
-        const t = Math.hypot(x - s.x, y - s.y) / s.r;
-        if (t < 1.6) b = Math.max(b, -0.2 + (s.top + 0.2) * (1 - smooth(0.55, 1.6, t)));
+        const lumpy = 0.72 + 0.56 * fbm(x * 38 + s.r * 400, y * 38);
+        const t = Math.hypot(x - s.x, y - s.y) / (s.r * lumpy);
+        if (t < 1.6) b = Math.max(b, -0.2 + (s.top + 0.2) * (1 - smooth(0.5, 1.6, t)));
       }
       for (let n = 0; n < hollows.length; n++) {
         const p = hollows[n];
         const ox = x - p.x, oy = y - p.y;
         const t = Math.hypot(ox, oy) / p.r;
         if (t > 1.7) continue;
-        const rimTop = p.lip + 0.06;
+        const rimTop = p.rim;
         // a raised rim all round, so the hollow holds water...
         if (t >= 1 && t < 1.45) b = Math.max(b, rimTop * (1 - smooth(1.0, 1.45, t)));
         if (t < 1) {
-          // ...the bowl itself...
-          const bowl = p.floor + (rimTop - p.floor) * Math.pow(smooth(0.35, 1.0, t), 1.4);
+          // ...the bowl itself, flat-floored and steep-sided...
+          const wall = smooth(0.55, 1.0, t);
+          const bowl = p.floor + (rimTop - p.floor) * wall * wall;
           b = Math.min(Math.max(b, rimTop * 0.999), bowl);
           if (t < 0.97) poolId[i + j * nx] = n + 1;
         }
@@ -143,6 +184,8 @@ export function makeWorld(aspect, cellsAcross = CELLS_ACROSS) {
       bed[i + j * nx] = b;
     }
   }
+
+  drainRock(bed, poolId, nx, ny);
 
   // What each hollow holds when level with its lip.
   for (let n = 0; n < hollows.length; n++) {

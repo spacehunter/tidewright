@@ -98,11 +98,12 @@ void main() {
   float shade = clamp(dot(-grad, L) * 0.22, -1.0, 1.0);
 
   // which hollow, if any
-  float inBowl = 0.0, rim = 0.0;
+  float inBowl = 0.0, rim = 0.0, edge = 0.0;
   for (int i = 0; i < 3; i++) {
     float t = length(p - uPool[i].xy) / uPool[i].z;
-    inBowl = max(inBowl, 1.0 - smoothstep(0.86, 1.0, t));
-    rim = max(rim, smoothstep(0.9, 1.02, t) * (1.0 - smoothstep(1.25, 1.6, t)));
+    inBowl = max(inBowl, 1.0 - smoothstep(0.90, 1.0, t));
+    rim = max(rim, smoothstep(0.9, 1.02, t) * (1.0 - smoothstep(1.2, 1.5, t)));
+    edge = max(edge, 1.0 - smoothstep(0.0, 0.035, abs(t - 1.0)));
   }
 
   float land = smoothstep(-0.012, 0.03, b);
@@ -117,15 +118,16 @@ void main() {
   vec3 st2 = stones((p - warp) * 140.0 + 4.0);
   float gap = smoothstep(0.0, 0.11, st.y);
   float dome = 1.0 - st.x * st.x;
-  float tone = 0.55 + 1.5 * st.z * st.z + 0.5 * high;
-  vec3 rock = BASALT * tone * (0.55 + 0.75 * dome);
-  rock = mix(rock, vec3(0.20, 0.20, 0.235), 0.20 * st2.z * st2.z * smoothstep(0.02, 0.1, st2.y)); // small chips on top
-  rock *= mix(0.22, 1.0, gap);
+  float tone = 0.36 + 1.15 * st.z * st.z * st.z + 0.22 * high + 1.3 * step(0.955, st.z) + 0.55 * rim * st.z;
+  vec3 rock = BASALT * vec3(0.96, 0.98, 1.08) * tone * (0.5 + 0.8 * dome);
+  rock = mix(rock, vec3(0.16, 0.165, 0.20), 0.16 * st2.z * st2.z * smoothstep(0.02, 0.1, st2.y)); // small chips on top
+  rock *= mix(0.12, 1.0, gap);
   rock *= 1.0 + 0.95 * shade;
-  rock += vec3(0.10, 0.10, 0.12) * max(0.0, shade) * dome * gap; // a dry highlight toward the light
+  rock += vec3(0.06, 0.065, 0.085) * max(0.0, shade) * dome * gap; // a dry highlight toward the light
   // the bowl of a hollow: smoother, darker, bluish silt
-  vec3 silt = mix(vec3(0.030, 0.036, 0.055), vec3(0.058, 0.066, 0.092), 0.5 + 0.5 * shade) * (0.8 + 0.4 * st2.z);
-  rock = mix(rock, silt, inBowl * 0.86);
+  vec3 silt = mix(vec3(0.020, 0.036, 0.085), vec3(0.050, 0.078, 0.150), 0.5 + 0.5 * shade) * (0.8 + 0.4 * st2.z);
+  rock = mix(rock, silt, inBowl * 0.92);
+  rock = mix(rock, PAPER * 0.55, edge * 0.30); // the brink of a hollow catches the light
 
   // the sea floor the tide can lay bare: dark wet shingle with flecks of ember and shell
   vec3 pb = stones(p * 105.0 + 2.0);
@@ -158,6 +160,7 @@ void main() {
 export const WATER_FRAG = COMMON + /* glsl */ `
 uniform sampler2D uState; // r: surface height, g: depth, b: foam, a: wetness
 uniform sampler2D uLand;
+uniform sampler2D uBed;
 uniform vec2 uRes;
 uniform float uTime;
 uniform vec4 uMoon;       // x, y, pull (0..1), radius
@@ -205,13 +208,17 @@ void main() {
   float shallow = 1.0 - smoothstep(0.0, 0.26, depth);
   // bands count up from the still sea; below it there are none, only a slow darkening, so the
   // whole sea does not flip colour the moment a heap is raised
-  float v = max(eta, 0.0) / uBand - 0.2 + 1.9 * shallow * shallow * (1.0 - inPool);
-  v = mix(v, depth / (uBand * 0.62) - 0.5, inPool);
-  v += grain * 0.035;
-  float k = floor(v + 0.5);
+  // Band edges sit at heights 0.03, 0.08, 0.14, 0.22, 0.32, 0.44, 0.57, 0.72 (times uBand / 0.1):
+  // close together low down, so a ripple a few hundredths high still draws a ring, and wide
+  // apart high up, so the heap is not all lines.
+  float eh = max(eta, 0.0) * 0.1 / uBand;
+  float v = (sqrt(0.000458 + 0.03428 * eh) - 0.0214) / 0.01714 + 1.9 * shallow * shallow * (1.0 - inPool);
+  v = mix(v, depth / (uBand * 0.62), inPool);
+  v += grain * 0.03 * smoothstep(0.0, 1.0, v);
+  float k = floor(v);
   float fw = max(fwidth(v), 1e-5);
-  float edge = (0.5 - abs(fract(v + 0.5) - 0.5)) / fw; // pixels to the nearest band edge
-  float ink = (1.0 - smoothstep(0.35, 1.25, edge)) * (1.0 - smoothstep(0.45, 1.1, fw));
+  float edge = (0.5 - abs(fract(v) - 0.5)) / fw; // pixels to the nearest band edge
+  float ink = (1.0 - smoothstep(0.35, 1.25, edge)) * (1.0 - smoothstep(0.45, 1.1, fw)) * smoothstep(0.45, 0.6, v);
 
   vec3 sea = seaRamp(k) * (1.0 + 0.045 * (mod(k, 2.0) - 0.5));
   sea = mix(sea, INK, clamp(-eta / 0.3, 0.0, 0.55) * (1.0 - shallow)); // a sea that has given water sits darker
@@ -240,14 +247,16 @@ void main() {
 
   // water over ground: a film leaves the ground showing, a hand's depth hides it
   float cover = smoothstep(0.010, 0.034, depth);
+  float onRock = smoothstep(0.03, 0.12, texture(uBed, g).r) * (1.0 - inPool);
   float body = mix(0.60, 1.0, smoothstep(0.03, 0.13, depth));
+  body = mix(body, 0.30 + 0.62 * smoothstep(0.03, 0.34, depth), onRock); // a sheet of water over rock is a glaze, not a wall
   vec3 col = mix(ground, water, cover * body);
 
   // --- foam: bone-white lace, thin where there is little, closing up where there is a lot
   vec2 drift = vec2(vnoise(p * 9.0 + uTime * 0.13), vnoise(p * 9.0 - uTime * 0.11)) * 0.012;
   vec3 cell = stones((p + drift) * 74.0);
   float lace = cell.y;                                  // 0 on the strands of the net
-  float fo = foam + 0.10 * (cell.z - 0.5) * step(0.03, foam);
+  float fo = foam * (0.62 + 0.62 * vnoise(p * 17.0 + 3.0)) + 0.10 * (cell.z - 0.5) * step(0.03, foam);
   float foamMask = (1.0 - smoothstep(fo * 0.95 - 0.07, fo * 0.95, lace)) * smoothstep(0.02, 0.10, fo) * smoothstep(0.004, 0.02, depth);
   // the water's edge always carries a thin broken line of it
   float lip = cover * (1.0 - smoothstep(0.034, 0.050, depth)) * (1.0 - inPool * 0.6);

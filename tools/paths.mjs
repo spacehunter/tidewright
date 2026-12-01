@@ -53,21 +53,24 @@ export const PATHS = {
     return path(w).at(0, sx, sy, false).at(0.3, sx, sy, true).at(0.9, sx, sy, true)
       .at(0.85, lx, ly, false, true).at(0.5, lx - 0.1, ly - 0.2, false).at(3.0, x, y, false).keys;
   },
-  // everything, for the film: heap, carry, rock it, fling it, fill the pool
+  // everything, for the film: heap, carry it over the lip, the pool fills; then rock it and fling it
   tour(w) {
-    const p = w.hollows[0], [lx, ly] = lipOf(p, 0.04), [fx, fy] = lipOf(p, 0.24), { x, y } = w.start;
-    const sx = Math.max(0.14, fx - 0.8);
+    const p = w.hollows[0], [lx, ly] = lipOf(p, 0.05), { x, y } = w.start;
+    const hi = w.hollows[2], hl = Math.hypot(hi.nx, hi.ny);
+    const ex = hi.x + hi.nx / hl * 0.46, ey = hi.y + hi.ny / hl * 0.46;   // where the throw is let go
+    const sx = Math.max(0.12, ex + hi.nx / hl * 0.8), sy = ey + hi.ny / hl * 0.8; // where its run-up starts
     return path(w)
-      .at(0, x - 0.3, y + 0.3, false).at(1.2, x, y, false)            // the reflection glides in
-      .at(0.3, x, y, true).at(1.5, x, y, true)                        // hold: the heap
-      .at(1.6, x - 0.22, y - 0.22, true).at(1.4, x + 0.2, y - 0.2, true) // carry it
-      .at(0.55, x - 0.15, y + 0.05, true).at(0.55, x + 0.2, y + 0.1, true).at(0.55, x - 0.15, y + 0.15, true) // rock it
-      .at(0.4, x - 0.1, y + 0.15, false).at(2.0, sx, fy - 0.1, false)  // let go: the slosh
-      .at(0.3, sx, fy - 0.1, true).at(0.8, sx, fy - 0.1, true)
-      .at(0.8, fx, fy, false, true)                                    // fling it at the rock
-      .at(2.4, x + 0.05, y + 0.1, false)
-      .at(0.3, x + 0.05, y + 0.1, true).at(1.0, x + 0.05, y + 0.1, true)
-      .at(1.8, lx, ly, true).at(2.8, lx, ly, true)                     // carry it over the lip: the pool fills
-      .at(1.5, x, y, true).at(0.2, x, y, false).at(5.0, x - 0.05, y - 0.05, false).keys;
+      .at(0, x - 0.3, y + 0.3, false).at(1.2, x, y, false)              // the reflection glides in
+      .at(0.3, x, y, true).at(1.6, x, y, true)                          // hold: the heap
+      .at(1.5, x - 0.2, y - 0.2, true).at(1.3, x + 0.1, y - 0.1, true)  // carry it
+      .at(2.0, lx, ly, true).at(2.6, lx, ly, true)                      // over the lip: the pool fills
+      .at(1.4, x, y + 0.05, true).at(0.2, x, y + 0.05, false)           // move off and let go: it keeps its water
+      .at(2.4, x - 0.1, y, false)
+      .at(0.3, x - 0.1, y, true).at(0.9, x - 0.1, y, true)
+      .at(0.6, x + 0.2, y + 0.05, true).at(0.6, x - 0.15, y + 0.1, true).at(0.6, x + 0.2, y + 0.12, true) // rock it
+      .at(0.3, x + 0.15, y + 0.1, false).at(1.8, sx, sy, false)         // let go: the slosh
+      .at(0.3, sx, sy, true).at(0.9, sx, sy, true)
+      .at(0.8, ex, ey, false, true)                                     // a run-up, let go before the rock: the throw
+      .at(4.2, ex - 0.25, ey + 0.1, false).keys;
   },
 };

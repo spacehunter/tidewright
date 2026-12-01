@@ -41,7 +41,7 @@ export class ChartRenderer {
       glslVersion: THREE.GLSL3, vertexShader: VERT, fragmentShader: WATER_FRAG, depthTest: false, depthWrite: false,
       uniforms: {
         ...shared,
-        uState: { value: null }, uLand: { value: null },
+        uState: { value: null }, uLand: { value: null }, uBed: { value: null },
         uRes: { value: new THREE.Vector2(1, 1) }, uTime: { value: 0 },
         uMoon: { value: new THREE.Vector4(0, 0, 0, 0.034) }, uMoonAim: { value: new THREE.Vector2() },
         uHint: { value: 1 }, uBand: { value: 0.1 },
@@ -80,6 +80,7 @@ export class ChartRenderer {
     u.uGrid.value.set(nx, ny);
     u.uState.value = this.stateTex;
     this.landMat.uniforms.uBed.value = this.bedTex;
+    u.uBed.value = this.bedTex;
     world.hollows.forEach((p, i) => this.pools[i].set(p.x, p.y, p.r, 0));
     this.landDirty = true;
   }

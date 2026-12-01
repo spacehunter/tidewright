@@ -16,21 +16,22 @@
 export const DEFAULTS = {
   gravity: 1.15,      // with the open sea 1 deep, waves cross about 1.07 units a second
   pullHeight: 0.80,   // how high a held Moon heaps the sea
-  pullRadius: 0.125,  // sigma of the heap
+  pullRadius: 0.135,  // sigma of the heap
   skirtHeight: 0.10,  // a second, broad and low swell around the heap...
   skirtRadius: 0.30,  // ...which is what draws the far shore down
   pullAttack: 0.16,   // seconds for the pull to come on
   pullRelease: 0.10,  // and to let go
-  moonLag: 0.045,     // seconds the pull trails the cursor (smooths mouse jitter)
+  moonLag: 0.07,     // seconds the pull trails the cursor (smooths mouse jitter)
   drag: 0.40,         // per-second loss of flow in open water
   shoalDrag: 0.10,    // extra loss in shallow water (divided by the depth)
-  rockDrag: 1.6,      // extra loss for water on the rock and in the hollows: it runs heavy
-  churn: 3.0,         // loss that grows with speed: violent water tires quickly, gentle water does not
+  rockDrag: 1.6,      // extra loss for water on the rock and in the hollows: it runs heavy,
+  rockChurn: 60,      // and the faster it runs there the more it loses, so a spill pours, not flashes
+  churn: 1.5,         // loss that grows with speed: violent water tires quickly, gentle water does not
   bedFriction: 0.012, // extra loss where water is thin and fast
   thickness: 0.0009,  // spreading of the surface: kills short ripples, leaves long waves alone
   maxDepth: 2.3,      // used only to choose a stable time step
-  foamLife: 1.4,      // seconds foam lasts
-  wakeFoam: 1.0,      // how much foam a fast-carried heap leaves behind it
+  foamLife: 1.25,      // seconds foam lasts
+  wakeFoam: 0.45,      // how much foam a fast-carried heap leaves behind it
   spillSpeed: 0.38, spillFoam: 4.0, // water running over rock faster than this foams
   surfFoam: 2.5,      // the same at the sea's edge
   breakSlope: 10, breakFoam: 0.8,  // a free wave steeper than this breaks
@@ -72,9 +73,12 @@ export class Sea {
     }
     // loss per step on each face that does not depend on the flow
     this.dx0 = new Float32Array(n); this.dy0 = new Float32Array(n);
+    this.cx = new Float32Array(n); this.cy = new Float32Array(n); // and the part that grows with speed
     for (let k = 0; k < n; k++) {
       this.dx0[k] = (this.p.drag + this.p.rockDrag * (1 - this.wx[k])) * this.dt;
       this.dy0[k] = (this.p.drag + this.p.rockDrag * (1 - this.wy[k])) * this.dt;
+      this.cx[k] = (this.p.churn + this.p.rockChurn * (1 - this.wx[k])) * this.dt;
+      this.cy[k] = (this.p.churn + this.p.rockChurn * (1 - this.wy[k])) * this.dt;
     }
     this.acc = 0;
     this.time = 0;
@@ -134,7 +138,7 @@ export class Sea {
 
   substep(dt) {
     const { nx, ny, dx, b, h, qx, qy, fx, fy, phi, scale, p, moon } = this;
-    const { gx1, gy1, gx2, gy2, wx, wy, dx0, dy0 } = this;
+    const { gx1, gy1, gx2, gy2, wx, wy, dx0, dy0, cx, cy } = this;
 
     // The pull: two Gaussians (heap and skirt), each separable in x and y.
     const a1 = p.pullHeight * moon.pull, a2 = p.skirtHeight * moon.pull;
@@ -159,7 +163,7 @@ export class Sea {
     this.phiDirty = active;
 
     const gdt = p.gravity * dt / dx;
-    const kShoal = p.shoalDrag * dt, kBed = p.bedFriction * dt, kChurn = p.churn * dt;
+    const kShoal = p.shoalDrag * dt, kBed = p.bedFriction * dt;
     const vmax = 0.45 * dx / dt, spread = p.thickness / dx;
 
     // Flow across each face speeds up down the slope of (surface - pull).
@@ -174,7 +178,7 @@ export class Sea {
         const slope = sl - sr - wx[k] * (phi[k] - phi[k + 1]);
         let q = qx[k] + gdt * hf * slope;
         const aq = q < 0 ? -q : q;
-        q /= 1 + dx0[k] + (kShoal + (kChurn + kBed / hf) * aq) / hf;
+        q /= 1 + dx0[k] + (kShoal + (cx[k] + kBed / hf) * aq) / hf;
         const qm = hf * vmax;
         if (q > qm) q = qm; else if (q < -qm) q = -qm;
         if ((q > 0 && hl <= 0) || (q < 0 && hr <= 0)) q = 0;
@@ -196,7 +200,7 @@ export class Sea {
         const slope = sl - sr - wy[k] * (phi[k] - phi[kd]);
         let q = qy[k] + gdt * hf * slope;
         const aq = q < 0 ? -q : q;
-        q /= 1 + dy0[k] + (kShoal + (kChurn + kBed / hf) * aq) / hf;
+        q /= 1 + dy0[k] + (kShoal + (cy[k] + kBed / hf) * aq) / hf;
         const qm = hf * vmax;
         if (q > qm) q = qm; else if (q < -qm) q = -qm;
         if ((q > 0 && hl <= 0) || (q < 0 && hr <= 0)) q = 0;
