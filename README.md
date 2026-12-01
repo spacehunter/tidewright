@@ -30,6 +30,9 @@ server. For a copy that runs by double-clicking, build the single file:
 node tools/build-standalone.mjs        # writes dist/tidewright.html
 ```
 
+That script bundles with esbuild, which `npx` fetches for the occasion; the game itself has
+no dependencies to install. Add `--no-esbuild` to pack the same file with no tool at all.
+
 Nothing is fetched from the network in either version. Sound starts only after the first click.
 
 ## How it is made
@@ -63,7 +66,7 @@ None of these are needed to play. They need Node 20+, and the last two need Play
 
 ```
 node tools/feel.mjs                       # the feel in numbers: rise time, lag, slosh, drawdown, fill times
-node tools/build-standalone.mjs           # one self-contained HTML file
+node tools/build-standalone.mjs           # one self-contained HTML file (uses npx esbuild)
 node tools/capture.mjs tour out.mp4       # film a recorded cursor path, frame-exact
 node tools/verify.mjs http://localhost:3000 out/   # sizes, live resize, console, frame times
 ```
