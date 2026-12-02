@@ -1,0 +1,58 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Powder Keg avalanche demo: results</title>
+<style>body{font:15px/1.45 system-ui,sans-serif;max-width:900px;margin:24px auto;padding:0 14px;color:#1b1f33}table{border-collapse:collapse;width:100%;margin:8px 0 18px}td,th{border:1px solid #ccd;padding:5px 8px;text-align:left;font-size:14px}th{background:#eef}h2{margin-top:26px}code{background:#eef;padding:1px 4px}</style>
+<h1>Powder Keg, one dawn: what was checked</h1>
+<p>Dawn 3, rules module and board unchanged. Checked by playing it with taps in headless Chromium on the Spark, and by node tests. Nobody has played it by hand yet.</p>
+<h2>Rules: the slides shown are the rules' slides</h2><ul>
+<li><b>Every way to play Dawn 3</b> (161 ordered lines of up to three charges, 210 slides, each line followed by noon): the drawn plan lets go the same cells, its front visits exactly the cells the rules' slide flowed through, snow comes to rest only in apron cells the slide entered and each tongue ends inside the rules' stop cell. <code>test/avalanche-plan.test.js</code>, 3 tests pass (37 with the prototype's own).</li>
+<li><b>On the page, cell for cell</b> at every size: after each charge and after noon the page's snow, debris, slide sizes in every cell, stop cells and released cells equal <code>src/rules.js</code>; the slabs on the slope are the snow the rules hold; every drawn block lies inside a cell the slide entered; the tower cell is empty after the near miss and has snow on it after the hit.</li>
+<li>Lines played by taps: <b>good</b> B4, D4, E2, Noon (noon dies in B6, one cell above the tower, $9k); <b>careless</b> Noon at once (reaches the tower with 2, $0k); a charge on the red (lift down at dawn); E2 first, B3, Noon (Blue buried, $6k).</li>
+<li>Of the 161 lines, 56 lose the lift and 16 end with noon dying one cell above it. No line on this board can reach the lodge or flatten the forest.</li></ul>
+<h2>Frame rate over the whole noon sequence (press Noon to result)</h2><table><tr><th>Size</th><th>GL</th><th>Near miss</th><th>Hit</th><th>Drawn at</th></tr>
+<tr><td>phone-390x844</td><td>ANGLE (NVIDIA Corporation, NVIDIA GB10/PCIe, OpenGL 4.5.0)</td><td>60 avg / 59.5 1% low / worst frame 16.8 ms (18.2 s)</td><td>60 avg / 59.5 1% low / worst frame 16.8 ms (18.1 s)</td><td>2x</td></tr>
+<tr><td>small-phone-360x640</td><td>ANGLE (NVIDIA Corporation, NVIDIA GB10/PCIe, OpenGL 4.5.0)</td><td>60 avg / 59.5 1% low / worst frame 16.8 ms (18.2 s)</td><td>60 avg / 59.5 1% low / worst frame 16.8 ms (18.1 s)</td><td>2x</td></tr>
+<tr><td>large-phone-430x932</td><td>ANGLE (NVIDIA Corporation, NVIDIA GB10/PCIe, OpenGL 4.5.0)</td><td>60 avg / 59.5 1% low / worst frame 16.8 ms (18.2 s)</td><td>60 avg / 59.5 1% low / worst frame 16.8 ms (18.1 s)</td><td>2x</td></tr>
+<tr><td>desktop-1280x720</td><td>ANGLE (NVIDIA Corporation, NVIDIA GB10/PCIe, OpenGL 4.5.0)</td><td>60 avg / 59.5 1% low / worst frame 16.8 ms (18.2 s)</td><td>60 avg / 59.5 1% low / worst frame 16.8 ms (18.1 s)</td><td>1x</td></tr>
+<tr><td>phone-390x844</td><td>ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)</td><td>47.8 avg / 27 1% low / worst frame 50.1 ms (18.2 s)</td><td>50.1 avg / 20 1% low / worst frame 50.1 ms (18.1 s)</td><td>1x</td></tr>
+</table><p>Hardware rows are the Spark's NVIDIA GPU, which is far faster than a phone: they show there is no stall in the sequence, not how a phone will run. Software rows are Chromium's SwiftShader on the CPU, the worst case; there the page lowers its own pixel ratio (the last column) to keep up. The software run shared the CPU with the hardware runs, so it is on the low side. The page caps the pixel ratio at 2, draws at most 272 snow blocks on this board (one instanced mesh) and 200 powder sprites (one draw call), and uses one 1024 px shadow map.</p>
+<h2>Layout, input, console</h2><ul>
+<li><b>phone-390x844</b>: loaded in 690 ms; start cells 63.4 x 65.9 px; console errors and warnings: 0; first screen: everything on screen, 20 start cells tappable (63.4 x 65.9 px each); preview: the red shows the slide into the lift; settled snow and double taps do nothing.</li>
+<li><b>small-phone-360x640</b>: loaded in 539 ms; start cells 52.7 x 54.7 px; console errors and warnings: 0; first screen: everything on screen, 20 start cells tappable (52.7 x 54.7 px each); preview: the red shows the slide into the lift; settled snow and double taps do nothing.</li>
+<li><b>large-phone-430x932</b>: loaded in 484 ms; start cells 70.1 x 72.8 px; console errors and warnings: 0; first screen: everything on screen, 20 start cells tappable (70.1 x 72.8 px each); preview: the red shows the slide into the lift; settled snow and double taps do nothing.</li>
+<li><b>desktop-1280x720</b>: loaded in 347 ms; start cells 63.9 x 66.2 px; console errors and warnings: 0; first screen: everything on screen, 20 start cells tappable (63.9 x 66.2 px each); mouse hover previews a slide.</li>
+<li>Console: zero errors and zero warnings in every hardware run and from the attached link. On software GL Chromium itself logs "GPU stall due to ReadPixels" for any WebGL canvas (a bare canvas that only clears does it too); the software run leaves out that one message and nothing else.</li>
+<li>At every size and after every step: header, mute, Noon bar, result card and Retry inside the window; the page does not scroll; zoom stays at 1 (also after a double tap); nothing gets selected; the canvas fills the window. Desktop: resized live to 900x600, 640x900, 1600x700 and back with the board on screen.</li>
+<li><b>Single file opened from disk</b> (890 kB, one request, no network): same play-through passes at 390x844; loaded in 603 ms.</li>
+<li><b>The attached file opened from its harness link</b> (the way Joe opens it): same play-through passes at 390x844 by touch with sound on; loaded in 649 ms.</li>
+</ul>
+<h2>Sound</h2><p>All WebAudio, no files. No audio context exists before the first tap; it is running after it. Levels measured on the page's output while it played (390x844):</p>
+<table><tr><th>Moment</th><th>Output level (dBFS, short-window RMS)</th></tr>
+<tr><td>Dawn: wind and the lift motor</td><td>-28.8</td></tr>
+<tr><td>A charge going off</td><td>-13.2</td></tr>
+<tr><td>Near miss: the roar at its loudest</td><td>-15</td></tr>
+<tr><td>Near miss: the held beat in the powder</td><td>-55.8</td></tr>
+<tr><td>After: lift turning</td><td>-28.7</td></tr>
+<tr><td>Hit: loudest moment</td><td>-13.5</td></tr>
+<tr><td>Muted</td><td>-180</td></tr>
+<tr><td>Unmuted again</td><td>-27.8</td></tr>
+</table>
+<p>Each sound rendered alone (offline, same synth). "Above 200 Hz" is the share of its energy a small phone speaker can reproduce.</p><table><tr><th>Sound</th><th>Peak dBFS</th><th>Loudest 100 ms dBFS</th><th>Above 200 Hz</th></tr>
+<tr><td>wind (dawn level)</td><td>-25</td><td>-36.9</td><td>91%</td></tr>
+<tr><td>lift motor (dawn level)</td><td>-18</td><td>-29.3</td><td>40%</td></tr>
+<tr><td>lift clank</td><td>-18.8</td><td>-35.1</td><td>75%</td></tr>
+<tr><td>tap tick</td><td>-24.4</td><td>-41.3</td><td>92%</td></tr>
+<tr><td>charge thump + echo</td><td>-2</td><td>-14</td><td>35%</td></tr>
+<tr><td>noon crack</td><td>-4</td><td>-15.1</td><td>26%</td></tr>
+<tr><td>rumble, 1 cell moving</td><td>-11.4</td><td>-21.9</td><td>37%</td></tr>
+<tr><td>rumble, 2 cells moving</td><td>-6.6</td><td>-17.3</td><td>42%</td></tr>
+<tr><td>rumble, 4 cells moving</td><td>-2.9</td><td>-13.1</td><td>42%</td></tr>
+<tr><td>block clack</td><td>-12.9</td><td>-28.8</td><td>40%</td></tr>
+<tr><td>powder settling</td><td>-14.6</td><td>-24</td><td>97%</td></tr>
+<tr><td>tower impact</td><td>-1.4</td><td>-11.5</td><td>31%</td></tr>
+<tr><td>steel giving way</td><td>-3</td><td>-13.8</td><td>76%</td></tr>
+<tr><td>tower groan</td><td>-9.9</td><td>-20.3</td><td>73%</td></tr>
+<tr><td>cable snap</td><td>-4.2</td><td>-23.3</td><td>92%</td></tr>
+<tr><td>tower landing</td><td>-2.6</td><td>-14</td><td>20%</td></tr>
+<tr><td>till</td><td>-22.5</td><td>-30.9</td><td>96%</td></tr>
+</table>
+<p>The two videos carry this sound: it is the page's own log of sound calls rendered offline through the same synth and laid under frames stepped at 30 a second, not a microphone or tab capture. Full mix peaks: near miss -1.7 dBFS, hit -1.7 dBFS (no clipping).</p>
+<h2>Not checked</h2><ul><li>No real phone, no real speaker, no human ear: frame rate on a phone, how the sound actually sounds, and iPhone behaviour (silent switch, Safari) are untested.</li><li>Whether any of it is fun.</li></ul>
