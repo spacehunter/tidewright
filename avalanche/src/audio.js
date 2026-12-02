@@ -41,7 +41,7 @@ export class Synth {
     this.master = ctx.createGain();
     this.master.gain.value = 1;
     this.limiter = ctx.createDynamicsCompressor();
-    this.limiter.threshold.value = -9;
+    this.limiter.threshold.value = -6;
     this.limiter.knee.value = 6;
     this.limiter.ratio.value = 10;
     this.limiter.attack.value = 0.002;
@@ -181,7 +181,7 @@ export class Synth {
 
   // level is the snow in motion, in cells (0..5); the rumble grows with it
   rumble(t, level, hiss = 0) {
-    const L = Math.min(1.25, Math.pow(Math.max(0, level) / 4, 0.75));
+    const L = Math.min(1.25, Math.pow(Math.max(0, level) / 3.4, 0.7));
     const up = L > (this.lastRumble || 0);
     this.lastRumble = L;
     const slew = up ? 0.06 : 0.16;
@@ -191,6 +191,12 @@ export class Synth {
     this.rumbleSub.gain.setTargetAtTime(0.2 * L, t, slew);
     this.rumbleTone.frequency.setTargetAtTime(130 + 300 * L, t, slew);
     this.rumbleHiss.gain.setTargetAtTime(0.085 * hiss, t, 0.2);
+  }
+
+  // pull the rumble down for a while, so something else can be heard over it
+  duck(t, depth = 0.4, hold = 1) {
+    this.rumbleBus.gain.setTargetAtTime(depth, t, 0.02);
+    this.rumbleBus.gain.setTargetAtTime(1, t + hold, 0.3);
   }
 
   // one block knocking against another
@@ -277,19 +283,19 @@ export class Synth {
     const out = this.level(power);
     out.connect(this.bus);
     out.connect(this.echo);
-    const boom = this.osc('sine', 120, t, 0.7);
-    boom.frequency.exponentialRampToValueAtTime(38, t + 0.3);
-    boom.connect(this.hit(t, 0.8, 0.55)).connect(out);
+    const boom = this.osc('sine', 120, t, 1.2);
+    boom.frequency.exponentialRampToValueAtTime(36, t + 0.4);
+    boom.connect(this.hit(t, 1.0, 1.0)).connect(out);
     const knock = this.osc('triangle', 260, t, 0.3);
     knock.frequency.exponentialRampToValueAtTime(80, t + 0.16);
     knock.connect(this.hit(t, 0.6, 0.22)).connect(out);
-    const burst = this.noise(this.white, t, 0.4);
-    burst.connect(this.filter('bandpass', 800, 0.5)).connect(this.hit(t, 1.8, 0.3, 0.001)).connect(out);
+    const burst = this.noise(this.white, t, 0.9);
+    burst.connect(this.filter('bandpass', 800, 0.5)).connect(this.hit(t, 2.4, 0.7, 0.001)).connect(out);
   }
 
   // steel giving way: a clang of partials that do not agree, and a screech
   metal(t, power = 1) {
-    const out = this.level(power * 0.5);
+    const out = this.level(power * 1.0);
     out.connect(this.bus);
     out.connect(this.echo);
     const partials = [212, 347, 523, 811, 1290, 1876];
@@ -389,6 +395,7 @@ export function wavFromBuffer(buffer) {
 export function createAudio(clock, { silent = false } = {}) {
   const audio = { log: [], muted: false, unlocked: false, ctx: null };
   let synth = null;
+  let meter = null;
   const beds = {}; // the latest wind / lift / rumble call, for a context that starts late
 
   // Called from the first tap: phones only let sound start inside one.
@@ -404,6 +411,10 @@ export function createAudio(clock, { silent = false } = {}) {
       if (navigator.audioSession) navigator.audioSession.type = 'playback';
       audio.ctx = new Ctx({ latencyHint: 'interactive' });
       synth = new Synth(audio.ctx);
+      // a meter on what actually goes out, for the tests
+      meter = audio.ctx.createAnalyser();
+      meter.fftSize = 2048;
+      synth.master.connect(meter);
       const now = audio.ctx.currentTime + 0.02;
       synth.startBeds(now);
       synth.mute(now, audio.muted);
@@ -431,6 +442,15 @@ export function createAudio(clock, { silent = false } = {}) {
     if (!audio.ctx) return;
     if (document.hidden) audio.ctx.suspend(); else audio.ctx.resume();
   });
+  // how loud the output is right now, in dBFS (null before the first tap)
+  audio.level = () => {
+    if (!meter) return null;
+    const data = new Float32Array(meter.fftSize);
+    meter.getFloatTimeDomainData(data);
+    let e = 0;
+    for (const x of data) e += x * x;
+    return 20 * Math.log10(Math.sqrt(e / data.length) + 1e-9);
+  };
   audio.stop = () => { if (audio.ctx) { audio.ctx.close(); audio.ctx = null; synth = null; } };
 
   // Render a log of calls offline (the whole performance, or any list of calls).

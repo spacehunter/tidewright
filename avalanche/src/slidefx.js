@@ -339,10 +339,13 @@ export function createSlideFx(scene, world) {
   fx.updateCloud = (run, t, rand) => {
     const plan = run.plan;
     run.noses = run.noses || plan.tongues.map(() => ({ gone: false, puffs: Array.from({ length: 24 }, (_, k) => ({ lat: rand() * 2 - 1, back: Math.pow(rand(), 1.4), h: 0.35 + rand() * 0.65, size: 0.8 + rand() * 0.5, phase: rand() * 6.28, turn: (rand() - 0.5) * 1.6, order: k })) }));
+    run.frontSpeed = 0;
     plan.tongues.forEach((tongue, ti) => {
       const st = run.noses[ti];
-      if (st.gone || t < tongue.ts[0]) return;
+      if (t < tongue.ts[0]) return;
       tongue.curve(t, _out);
+      run.frontSpeed = Math.max(run.frontSpeed, _out.speed);
+      if (st.gone) return;
       const seg = Math.min(_out.seg, tongue.us.length - 2);
       const cell = tongue.cells[Math.min(_out.seg, tongue.cells.length - 1)];
       const m = Math.max(1, plan.log.flow[cell]);

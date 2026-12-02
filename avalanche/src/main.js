@@ -118,9 +118,9 @@ function showPreview(i, pinned) {
   preview.show(log, pinned ? i : -1, game.state);
   const what = describe(log);
   const primed = game.state.snow[i] >= RULES.primed;
-  const lead = primed ? 'Red goes at noon by itself' : plural(log.mass, 'cell');
-  const body = primed ? `: ${plural(log.mass, 'cell')}, and <span class="${what.bad ? 'bad' : 'good'}">${what.text}</span>.` : ` would slide: <span class="${what.bad ? 'bad' : 'good'}">${what.text}</span>.`;
-  const tail = !pinned ? '' : game.state.charges > 0 ? (primed ? ' Tap again to fire it now.' : ' Tap again to fire.') : ' No charges left.';
+  const lead = primed ? `At noon ${plural(log.mass, 'cell')} let${log.mass === 1 ? 's' : ''} go` : `${plural(log.mass, 'cell')} would slide`;
+  const body = `: <span class="${what.bad ? 'bad' : 'good'}">${what.text}</span>.`;
+  const tail = !pinned || game.state.charges === 0 ? '' : primed ? ' Tap again to fire it now.' : ' Tap again to fire.';
   status(lead + body + tail);
 }
 
@@ -199,6 +199,7 @@ function slideEvent(run, e) {
   } else if (e.type === 'tower') {
     world.lift.hit();
     shake += 1.5;
+    audio.play('duck', 0.3, 2.6);
     audio.play('impact', 1);
     audio.play('metal', 1);
     setLift(0.9, 0.08, 0.45); // the motor runs down
@@ -234,7 +235,9 @@ function updateSlides(dt) {
     while (run.next < events.length && events[run.next].t <= run.time) slideEvent(run, events[run.next++]);
     fx.emitFromRun(run, run.time, dt * run.scale, rand);
     fx.updateCloud(run, run.time, rand);
-    mass += run.mass * (run.opts.loud ?? 1);
+    // the roar holds while the front is still running, and dies when it stops
+    run.peak = Math.max(run.peak || 0, run.mass);
+    mass += Math.max(run.mass, run.frontSpeed > 0.3 ? run.peak * 0.85 : 0);
     moving += run.moving;
     if (run.marks) for (let m = run.marks.length - 1; m >= 0; m--) if (run.done || run.time >= run.marks[m].t) run.marks.splice(m, 1)[0].done();
     if (run.done) { fx.finish(run); runs.splice(k, 1); run.resolve(); }
@@ -332,13 +335,13 @@ const pose = { pos: V3(0, 20, 30), look: V3(), fov: 34 };
 let overview = { pos: V3(), look: V3(), fov: 34 };
 let cameraNear = 0; // 0 in the overview, 1 down by the tower: how hard a slide shakes the camera
 let cameraDriver = null; // (dt) => void while a sequence owns the camera
+let resultSettled = false; // the camera has moved clear of the result card
 const probe = new THREE.PerspectiveCamera();
 
-function fitOverview() {
+// The whole board, as large as it fits between what the page puts above and below it.
+function fit(topInset, bottomInset) {
   const w = window.innerWidth;
   const h = window.innerHeight;
-  const topInset = Math.max(0, $('top').getBoundingClientRect().bottom - 16);
-  const bottomInset = Math.max(0, h - $('bar').getBoundingClientRect().top - 18);
   const fov = h > w ? 33 : 30;
   const el = (30 * Math.PI) / 180;
   const dir = V3(0, Math.sin(el), Math.cos(el));
@@ -376,7 +379,14 @@ function fitOverview() {
     target.addScaledVector(right, ((e.x0 + e.x1) / 2 - (safe.x0 + safe.x1) / 2) * half * probe.aspect);
     target.addScaledVector(up, ((e.y0 + e.y1) / 2 - (safe.y0 + safe.y1) / 2) * half);
   }
-  overview = { pos: target.clone().addScaledVector(dir, d), look: target.clone(), fov };
+  return { pos: target.clone().addScaledVector(dir, d), look: target.clone(), fov };
+}
+let resultView = null; // the same, clear of the result card
+function fitOverview() {
+  const h = window.innerHeight;
+  overview = fit(Math.max(0, $('top').getBoundingClientRect().bottom - 16), Math.max(0, h - $('bar').getBoundingClientRect().top - 18));
+  const card = $('result').getBoundingClientRect();
+  resultView = fit($('mute').getBoundingClientRect().bottom + 6, card.height + 26);
 }
 
 function setPose(p) { pose.pos.copy(p.pos); pose.look.copy(p.look); pose.fov = p.fov; }
@@ -391,6 +401,7 @@ const clonePose = (p) => ({ pos: p.pos.clone(), look: p.look.clone(), fov: p.fov
 function applyCamera(dt) {
   if (cameraDriver) cameraDriver(dt);
   else if (game.phase === 'dawn' || game.phase === 'busy') setPose(overview);
+  else if (game.phase === 'result' && resultSettled) setPose(resultView);
   shake = Math.min(2.2, shake) * Math.exp(-dt * 5.5);
   const s = shake * 0.16 * (0.35 + cameraNear * 0.65);
   camera.position.copy(pose.pos);
@@ -478,8 +489,14 @@ async function stageTowerSlide(plan, run, { noon: isNoon }) {
     // the cloud swallows it
     await tween(0.45, (k) => setWhite(0.97 * k));
     audio.play('settle', 0.12, 3.2);
+    audio.play('wind', 0.5, 0.8);
     await wait(1.9);
     stage.reveal = true;
+    // what is left: wind, and the wreck settling
+    audio.play('wind', 1.5, 1.6);
+    after(1.3, () => audio.play('groan', 0.9, 0.3));
+    after(2.6, () => audio.play('clack', 0.3, 1700));
+    after(3.4, () => audio.play('groan', 0.6, 0.2));
     await tween(2.1, (k) => setWhite(0.97 * (1 - k)));
     await wait(2.0);
   } else {
@@ -491,7 +508,8 @@ async function stageTowerSlide(plan, run, { noon: isNoon }) {
     setLift(0, 1, 0.25);
     audio.play('wind', 0.15, 0.3);
     await tween(0.7, (k) => setWhite(peak * k));
-    await wait(margin <= 1 ? 1.5 : 0.9);
+    await waitSlide(run, tongue.tStop - 0.15); // the roar dies in the white
+    await wait(margin <= 1 ? 1.25 : 0.8); // and for a moment there is nothing
     // the lift is heard before it is seen
     setLift(0.75, 1, 0.9);
     await wait(0.55);
@@ -599,6 +617,12 @@ function showResult() {
   $('total').innerHTML = `<b>$${day.income}k</b> of $${FULL_DAY}k today`;
   $('result').className = `show ${good ? 'good' : 'bad'}`;
   refreshHud();
+  // lift the mountain clear of the card, so the tower can still be seen
+  fitOverview();
+  resultSettled = false;
+  const back = clonePose(pose);
+  cameraDriver = () => {};
+  tween(0.9, (k) => mixPose(back, resultView, k)).then(() => { cameraDriver = null; resultSettled = true; });
   if (good) {
     setLift(0.6, 1, 0.8);
     audio.play('wind', 0.8, 1.5);
@@ -611,6 +635,7 @@ function showResult() {
 function retry() {
   if (game.phase !== 'result') return;
   $('result').className = '';
+  resultSettled = false;
   setWhite(0);
   game.state = teachingState(DAWN);
   game.phase = 'dawn';
