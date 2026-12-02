@@ -516,8 +516,9 @@ async function stageTowerSlide(plan, run, { noon: isNoon }) {
     await tween(0.7, (k) => setWhite(peak * k));
     await waitSlide(run, tongue.tStop - 0.15); // the roar dies in the white
     await wait(margin <= 1 ? 1.25 : 0.8); // and for a moment there is nothing
-    // the lift is heard before it is seen
+    // the lift is heard before it is seen: the motor, and a chair clattering over the tower
     setLift(0.75, 1, 0.9);
+    after(0.35, () => audio.play('clank', 1.1));
     await wait(0.55);
     stage.reveal = true;
     await tween(2.3, (k) => setWhite(peak * (1 - k)));
