@@ -49,7 +49,7 @@ export class Synth {
     this.bus = ctx.createGain();
     this.bus.gain.value = 0.8;
     this.ceiling = ctx.createGain();
-    this.ceiling.gain.value = 0.86;
+    this.ceiling.gain.value = 0.78;
     this.bus.connect(this.limiter).connect(this.ceiling).connect(this.master).connect(ctx.destination);
 
     // the far wall: one clear slap back, then a fainter one
