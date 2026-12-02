@@ -1068,6 +1068,7 @@ function openDawn(state, storm) {
   game.anim = null;
   game.message = '';
   game.result = null;
+  game.lastTip = null;
   game.phase = 'dawn';
   // a second tap meant for the button that brought us here must not press Noon on the new dawn
   const opened = {};
@@ -1352,9 +1353,10 @@ function statusText() {
 
 // Dawn 1 is walked through one tap at a time: what to tap next, and why.
 function coach() {
-  if (game.mode !== 'teach' || game.index !== 0 || game.phase !== 'dawn') return null;
+  if (game.mode !== 'teach' || game.index > 1 || game.phase !== 'dawn') return null;
   const s = game.state;
   const sel = game.selected;
+  if (game.index === 1) return coachDawn2(s, sel);
   const [D3, D4, E4] = ['D3', 'D4', 'E4'].map(cellIndex);
   const has = (i) => s.snow[i] > 0;
   if (game.buried.includes('b')) return { text: 'That slide ran onto the Blue run: Blue is closed today, $3k gone. <b>Take back</b> the charge and start lower.', button: 'btn-back' };
@@ -1372,6 +1374,20 @@ function coach() {
     return { text: 'Bottom first: the first rule of the mountain. One cell left. <b>Tap E4.</b>', cell: E4 };
   }
   return { text: 'The slope is clear and no run was touched. <b>Press NOON</b> to open the resort.', button: 'btn-noon' };
+}
+
+// Dawn 2: the red, the Noon view and the count above the lift tower.
+function coachDawn2(s, sel) {
+  const [B1, C1, B2, B3] = ['B1', 'C1', 'B2', 'B3'].map(cellIndex);
+  if (s.towerDown) return { text: 'That slide ran into the lift tower: two days with no income. <b>Take back</b> the charge.', button: 'btn-back' };
+  if (s.snow[B3] > 0) {
+    if (sel === B3) return { text: 'One cell. It dies in B5 and leaves debris there. <b>Tap B3 again to fire.</b>', cell: B3 };
+    if (sel === B1 || sel === C1 || sel === B2) return { text: 'Touch the red, or the cell right under it, and all of it comes down now, into the lift. Not this one. <b>Tap B3.</b>', cell: B3 };
+    if (game.view === 'noon') return { text: 'Left alone, the red picks up B2 and B3 and reaches the lift tower: two days with no income. Make it smaller. <b>Tap B3.</b>', cell: B3 };
+    return { text: 'Red is PRIMED: at noon it comes down by itself, with any red beside it. <b>Tap Noon view</b> to see where it will go.', button: 'btn-noonview' };
+  }
+  if (game.view === 'noon') return { text: 'Now the Bowl brings 2, not 3, and they die on the debris in B5, two cells above the lift. <b>Press NOON</b> and watch.', button: 'btn-noon' };
+  return { text: 'You never fired at the red. You took away what it would pick up. <b>Press NOON</b> and watch it stop short of the lift.', button: 'btn-noon' };
 }
 
 function tomorrowState() {
@@ -1538,8 +1554,11 @@ function render() {
 
   const hasForecast = Boolean(game.storm);
   const tip = coach();
-  $('note').innerHTML = tip ? tip.text : game.mode === 'teach' ? `${def.note} <b>${def.goal}</b>` : RUN.notes[game.index];
-  for (const id of ['btn-back', 'btn-noon']) $(id).classList.toggle('pulse', Boolean(tip && tip.button === id));
+  if (tip) game.lastTip = tip.text;
+  // while a coached charge or noon is running, the coach's last line stays up
+  const held = game.phase === 'busy' && game.lastTip ? game.lastTip : null;
+  $('note').innerHTML = tip ? tip.text : held || (game.mode === 'teach' ? `${def.note} <b>${def.goal}</b>` : RUN.notes[game.index]);
+  for (const id of ['btn-back', 'btn-noon', 'btn-noonview']) $(id).classList.toggle('pulse', Boolean(tip && tip.button === id));
 
   // board
   const sc = scene();
