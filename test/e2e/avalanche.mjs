@@ -97,7 +97,11 @@ async function play(browser, address, profile, results) {
   const page = await context.newPage();
   const problems = [];
   const requests = [];
-  page.on('console', (m) => { if (['error', 'warning'].includes(m.type())) problems.push(`[${m.type()}] ${m.text()}`); });
+  // On software GL, Chromium itself reads every WebGL canvas back to show it and logs
+  // "GPU stall due to ReadPixels" for any page (a bare canvas that only clears does it too).
+  // That one message is not the page's, so the software run leaves it out; nothing else is.
+  const notOurs = (text) => software && /GL Driver Message .*GPU stall due to ReadPixels/.test(text);
+  page.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !notOurs(m.text())) problems.push(`[${m.type()}] ${m.text()}`); });
   page.on('pageerror', (e) => problems.push(`[pageerror] ${e.message}`));
   page.on('request', (r) => requests.push(r.url()));
   const shot = (name) => page.screenshot({ path: join(outDir, `${profile.name}-${name}.png`) });
