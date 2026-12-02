@@ -2,7 +2,7 @@
 
 import {
   N, COLS, STEEP, MOUNTAIN, RULES, RUNS, RUN_KEYS, FULL_DAY,
-  rowOf, colOf, cellName, cloneState, canFire, fireCharge, previewSlide, previewNoon,
+  rowOf, colOf, cellName, cellIndex, cloneState, canFire, fireCharge, previewSlide, previewNoon,
   openResort, night, stormMap,
 } from './rules.js';
 import { bestDay } from './solver.js';
@@ -28,7 +28,7 @@ const game = {
   selected: null, // cell whose preview is shown
   hover: null, // mouse only
   view: 'board', // 'board', 'noon' or 'tomorrow'
-  phase: 'dawn', // 'dawn', 'busy', 'result' or 'summary'
+  phase: 'intro', // 'intro', 'dawn', 'busy', 'result' or 'summary'
   trace: null, // the last slide that really ran, kept on the board until the next tap
   anim: null, // a slide in motion: { pre, post, log, front }
   message: '',
@@ -103,6 +103,10 @@ function tapCell(i) {
   } else if (!canFire(game.state, i)) {
     game.selected = null;
     game.message = `${cellName(i)} is settled snow: nothing to set off.`;
+  } else if (game.selected === i) {
+    // the second tap on a previewed cell fires the charge
+    if (game.state.charges > 0) { fire(); return; }
+    game.message = 'No charges left. Take one back, or press Noon.';
   } else {
     game.selected = i;
   }
@@ -324,7 +328,8 @@ function statusText() {
   const shown = game.hover !== null ? game.hover : game.selected;
   if (shown !== null) {
     const log = previewSlide(s, [shown]);
-    return `<b>Charge on ${cellName(shown)}:</b> ${describe(log)}`;
+    const how = shown !== game.selected ? '' : s.charges > 0 ? ` <b>Tap ${cellName(shown)} again to fire.</b>` : ' <b>No charges left.</b>';
+    return `<b>Charge on ${cellName(shown)}:</b> ${describe(log)}${how}`;
   }
   const warn = s.lodgeHit ? ' <span class="warn">The lodge is hit. Take the charge back, or Noon ends the season.</span>' : '';
   if (game.trace) return `<b>${game.trace.title}:</b> ${describe(game.trace.log).replace('the season would end', 'season over')}${warn}`;
@@ -332,7 +337,31 @@ function statusText() {
   if (warn) return warn;
   if (s.towerDown === 1) return '<span class="warn">The lift is out today: no income.</span> You still decide what the mountain does.';
   if (s.charges <= 0) return 'No charges left. Take one back, or press Noon.';
-  return 'Tap a loaded or PRIMED cell to preview a charge.';
+  return 'Tap a loaded or PRIMED cell to see its slide. Tap it again to fire.';
+}
+
+// Dawn 1 is walked through one tap at a time: what to tap next, and why.
+function coach() {
+  if (game.mode !== 'teach' || game.index !== 0 || game.phase !== 'dawn') return null;
+  const s = game.state;
+  const sel = game.selected;
+  const [D3, D4, E4] = ['D3', 'D4', 'E4'].map(cellIndex);
+  const has = (i) => s.snow[i] > 0;
+  if (game.buried.includes('b')) return { text: 'That slide ran onto the Blue run: Blue is closed today, $3k gone. <b>Take back</b> the charge and start lower.', button: 'btn-back' };
+  if (has(D3) && has(D4)) {
+    if (sel === D3) return { text: 'Read the numbers: this slide picks up D4, grows to 2 and runs onto the Blue run. Blue would close. Don’t fire it. <b>Tap D4.</b>', cell: D4 };
+    if (sel === D4) return { text: 'One cell. It dies in D5, short of the run. <b>Tap D4 again to fire.</b>', cell: D4 };
+    return { text: 'Snow is loaded above the Blue run. A charge brings it down as a slide. <b>Tap D3</b> to see what a charge there would do.', cell: D3 };
+  }
+  if (has(D3)) {
+    if (sel === D3) return { text: 'Now it is one cell, and the debris stops it in D5. <b>Tap D3 again to fire.</b>', cell: D3 };
+    return { text: 'That slide left a strip of debris in D5. Debris brakes the next slide. <b>Now tap D3.</b>', cell: D3 };
+  }
+  if (has(E4)) {
+    if (sel === E4) return { text: '<b>Tap E4 again to fire.</b>', cell: E4 };
+    return { text: 'Bottom first: the first rule of the mountain. One cell left. <b>Tap E4.</b>', cell: E4 };
+  }
+  return { text: 'The slope is clear and no run was touched. <b>Press NOON</b> to open the resort.', button: 'btn-noon' };
 }
 
 function tomorrowState() {
@@ -430,7 +459,11 @@ function drawCell(i, sc, forecast) {
     else if (!sc.tomorrow && !game.anim && game.fresh && game.fresh[i] && !game.shots.length && game.phase === 'dawn') cls.push('fresh');
     const shot = game.shots.indexOf(i);
     if (shot >= 0 && !sc.tomorrow) html += `<span class="mark">${shot + 1}</span>`;
-    if (game.selected === i && game.phase === 'dawn') cls.push('selected');
+    if (game.selected === i && game.phase === 'dawn') {
+      cls.push('selected');
+      if (s.charges > 0) html += '<span class="go">tap to fire</span>';
+    }
+    if (sc.pulse === i) cls.push('pulse');
   } else {
     const closed = RUN_KEYS.includes(f) && sc.buried.includes(f);
     if (RUN_KEYS.includes(f)) {
@@ -459,6 +492,7 @@ function drawCell(i, sc, forecast) {
       const hit = f === 'W' || f === 'L';
       const stop = log.stops.includes(i) && !hit;
       cls.push('has-badge');
+      if (game.anim && r === sc.front) cls.push('front');
       html += `<span class="badge${sc.dashed ? ' dashed' : ''}${hit ? ' hit' : ''}${stop ? ' stop' : ''}">${log.flow[i]}</span>`;
     }
   }
@@ -476,31 +510,40 @@ function render() {
   game.stormSteps = stormMap(game.storm);
 
   const summary = game.phase === 'summary';
-  $('boardwrap').hidden = summary;
-  $('note').hidden = summary;
-  $('bottom').hidden = summary;
+  const intro = game.phase === 'intro';
+  $('intro').hidden = !intro;
+  $('boardwrap').hidden = summary || intro;
+  $('note').hidden = summary || intro;
+  $('bottom').hidden = summary || intro;
   $('dawnpanel').classList.toggle('off', game.phase !== 'dawn' && game.phase !== 'busy');
   $('resultpanel').classList.toggle('off', game.phase !== 'result');
   $('summary').hidden = !summary;
 
   // header
-  $('title').textContent = summary ? 'Powder Keg' : dawnTitle();
-  $('subtitle').textContent = summary ? 'plain prototype' : game.mode === 'teach' ? `teaching ${game.index + 1} of ${TEACHING.length} · retry allowed` : `run ${game.index + 1} of ${RUN.storms.length} · no retry`;
-  $('bank').textContent = game.mode === 'run' ? `Bank ${money(game.bank)}` : '';
+  $('title').textContent = summary || intro ? 'Powder Keg' : dawnTitle();
+  $('subtitle').textContent = summary || intro ? 'plain prototype' : game.mode === 'teach' ? `teaching ${game.index + 1} of ${TEACHING.length} · retry allowed` : `run ${game.index + 1} of ${RUN.storms.length} · no retry`;
+  $('bank').textContent = game.mode === 'run' && !intro ? `Bank ${money(game.bank)}` : '';
+  if (intro) return;
   if (summary) { drawSummary(); return; }
 
   const hasForecast = Boolean(game.storm);
-  $('note').innerHTML = game.mode === 'teach' ? `${def.note} <b>${def.goal}</b>` : RUN.notes[game.index];
+  const tip = coach();
+  $('note').innerHTML = tip ? tip.text : game.mode === 'teach' ? `${def.note} <b>${def.goal}</b>` : RUN.notes[game.index];
+  for (const id of ['btn-back', 'btn-noon']) $(id).classList.toggle('pulse', Boolean(tip && tip.button === id));
 
   // board
   const sc = scene();
+  sc.pulse = tip && tip.cell !== undefined ? tip.cell : null;
   const forecast = sc.forecast && hasForecast ? game.stormSteps : null;
   for (let i = 0; i < N; i++) drawCell(i, sc, forecast);
   // the line above the board says which board this is: today's (with tonight's forecast), noon, or tomorrow
   const viewing = game.phase === 'dawn' ? game.view : 'board';
-  board.className = viewing === 'board' ? '' : viewing === 'noon' ? 'noonview' : 'tomorrow';
+  const view = viewing === 'board' ? '' : viewing === 'noon' ? 'noonview' : 'tomorrow';
+  // the board jolts when a slide reaches the lift tower or the lodge
+  const jolt = game.anim && game.anim.log.flow.some((f, i) => f > 0 && rowOf(i) === game.anim.front && 'WL'.includes(MOUNTAIN.feat[i]));
+  board.className = jolt ? `${view} jolt` : view;
   const caption = $('caption');
-  caption.className = board.className;
+  caption.className = view;
   caption.textContent = viewing === 'noon' ? 'NOON VIEW: noon as the board stands'
     : viewing === 'tomorrow' ? (sc.tomorrow ? 'TOMORROW’S DAWN if you press Noon now' : 'NO TOMORROW: noon reaches the lodge')
       : `❄ Tonight: ${hasForecast ? stormText(game.storm) : 'clear'}`;
@@ -512,10 +555,6 @@ function render() {
   $('status').innerHTML = statusText();
   $('charges').innerHTML = Array.from({ length: RULES.chargesPerDawn }, (_, k) => `<i class="${k < s.charges ? '' : 'spent'}"></i>`).join('');
   $('charges').dataset.left = String(s.charges);
-  const fireBtn = $('btn-fire');
-  const canShoot = !busy && game.selected !== null && s.charges > 0;
-  fireBtn.disabled = !canShoot;
-  fireBtn.textContent = game.selected !== null ? (s.charges > 0 ? `Fire charge on ${cellName(game.selected)}` : 'No charges left') : 'Fire charge';
   $('btn-back').disabled = busy || !game.history.length;
   const allowed = views();
   for (const [id, view] of [['btn-noonview', 'noon'], ['btn-tomorrow', 'tomorrow']]) {
@@ -571,7 +610,7 @@ function drawSummary() {
 // ---- wiring ----------------------------------------------------------------------------
 
 buildBoard();
-$('btn-fire').addEventListener('click', fire);
+$('btn-start').addEventListener('click', () => startTeaching(0));
 $('btn-back').addEventListener('click', takeBack);
 $('btn-noonview').addEventListener('click', () => toggleView('noon'));
 $('btn-tomorrow').addEventListener('click', () => toggleView('tomorrow'));
@@ -587,4 +626,10 @@ document.addEventListener('contextmenu', (e) => e.preventDefault());
 // ?start=2, ?start=3 or ?start=run opens on a later dawn (for testing; the game has no menu)
 const startAt = new URLSearchParams(location.search).get('start');
 if (startAt === 'run') startRun();
-else startTeaching(Math.min(TEACHING.length, Math.max(1, Number(startAt) || 1)) - 1);
+else if (startAt) startTeaching(Math.min(TEACHING.length, Math.max(1, Number(startAt) || 1)) - 1);
+else {
+  // first screen: what the game is, in four lines
+  game.state = teachingState(TEACHING[0]);
+  game.phase = 'intro';
+  render();
+}

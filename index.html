@@ -18,6 +18,18 @@
     <p id="note"></p>
   </header>
 
+  <section id="intro" hidden>
+    <h2>You keep a ski resort safe from avalanches.</h2>
+    <p><b>Snow loads the slope</b>, the top four rows. Amber snow is loaded and waits. Red snow is PRIMED: at noon it comes down by itself.</p>
+    <p><b>Each dawn you get three charges.</b> A charge brings one cell down as a slide, and you see exactly where it will run before you fire. Small slides die early. Big ones don&rsquo;t.</p>
+    <p><b>Below the slope is everything you earn from.</b> A slide that reaches a ski run closes it for the day. Reach the lift tower: two days with no income. Reach the lodge: the season is over.</p>
+    <p>So you take the mountain apart in pieces small enough to stop short, before noon and tonight&rsquo;s storm do it their way.</p>
+    <p class="small">Three short teaching dawns, then three that count. About ten minutes.</p>
+    <div class="row">
+      <button id="btn-start" type="button" class="btn primary">Start Dawn 1</button>
+    </div>
+  </section>
+
   <section id="boardwrap" aria-label="The mountain">
     <p id="caption"></p>
     <div id="board"></div>
@@ -29,12 +41,11 @@
       <div class="row">
         <div id="charges" aria-label="Charges left"></div>
         <button id="btn-back" type="button" class="btn">Take back</button>
-        <button id="btn-fire" type="button" class="btn primary">Fire charge</button>
-      </div>
-      <div class="row">
         <button id="btn-noonview" type="button" class="btn toggle">Noon view</button>
         <button id="btn-tomorrow" type="button" class="btn toggle">Tomorrow</button>
-        <button id="btn-noon" type="button" class="btn noon">NOON</button>
+      </div>
+      <div class="row">
+        <button id="btn-noon" type="button" class="btn noon">NOON: open the resort</button>
       </div>
       <div id="legend" aria-label="Legend">
         <span><i class="sw snow0"></i>settled</span>

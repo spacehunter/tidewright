@@ -92,11 +92,13 @@ class Player {
   async phase(want) { await this.page.waitForSelector(`#app[data-phase="${want}"]`, { timeout: 30000 }); }
   async dawn(title) { await this.page.waitForSelector(`#app[data-phase="dawn"][data-dawn="${title}"]`, { timeout: 30000 }); }
 
+  // one tap previews, the second tap on the same cell fires
   async fire(name) {
     await this.tap(this.cell(name));
-    assert.match(await this.text('#btn-fire'), new RegExp(`Fire charge on ${name}`));
-    await this.tap('#btn-fire');
-    await this.phase('dawn');
+    assert.match(await this.text('#status'), new RegExp(`Charge on ${name}: .*Tap ${name} again to fire`));
+    assert.equal(await this.snow(name) !== '0', true, `${name}: the first tap only previews`);
+    await this.tap(this.cell(name));
+    await this.page.waitForSelector(`#app[data-phase="dawn"] ${this.cell(name)}[data-snow="0"]`, { timeout: 30000 });
     assert.equal(await this.snow(name), '0', `${name} has let go`);
   }
 
@@ -142,7 +144,7 @@ class Player {
     return m;
   }
 
-  async shot(name) { await this.page.screenshot({ path: join(outDir, `${name}.png`) }); }
+  async shot(name) { await this.page.waitForTimeout(300); await this.page.screenshot({ path: join(outDir, `${name}.png`) }); }
 }
 
 async function fullPath(browser, base, profile, notes) {
@@ -155,21 +157,34 @@ async function fullPath(browser, base, profile, notes) {
   const tag = profile.name;
   await page.goto(`${base}/index.html?speed=5`);
 
-  // ---- Dawn 1: preview, a bad plan, the result, Retry, take a charge back ----
+  // ---- first screen: what the game is ----
+  await p.phase('intro');
+  assert.match(await p.text('#intro'), /You keep a ski resort safe from avalanches\./);
+  await p.layout(`${tag} intro`);
+  if (profile.name === 'phone-390x844') await p.shot('390x844-intro');
+  await p.tap('#btn-start');
+
+  // ---- Dawn 1, walked through: preview, a bad plan, the result, Retry, take a charge back ----
   await p.dawn('Dawn 1');
   await p.layout(`${tag} Dawn 1`);
   assert.equal(await page.locator('#btn-noonview').isVisible(), false, 'Dawn 1 has no Noon view yet');
-  assert.match(await p.text('#status'), /Tap a loaded or PRIMED cell/);
-  assert.equal(await page.locator('#btn-fire').isDisabled(), true);
+  assert.match(await p.text('#note'), /Tap D3 to see what a charge there would do/);
+  assert.equal(await page.locator(`${p.cell('D3')}.pulse`).count(), 1, 'the coach points at D3');
   assert.equal(await page.locator('#btn-back').isDisabled(), true);
   await p.tap(p.cell('D3'));
-  assert.match(await p.text('#status'), /Charge on D3: 2 cells let go\. Closes Blue today\. Stops at D6\./);
+  assert.match(await p.text('#status'), /Charge on D3: 2 cells let go\. Closes Blue today\. Stops at D6\. Tap D3 again to fire\./);
+  assert.match(await p.text('#note'), /runs onto the Blue run.*Tap D4\./);
+  assert.equal(await page.locator(`${p.cell('D4')}.pulse`).count(), 1, 'the coach points at D4');
   assert.equal(await page.locator(`${p.cell('D6')} .badge`).innerText(), '1');
   assert.equal(await p.snow('D3'), '1', 'a preview changes nothing');
   await p.layout(`${tag} Dawn 1 preview`);
-  await p.tap('#btn-fire');
-  await p.phase('dawn');
+  if (profile.name === 'phone-390x844') await p.shot('390x844-dawn1-coach');
+  await p.tap(p.cell('D3'));
+  await page.waitForSelector(`#app[data-phase="dawn"] ${p.cell('D3')}[data-snow="0"]`);
   assert.equal(await page.locator('#charges').getAttribute('data-left'), '2');
+  assert.match(await p.text('#note'), /Blue is closed today.*Take back/);
+  assert.equal(await page.locator('#btn-back.pulse').count(), 1);
+  await p.layout(`${tag} Dawn 1 after a bad charge`);
   assert.match(await p.noon(), /Blue closed .*Today: \$6k.*Goal missed/);
   await p.layout(`${tag} Dawn 1 result`);
   await p.tap('#btn-retry');
@@ -178,6 +193,7 @@ async function fullPath(browser, base, profile, notes) {
   assert.equal(await page.locator('#charges').getAttribute('data-left'), '3');
   await p.fire('D4');
   assert.equal(await p.debris('D5'), '1');
+  assert.match(await p.text('#note'), /left a strip of debris in D5.*Now tap D3/);
   await p.fire('D3');
   assert.equal(await p.debris('D5'), '2');
   await p.tap('#btn-back');
@@ -186,8 +202,11 @@ async function fullPath(browser, base, profile, notes) {
   assert.equal(await p.debris('D5'), '1');
   assert.equal(await page.locator('#charges').getAttribute('data-left'), '2');
   await p.fire('D3');
+  assert.match(await p.text('#note'), /Tap E4/);
   await p.fire('E4');
   assert.equal(await page.locator('#charges').getAttribute('data-left'), '0');
+  assert.match(await p.text('#note'), /Press NOON/);
+  assert.equal(await page.locator('#btn-noon.pulse').count(), 1);
   assert.match(await p.noon(), /Green \+\$2k Blue \+\$3k Black \+\$4k Today: \$9k.*Goal met/);
   await p.tap('#btn-next');
 
@@ -200,7 +219,7 @@ async function fullPath(browser, base, profile, notes) {
   assert.equal(await page.locator(`${p.cell('B7')} .badge.hit`).count(), 1);
   await p.layout(`${tag} Dawn 2 noon view`);
   // double taps: on text, on a cell and on a button; nothing may zoom or select
-  for (const sel of ['#note', p.cell('B3'), '#btn-noonview']) {
+  for (const sel of ['#note', p.cell('A3'), p.cell('D6'), '#btn-noonview']) {
     const box = await page.locator(sel).boundingBox();
     const x = box.x + box.width / 2;
     const y = box.y + box.height / 2;
@@ -251,6 +270,10 @@ async function fullPath(browser, base, profile, notes) {
   await p.fire('A4');
   await p.fire('B4');
   await p.fire('D4');
+  await p.tap(p.cell('C2'));
+  assert.match(await p.text('#status'), /Charge on C2: .*No charges left\./);
+  await p.tap(p.cell('C2'));
+  assert.equal(await p.snow('C2'), '1', 'no charge left: the second tap fires nothing');
   await p.tap('#btn-tomorrow');
   assert.match(await p.text('#status'), /today pays \$9k, and this is tomorrow.s dawn\. 8 cells PRIMED/);
   await p.layout(`${tag} Dawn 8 tomorrow view`);
@@ -291,8 +314,8 @@ async function fullPath(browser, base, profile, notes) {
   await p.fire('B3');
   await p.tap(p.cell('E3'));
   assert.match(await p.text('#status'), /Charge on E3: 6 cells let go\. Closes Blue today/);
-  await p.tap('#btn-fire');
-  await p.phase('dawn');
+  await p.tap(p.cell('E3'));
+  await page.waitForSelector(`#app[data-phase="dawn"] ${p.cell('E3')}[data-snow="0"]`);
   assert.match(await p.noon(), /Green closed Blue closed Black \+\$4k Today: \$4k.*two cells above the lift tower/);
   await p.tap('#btn-next');
   await p.dawn('Dawn 9');
@@ -378,6 +401,9 @@ async function standalone(browser, target, notes) {
   page.on('request', (r) => requests.push(r.url()));
   const url = /^https?:/.test(target) ? target : pathToFileURL(resolve(target)).href;
   await page.goto(url);
+  await p.phase('intro');
+  await p.layout('standalone intro');
+  await p.tap('#btn-start');
   await p.dawn('Dawn 1');
   await p.layout('standalone Dawn 1');
   await p.tap(p.cell('D3'));

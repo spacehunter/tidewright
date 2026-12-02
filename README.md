@@ -20,7 +20,7 @@ node tools/make-standalone.js      # writes dist/powder-keg.html
 
 What is in it: three fixed teaching dawns (Dawn 1, 2 and 3; each can be retried), then a run of three connected dawns (Dawn 8, 9 and 10) where the mountain carries over and a pressed Noon stands, then a summary and Play again.
 
-Tap a loaded or PRIMED cell to preview its slide, then fire the charge. Charges can be taken back until Noon. **Noon view** shows what noon does as the board stands; **Tomorrow** shows tomorrow's dawn if Noon were pressed now.
+The first screen says what the game is; Dawn 1 is then walked through one tap at a time. Tap a loaded or PRIMED cell to preview its slide; tap the same cell again to fire the charge. Charges can be taken back until Noon. **Noon view** shows what noon does as the board stands; **Tomorrow** shows tomorrow's dawn if Noon were pressed now.
 
 `?start=2`, `?start=3` or `?start=run` opens on a later dawn; `?speed=4` speeds the animations up (both for testing).
 
