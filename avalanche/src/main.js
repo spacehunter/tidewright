@@ -203,10 +203,7 @@ function slideEvent(run, e) {
     audio.play('impact', 1);
     audio.play('metal', 1);
     setLift(0.9, 0.08, 0.45); // the motor runs down
-    after(0.12, () => audio.play('groan', 1.15, 1));
-    after(0.5, () => { audio.play('snap', 0.9); shake += 0.5; });
-    after(1.25, () => { audio.play('thud', 1); shake += 0.9; burst(u, v + 0.9, 8, { speed: 1.5, size1: 3, alpha: 0.6 }); });
-    after(1.5, () => { for (let k = 0; k < 5; k++) after(k * 0.11 + rand() * 0.05, () => audio.play('clack', 0.25, 1400 + rand() * 1200)); });
+    after(0.12, () => audio.play('groan', 1.3, 1));
     after(1.9, () => setLift(0, 0.05, 0.3));
     if (navigator.vibrate) navigator.vibrate([60, 40, 120]);
     burst(u, v, 10, { speed: 2.5, size1: 3.2, alpha: 0.65, up: 1.2 });
@@ -386,7 +383,9 @@ function fitOverview() {
   const h = window.innerHeight;
   overview = fit(Math.max(0, $('top').getBoundingClientRect().bottom - 16), Math.max(0, h - $('bar').getBoundingClientRect().top - 18));
   const card = $('result').getBoundingClientRect();
-  resultView = fit($('mute').getBoundingClientRect().bottom + 6, card.height + 26);
+  // in a wide window the card is off to the side and the mountain keeps its size
+  const beside = window.innerWidth >= 700 && window.innerWidth >= h;
+  resultView = fit($('mute').getBoundingClientRect().bottom + 6, beside ? 20 : card.height + 26);
 }
 
 function setPose(p) { pose.pos.copy(p.pos); pose.look.copy(p.look); pose.fov = p.fov; }
@@ -490,15 +489,22 @@ async function stageTowerSlide(plan, run, { noon: isNoon }) {
     await tween(0.45, (k) => setWhite(0.97 * k));
     audio.play('settle', 0.12, 3.2);
     audio.play('wind', 0.5, 0.8);
-    await wait(1.9);
+    await wait(1.5);
     stage.reveal = true;
-    // what is left: wind, and the wreck settling
-    audio.play('wind', 1.5, 1.6);
-    after(1.3, () => audio.play('groan', 0.9, 0.3));
-    after(2.6, () => audio.play('clack', 0.3, 1700));
-    after(3.4, () => audio.play('groan', 0.6, 0.2));
-    await tween(2.1, (k) => setWhite(0.97 * (1 - k)));
-    await wait(2.0);
+    // the powder thins on a tower that is still standing, just: then the cable parts and it goes
+    after(0.35, () => audio.play('groan', 1.0, 0.8));
+    after(1.25, () => { audio.play('snap', 0.9); shake += 0.6; world.lift.fall(); });
+    after(2.25, () => {
+      audio.play('thud', 1); shake += 1.2;
+      const top = world.lift.towerTop;
+      for (let k = 0; k < 8; k++) fx.puff(_p.set(top.x + (rand() - 0.5) * 2, top.y + 0.3, top.z + (rand() - 0.5) * 2), _v.set((rand() - 0.5) * 2.5, 1.2, (rand() - 0.5) * 2.5), { life: 1.8, size0: 0.7, size1: 2.8, alpha: 0.6, drag: 1.6 });
+      for (let k = 0; k < 5; k++) after(0.15 + k * 0.11 + rand() * 0.05, () => audio.play('clack', 0.25, 1400 + rand() * 1200));
+      if (navigator.vibrate) navigator.vibrate(120);
+    });
+    after(2.6, () => audio.play('wind', 1.5, 1.6)); // what is left: wind
+    after(4.4, () => audio.play('groan', 0.6, 0.25));
+    await tween(1.5, (k) => setWhite(0.97 * (1 - k)));
+    await wait(3.6);
   } else {
     const tIn = plan.top[lastCell];
     await waitSlide(run, tIn + plan.stopDur[lastCell] * 0.42);

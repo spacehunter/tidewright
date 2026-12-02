@@ -269,7 +269,8 @@ async function play(browser, address, profile, results) {
   await page.waitForTimeout(700);
   {
     const info = await layout('near-miss result');
-    assert.ok(info.cells[TOWER].y < info.result.t - 4, `${profile.name}: the tower is clear of the result card`);
+    const t = info.cells[TOWER];
+    assert.ok(t.y < info.result.t - 4 || t.x < info.result.l - 4, `${profile.name}: the tower is clear of the result card`);
   }
   out.pixelRatio = await pk(() => window.__pk.pixelRatio());
   await layout('near-miss result');

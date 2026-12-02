@@ -7,6 +7,8 @@
     "test": "node --test test/*.test.js",
     "bots": "node test/bots.js",
     "serve": "npx --yes serve -l 5179 .",
-    "standalone": "node tools/make-standalone.js"
+    "standalone": "node tools/make-standalone.js",
+    "standalone:avalanche": "node tools/make-avalanche-standalone.js",
+    "e2e:avalanche": "node test/e2e/avalanche.mjs"
   }
 }

@@ -228,6 +228,10 @@ body.cinema #noon { pointer-events: none; }
   #goal { font-size: 18px; }
   #status { font-size: 15px; }
 }
+/* a wide window: the result card sits beside the mountain, not over it */
+@media (min-width: 700px) and (min-aspect-ratio: 1/1) {
+  #result { left: auto; right: 16px; bottom: 16px; width: 380px; margin: 0; }
+}
 @media (max-height: 420px) {
   #status { min-height: 1.3em; }
   #noon { min-height: 48px; }

@@ -575,7 +575,7 @@ export function createWorld(scene) {
 
     const lift = {
       tower, towerBase, towerCell: ti, towerHeight: TOWER_H, towerTop: towerTopRest.clone(),
-      phase: 0, speed: 1, down: false, fallT: 0, sag: [0.1, 0.16, 0.08], onClank: null,
+      phase: 0, speed: 1, down: false, falling: false, fallT: 0, goT: 0, sag: [0.1, 0.16, 0.08], onClank: null,
       chairs: Array.from({ length: N_CHAIRS }, (_, k) => ({ k, drop: 0, tilt: 0 })),
     };
     world.lift = lift;
@@ -586,7 +586,7 @@ export function createWorld(scene) {
       out.lerpVectors(nodes[span], nodes[span + 1], s);
       out.y -= 4 * lift.sag[span] * s * (1 - s);
       out.addScaledVector(side, ARM * sideSign);
-      if (lift.down) { const g = ground(out) + 0.05; if (out.y < g) out.y = g; }
+      if (lift.falling) { const g = ground(out) + 0.05; if (out.y < g) out.y = g; }
       return out;
     };
     const a = V3(); const b = V3(); const mid = V3();
@@ -610,6 +610,7 @@ export function createWorld(scene) {
       cableMesh.instanceMatrix.needsUpdate = true;
     }
     const e = new THREE.Euler();
+    const LEAN = 0.24;
     const fallAxis = V3().set(0.8, 0, 0.6).normalize(); // it falls down the slope and away from the lodge
     lift.update = (t, dt) => {
       const { l, L } = spanLen();
@@ -619,18 +620,23 @@ export function createWorld(scene) {
       lift.phase += dt * 0.8 * lift.speed;
       wheelA.rotation.y = -lift.phase / ARM;
       wheelB.rotation.y = -lift.phase / ARM;
-      if (lift.down && lift.fallT < 4) {
+      if (lift.down && (lift.fallT < 1 || (lift.falling && lift.goT < 4))) {
+        // struck: it leans and hangs on its cable, shuddering...
         lift.fallT += dt;
-        const f = lift.fallT;
-        // it leans, goes, hits the snow and rocks once
-        let ang;
-        if (f < 0.25) ang = 0.1 * Math.sin((f / 0.25) * Math.PI * 0.5);
-        else if (f < 1.25) { const k = (f - 0.25) / 1.0; ang = 0.1 + (1.42 - 0.1) * k * k * k; } else ang = 1.42 - 0.07 * Math.exp(-(f - 1.25) * 5) * Math.abs(Math.sin((f - 1.25) * 9));
+        const lean = LEAN * smooth(0, 0.35, lift.fallT) + 0.02 * Math.sin(lift.fallT * 23) * Math.exp(-lift.fallT * 3);
+        let ang = lean;
+        if (lift.falling) {
+          // ...then it goes, hits the snow and rocks once
+          lift.goT += dt;
+          const f = lift.goT;
+          if (f < 1.0) ang = LEAN + (1.42 - LEAN) * f * f * f;
+          else ang = 1.42 - 0.07 * Math.exp(-(f - 1.0) * 5) * Math.abs(Math.sin((f - 1.0) * 9));
+          const slack = smooth(0.1, 1.2, f);
+          lift.sag[0] = 0.1 + slack * 1.6; lift.sag[1] = 0.16 + slack * 2.6; lift.sag[2] = 0.08 + slack * 0.5;
+        }
         tower.quaternion.setFromAxisAngle(fallAxis, ang);
         lift.towerTop.set(0, TOWER_H, 0).applyQuaternion(tower.quaternion).add(towerBase);
         nodes[1].copy(lift.towerTop);
-        const slack = smooth(0.2, 1.4, f);
-        lift.sag[0] = 0.1 + slack * 1.6; lift.sag[1] = 0.16 + slack * 2.6; lift.sag[2] = 0.08 + slack * 0.5;
         lift.cableDirty = true;
       }
       if (lift.cableDirty) { layCable(); lift.cableDirty = false; }
@@ -646,7 +652,7 @@ export function createWorld(scene) {
         let span = 0;
         while (span < spans - 1 && s > l[span]) { s -= l[span]; span++; }
         cablePoint(span, Math.min(1, s / l[span]), up ? 1 : -1, a);
-        if (lift.down) {
+        if (lift.falling) {
           chair.tilt = Math.min(1.2, chair.tilt + dt * (0.6 + (chair.k % 3) * 0.5));
           const g = ground(a) + 0.5;
           if (a.y < g) a.y = g;
@@ -660,9 +666,10 @@ export function createWorld(scene) {
       }
       chairMesh.instanceMatrix.needsUpdate = true;
     };
-    lift.hit = () => { if (!lift.down) { lift.down = true; lift.fallT = 0; } };
+    lift.hit = () => { if (!lift.down) { lift.down = true; lift.fallT = 0; } }; // struck: it stops and leans
+    lift.fall = () => { if (lift.down && !lift.falling) { lift.falling = true; lift.goT = 0; } }; // and then it goes over
     lift.reset = () => {
-      lift.down = false; lift.fallT = 0; lift.speed = 1;
+      lift.down = false; lift.falling = false; lift.fallT = 0; lift.goT = 0; lift.speed = 1;
       lift.sag = [0.1, 0.16, 0.08];
       tower.quaternion.identity();
       nodes[1].copy(towerTopRest);
