@@ -3,6 +3,7 @@
 //   node test/e2e/play.mjs [--out <dir>] [--video] [--file <standalone.html>]
 // Needs Playwright: set HARNESS_PLAYWRIGHT to its folder, or install `playwright`.
 // --video records one teaching dawn and one connected dawn at 390x844 at normal speed.
+// --explain records the first screen, Dawn 1 and Dawn 2 slowly, with a caption for every step.
 // --file plays one dawn of a built single-file copy opened straight from disk.
 
 import { createServer } from 'node:http';
@@ -214,7 +215,10 @@ async function fullPath(browser, base, profile, notes) {
   await p.dawn('Dawn 2');
   await p.layout(`${tag} Dawn 2`);
   assert.equal(await page.locator('#btn-tomorrow').isVisible(), false, 'Dawn 2 has no Tomorrow view yet');
+  assert.match(await p.text('#note'), /Red is PRIMED.*Tap Noon view/);
+  assert.equal(await page.locator('#btn-noonview.pulse').count(), 1, 'the coach points at Noon view');
   await p.tap('#btn-noonview');
+  assert.match(await p.text('#note'), /reaches the lift tower.*Tap B3\./);
   assert.match(await p.text('#status'), /At noon: 4 cells let go\. HITS THE LIFT TOWER/);
   assert.equal(await page.locator(`${p.cell('B7')} .badge.hit`).count(), 1);
   await p.layout(`${tag} Dawn 2 noon view`);
@@ -230,7 +234,11 @@ async function fullPath(browser, base, profile, notes) {
   assert.equal(await page.evaluate(() => getComputedStyle(document.body).userSelect), 'none');
   await p.tap(p.cell('B2'));
   assert.match(await p.text('#status'), /Charge on B2: 4 cells let go\. HITS THE LIFT TOWER/);
+  assert.match(await p.text('#note'), /Not this one\. Tap B3\./);
+  await p.layout(`${tag} Dawn 2 coach`);
   await p.fire('B3');
+  assert.match(await p.text('#note'), /Press NOON and watch it stop short of the lift/);
+  assert.equal(await page.locator('#btn-noon.pulse').count(), 1);
   await p.tap('#btn-noonview');
   assert.match(await p.text('#status'), /3 cells let go\. Stops at B5; C5\. Today would pay \$9k/);
   assert.match(await p.noon(), /Today: \$9k.*two cells above the lift tower.*Goal met/);
@@ -391,6 +399,76 @@ async function video(browser, base, notes) {
   notes.push('ok  video: Dawn 3 and Dawn 8 played by taps at 390x844 (powder-keg-390x844.webm)');
 }
 
+// The first two dawns from the first screen, slowly, with a caption under the game saying
+// what is happening at every step. The captions belong to the video, not to the game.
+async function explained(browser, base, notes) {
+  const profile = { name: 'explained', width: 390, height: 844, touch: true };
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2,
+    recordVideo: { dir: outDir, size: { width: 390, height: 844 } },
+  });
+  await context.addInitScript(TAP_DOT);
+  await context.addInitScript(() => {
+    window.addEventListener('DOMContentLoaded', () => {
+      const style = document.createElement('style');
+      style.textContent = '#app{height:calc(100dvh - 132px)!important;min-height:0!important}#cap{position:fixed;left:0;right:0;bottom:0;height:132px;box-sizing:border-box;padding:10px 14px;background:#101c28;color:#fff;font:700 17px/1.3 system-ui,sans-serif;display:flex;align-items:center;z-index:200}#cap b{color:#ffd400}';
+      document.head.appendChild(style);
+      const cap = document.createElement('div');
+      cap.id = 'cap';
+      document.body.appendChild(cap);
+    });
+  });
+  const page = await context.newPage();
+  const p = new Player(page, profile, 0);
+  const say = async (html, ms = 3600) => { await page.evaluate((h) => { document.getElementById('cap').innerHTML = `<div>${h}</div>`; }, html); await page.waitForTimeout(ms); };
+  await page.goto(`${base}/index.html`);
+  await p.phase('intro');
+  await say('You run avalanche safety at a small ski resort. This screen says how it works.', 4500);
+  await p.tap('#btn-start');
+  await p.dawn('Dawn 1');
+  await say('The board is a mountain seen from the front. <b>Top 4 rows: the snow slope.</b> Bottom 3 rows: ski runs, the lift, the lodge.', 5000);
+  await say('<b>Amber squares</b> are snow ready to slide. The 3 dots are your explosive charges for this morning.', 4500);
+  await p.tap(p.cell('D3'));
+  await say('Tap a square to <b>preview</b> a charge there. The numbers are the slide: it grows to 2 and runs onto the Blue ski run. Blue would close.', 5500);
+  await p.tap(p.cell('D4'));
+  await say('Try the square below it. Only 1, and it <b>stops right away</b>. Much better.', 3800);
+  await p.tap(p.cell('D4'));
+  await page.waitForSelector(`#app[data-phase="dawn"] ${p.cell('D4')}[data-snow="0"]`);
+  await say('Tap again to <b>fire</b>. The snow came down and left a grey strip of debris.', 3800);
+  await p.tap(p.cell('D3'));
+  await say('Now the upper square: the debris <b>stops it short</b> of the run. Lesson one: bottom first.', 4200);
+  await p.tap(p.cell('D3'));
+  await page.waitForSelector(`#app[data-phase="dawn"] ${p.cell('D3')}[data-snow="0"]`);
+  await p.tap(p.cell('E4'));
+  await page.waitForTimeout(700);
+  await p.tap(p.cell('E4'));
+  await page.waitForSelector(`#app[data-phase="dawn"] ${p.cell('E4')}[data-snow="0"]`);
+  await say('Slope clear, no ski run touched. Press <b>NOON</b>: the resort opens.', 3000);
+  await p.noon();
+  await say('All three runs open: <b>$9k</b> for the day. That is a perfect morning.', 3800);
+  await p.tap('#btn-next');
+  await p.dawn('Dawn 2');
+  await say('Dawn 2. <b>Red squares</b> are about to go: at noon they come down by themselves, whatever you do.', 4500);
+  await p.tap('#btn-noonview');
+  await say('<b>Noon view</b> shows what they will do. 4 squares of snow pour down and hit the purple <b>lift tower</b>. That costs two days of income.', 5500);
+  await p.tap(p.cell('B3'));
+  await say('You cannot stop the red. But you can take away what it would pick up on the way. This square, alone, is harmless.', 4800);
+  await p.tap(p.cell('B3'));
+  await page.waitForSelector(`#app[data-phase="dawn"] ${p.cell('B3')}[data-snow="0"]`);
+  await p.tap('#btn-noonview');
+  await say('Check again: now the slide is <b>smaller</b> and dies on the debris, two squares above the lift.', 4500);
+  await say('Press NOON and watch the mountain do it.', 1500);
+  await p.tap('#btn-noon');
+  await p.phase('result');
+  await say('It stopped short. The lift is safe, every run opens: <b>$9k</b>.', 3800);
+  await say('That is the game: <b>count the slide so it stops short.</b> Later mornings add tonight\u2019s storm and a lodge you must never hit.', 6000);
+  assert.deepEqual(p.errors, []);
+  await context.close();
+  const made = readdirSync(outDir).filter((f) => f.endsWith('.webm') && !f.startsWith('powder-keg-'));
+  renameSync(join(outDir, made[made.length - 1]), join(outDir, 'powder-keg-explained.webm'));
+  notes.push('ok  explained video: first screen, Dawn 1 and Dawn 2 with captions (powder-keg-explained.webm)');
+}
+
 // the single-file copy, opened the way a tapped link opens it: one whole dawn by touch
 async function standalone(browser, target, notes) {
   const profile = PROFILES[0];
@@ -432,6 +510,7 @@ let failed = null;
 try {
   if (arg('--file')) await standalone(browser, arg('--file'), notes);
   else if (args.includes('--video')) await video(browser, base, notes);
+  else if (args.includes('--explain')) await explained(browser, base, notes);
   else for (const profile of PROFILES) await fullPath(browser, base, profile, notes);
 } catch (e) {
   failed = e;
