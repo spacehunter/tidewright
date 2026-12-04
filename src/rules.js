@@ -110,10 +110,6 @@ export function newState() {
     towerDown: 0, // days the lift stays out, today included
     lodgeHit: false,
     charges: RULES.chargesPerDawn,
-    exploder: -1, // the start cell the gas exploder is bolted above, or -1
-    exploderUsed: false, // it fires once each dawn
-    exploderAuto: false, // true: it fires by itself at first light; false: when the player fires on its cell
-    dawnBuried: [], // runs the exploder's slide entered at first light
     day: 1,
     bank: 0,
   };
@@ -127,10 +123,6 @@ export function cloneState(s) {
     towerDown: s.towerDown,
     lodgeHit: s.lodgeHit,
     charges: s.charges,
-    exploder: s.exploder,
-    exploderUsed: s.exploderUsed,
-    exploderAuto: s.exploderAuto,
-    dawnBuried: s.dawnBuried,
     day: s.day,
     bank: s.bank,
   };
@@ -144,8 +136,7 @@ export function stateKey(s) {
   let debris = 0;
   let forest = 0;
   for (let i = STEEP * COLS; i < N; i++) { debris = debris * 3 + s.debris[i]; forest = forest * 2 + s.forest[i]; }
-  const key = `${snow}|${debris}|${forest}|${s.towerDown}|${s.charges}`;
-  return s.exploder < 0 ? key : `${key}|x${s.exploder}${s.exploderAuto ? 'a' : ''}${s.exploderUsed ? 'u' : ''}${s.dawnBuried.join('')}`;
+  return `${snow}|${debris}|${forest}|${s.towerDown}|${s.charges}`;
 }
 
 // Build a state from four strings of snow digits, ridge row first, e.g. ['02200', ...].
@@ -159,31 +150,6 @@ export function stateFromRows(rows, extra = {}) {
 }
 
 export const canFire = (s, i) => rowOf(i) < STEEP && s.snow[i] >= RULES.loaded;
-
-// The gas exploder: bolted above one start cell for good, it sets that cell off once each
-// dawn without spending a charge. Two forms were model-checked: it fires when the player
-// fires on its cell (a free shot), or by itself at first light (`auto`).
-export const canHoldExploder = (i) => i >= 0 && rowOf(i) < STEEP;
-export const exploderReady = (s, i = s.exploder) => i >= 0 && i === s.exploder && !s.exploderUsed;
-export function placeExploder(s, i, auto = false) {
-  if (s.exploder >= 0 || !canHoldExploder(i)) return false;
-  s.exploder = i;
-  s.exploderUsed = false;
-  s.exploderAuto = auto;
-  return true;
-}
-// First light: an exploder that fires by itself sets its cell off, if there is snow on it.
-// Changes `s` and returns the slide's log, or null when nothing went.
-export function firstLight(s) {
-  if (!s.exploderAuto || s.exploder < 0 || s.exploderUsed) return null;
-  s.exploderUsed = true;
-  if (!canFire(s, s.exploder)) return null;
-  const log = slide(s, [s.exploder]);
-  s.dawnBuried = log.buried.slice();
-  return log;
-}
-// is there anything left to fire with on cell i: a charge, or the exploder above it?
-export const canShoot = (s, i) => canFire(s, i) && (s.charges > 0 || exploderReady(s, i));
 
 // One slide: a charge on one cell, or the noon release of many.
 // Changes `s` and returns what happened.
@@ -295,17 +261,16 @@ export function previewSlide(s, starts) {
   return slide(cloneState(s), starts);
 }
 
-// Fire on one cell. Returns the slide's log, or null if the shot is not legal.
-// The cell under the exploder is fired by the exploder while it is ready, and costs no charge.
+// Fire one charge. Returns the slide's log, or null if the shot is not legal.
 export function fireCharge(s, i) {
-  if (!canShoot(s, i)) return null;
-  if (exploderReady(s, i)) s.exploderUsed = true;
-  else s.charges -= 1;
+  if (s.charges <= 0 || !canFire(s, i)) return null;
+  s.charges -= 1;
   return slide(s, [i]);
 }
 
-// What lets go by itself at noon: every primed cell on a sun day, nothing in a
-// cold snap, loaded snow as well in a thaw.
+// What lets go by itself at noon: every primed cell on a sun day, loaded snow as well in a
+// thaw. ('cold', when nothing lets go, is in the checked model; the cold snap did not pass
+// the model check and no season has one: see docs/PHASE2_RESULTS.md.)
 export function noonStarts(s, weather = 'sun') {
   const threshold = weather === 'cold' ? 99 : weather === 'thaw' ? RULES.loaded : RULES.primed;
   const list = [];
@@ -328,7 +293,6 @@ export function openResort(s, weather = 'sun', dawnBuried = [], race = false) {
   const starts = noonStarts(s, weather);
   const noonLog = starts.length ? slide(s, starts) : null;
   const closed = new Set(dawnBuried);
-  for (const k of s.dawnBuried) closed.add(k);
   if (noonLog) for (const k of noonLog.buried) closed.add(k);
   let income = 0;
   const open = [];
@@ -355,8 +319,6 @@ export function night(s, storm) {
   if (storm) for (let i = 0; i < STEEP * COLS; i++) s.snow[i] = Math.min(RULES.cap, s.snow[i] + storm[i]);
   s.day += 1;
   s.charges = RULES.chargesPerDawn;
-  s.exploderUsed = false;
-  s.dawnBuried = [];
 }
 
 // A storm as steps of snow per cell. `kind` is parts joined by '+':

@@ -223,7 +223,6 @@ test('what is not a saved season is refused', () => {
   assert.equal(bad((p) => { p.state.forest = '1'.repeat(15); }), null);
   assert.equal(bad((p) => { p.state.charges = 4; }), null);
   assert.equal(bad((p) => { p.season = 7; }), null, 'a season this page does not know');
-  assert.equal(bad((p) => { p.state.exploder = 20; }), null);
   assert.equal(bad((p) => { p.shots = [20]; }), null);
   assert.equal(bad((p) => { p.buried = ['x']; }), null);
   assert.equal(bad((p) => { p.bank = -1; }), null);

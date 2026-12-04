@@ -3,18 +3,14 @@
 
 import {
   N, COLS, STEEP, RULES, MOUNTAIN, rowOf,
-  RUN_KEYS, cloneState, stateKey, stateFromRows, canShoot, canHoldExploder, runIncome,
-  fireCharge, firstLight, placeExploder, openResort, night, stormMap, playDawn,
+  RUN_KEYS, cloneState, stateKey, stateFromRows, runIncome,
+  fireCharge, openResort, night, stormMap, playDawn,
 } from './rules.js';
 
-// the cells that can be fired on now: with a charge, or by the exploder above one of them
+// the cells a charge can be fired on now
 export function legalShots(s) {
   const list = [];
-  if (s.charges > 0) {
-    for (let i = 0; i < STEEP * COLS; i++) if (s.snow[i] >= RULES.loaded) list.push(i);
-  } else if (canShoot(s, s.exploder)) {
-    list.push(s.exploder);
-  }
+  if (s.charges > 0) for (let i = 0; i < STEEP * COLS; i++) if (s.snow[i] >= RULES.loaded) list.push(i);
   return list;
 }
 
@@ -97,7 +93,7 @@ function habit(s0, score) {
 // Each plan takes (state, ctx) and returns { shots, v }: this dawn's shots and how good the
 // player thinks the dawn then looks.
 // ctx = { weather, race (is today race day), nextStorm (steps per cell, or undefined: no tomorrow),
-//         nextWeather, nextRace, raceSoon (race day is the day after tomorrow) }
+//         nextWeather, nextRace }
 const dayValue = (o) => o.income * 10 - worry(o.state) - (o.state.towerDown ? 60 : 0) + 0.5 * o.state.charges - 0.01 * o.shots.length;
 
 export const plans = {
@@ -165,7 +161,6 @@ export const plans = {
       if (ctx.nextStorm !== undefined) {
         const t = cloneState(o.state);
         night(t, ctx.nextStorm);
-        firstLight(t);
         const key = stateKey(t);
         if (!memo.has(key)) {
           let b2 = -200; // no plan survives tomorrow
@@ -187,26 +182,6 @@ export const plans = {
 
 // Each bot takes (state, ctx) and returns this dawn's shots.
 export const bots = Object.fromEntries(Object.entries(plans).map(([name, plan]) => [name, (s, ctx) => plan(s, ctx).shots]));
-
-// Where each kind of player bolts the exploder on the dawn it arrives: the thinking
-// players try every cell and keep the one their own plan likes best; the habits follow the habit.
-export function chooseExploder(name, s, ctx) {
-  const cells = [];
-  for (let i = 0; i < STEEP * COLS; i++) if (canHoldExploder(i)) cells.push(i);
-  const byScore = (score) => cells.reduce((best, i) => (score(i) > score(best) ? i : best), cells[0]);
-  if (name === 'topdown') return byScore((i) => s.snow[i] * 100 - rowOf(i));
-  if (name === 'undercut') return byScore((i) => (s.snow[i] ? 1000 : 0) + rowOf(i) * 100 + s.snow[i]);
-  if (!plans[name] || name === 'idle') return cells[Math.floor(cells.length / 2)];
-  let best = null;
-  for (const i of cells) {
-    const t = cloneState(s);
-    placeExploder(t, i, ctx.exploderAuto);
-    firstLight(t);
-    const v = t.lodgeHit ? -1e6 : plans[name](t, ctx).v;
-    if (!best || v > best.v) best = { v, i };
-  }
-  return best.i;
-}
 
 // Play a run of connected dawns with one bot. `storms[d]` falls on the night after dawn d;
 // the storm after the last dawn is forecast but never lands.
@@ -259,7 +234,7 @@ export function bestRun(start, storms, weather = 'sun') {
 // The most a season can bank with the lodge standing at the end, and a line of play that
 // banks it: full search with a bound (a branch is dropped once even full days from there on
 // could not reach the target), the target lowered a step at a time from "every run open on
-// every day" until a line is found. Returns { best, line } with line[dawn - 1] = { exploder, shots },
+// every day" until a line is found. Returns { best, line } with line[dawn - 1] = this dawn's shots,
 // null if no line keeps the lodge, or { gaveUp: true } after `maxNodes` boards.
 export function bestSeason(spec, { maxNodes = Infinity, floor = 0 } = {}) {
   const DAWNS = spec.weather.length - 1;
@@ -274,9 +249,9 @@ export function bestSeason(spec, { maxNodes = Infinity, floor = 0 } = {}) {
     const day = bestDay(stateFromRows(spec.boards[d - 1]), spec.weather[d], race(d));
     if (!day) return null;
     fixed += day.income;
-    line.push({ exploder: -1, shots: day.shots });
+    line.push(day.shots);
   }
-  const memo = new Map(); // key -> { val, exploder, shots, next } when solved, { below } when known to be under a target
+  const memo = new Map(); // key -> { val, shots, next } when solved, { below } when known to be under a target
   let nodes = 0;
   const GAVE_UP = Symbol('gave up');
   // the best total from dawn d on if it is at least `need`, else -1
@@ -291,35 +266,28 @@ export function bestSeason(spec, { maxNodes = Infinity, floor = 0 } = {}) {
     if (++nodes > maxNodes) throw GAVE_UP;
     let found = null;
     let target = need;
-    const placements = spec.exploder > 0 && d >= spec.exploder && s.exploder < 0;
-    const starts = [];
-    if (placements) {
-      for (let i = 0; i < STEEP * COLS; i++) if (canHoldExploder(i)) { const t = cloneState(s); placeExploder(t, i, Boolean(spec.exploderAuto)); firstLight(t); if (!t.lodgeHit) starts.push(t); }
-    } else starts.push(s);
-    for (const s1 of starts) {
-      // one entry per board the night leaves behind: the plan that pays most for it
-      const children = new Map();
-      for (const o of enumerateDawn(s1, spec.weather[d], race(d))) {
-        if (o.lodgeLost) continue;
-        const t = o.state;
-        if (d < DAWNS) { night(t, stormMap(spec.storms[d])); firstLight(t); if (t.lodgeHit) continue; }
-        const k = d < DAWNS ? stateKey(t) : '';
-        const c = children.get(k);
-        if (!c || o.income > c.income) children.set(k, { income: o.income, t, shots: o.shots, key: k });
+    // one entry per board the night leaves behind: the plan that pays most for it
+    const children = new Map();
+    for (const o of enumerateDawn(s, spec.weather[d], race(d))) {
+      if (o.lodgeLost) continue;
+      const t = o.state;
+      if (d < DAWNS) night(t, stormMap(spec.storms[d]));
+      const k = d < DAWNS ? stateKey(t) : '';
+      const c = children.get(k);
+      if (!c || o.income > c.income) children.set(k, { income: o.income, t, shots: o.shots, key: k });
+    }
+    const list = [...children.values()].sort((a, b) => b.income - a.income || worry(a.t) - worry(b.t));
+    for (const c of list) {
+      if (c.income + rest[d + 1] < target) break; // sorted: no later child can reach it either
+      let total = c.income;
+      if (d < DAWNS) {
+        const r = solve(c.t, d + 1, target - c.income);
+        if (r < 0) continue;
+        total += r;
       }
-      const list = [...children.values()].sort((a, b) => b.income - a.income || worry(a.t) - worry(b.t));
-      for (const c of list) {
-        if (c.income + rest[d + 1] < target) break; // sorted: no later child can reach it either
-        let total = c.income;
-        if (d < DAWNS) {
-          const r = solve(c.t, d + 1, target - c.income);
-          if (r < 0) continue;
-          total += r;
-        }
-        if (total >= target) {
-          found = { val: total, exploder: placements ? s1.exploder : -1, shots: c.shots, next: d < DAWNS ? `${d + 1}#${c.key}` : null };
-          target = total + 1;
-        }
+      if (total >= target) {
+        found = { val: total, shots: c.shots, next: d < DAWNS ? `${d + 1}#${c.key}` : null };
+        target = total + 1;
       }
     }
     if (found) { memo.set(key, found); return found.val; }
@@ -339,6 +307,6 @@ export function bestSeason(spec, { maxNodes = Infinity, floor = 0 } = {}) {
   }
   const top = memo.get(startKey);
   if (!top || top.val === undefined) return null;
-  for (let key = startKey; key; key = memo.get(key).next) line.push({ exploder: memo.get(key).exploder, shots: memo.get(key).shots });
+  for (let key = startKey; key; key = memo.get(key).next) line.push(memo.get(key).shots);
   return { best: fixed + top.val, line, nodes };
 }

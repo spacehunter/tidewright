@@ -1,6 +1,6 @@
 // The season as phase 1 had it, for the "before" half of the bot table: three
 // fixed boards, then storms drawn the way the deep dive's model drew them, every
-// day a sun day, no exploder and no race.
+// day a sun day, no race.
 
 import { TEACHING } from '../../src/content.js';
 import { mulberry } from '../../src/generator.js';
@@ -20,7 +20,6 @@ export function phase1Season(seed) {
     storms: ['', '', '', ...modelStorms(seed), ''],
     weather: ['', ...new Array(12).fill('sun')],
     race: 0,
-    exploder: 0,
     best: 0,
   };
 }

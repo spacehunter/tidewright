@@ -1,14 +1,14 @@
 // The model check: bots play many seasons with and without each season extra.
-//   node test/model-check.js [--seeds 60] [--only base,cold,...] [--json out.json] [--place]
-// An extra stays in the game only if it passes (see docs/PHASE2_RESULTS.md):
-// the planner's lead over the greedy player grows with it, no single move
-// dominates, and every lost lodge traces to a choice.
-// `--place` also plays every exploder position with the planner (slow).
+//   node test/model-check.js [--seeds 60] [--from 1] [--only base,dump,...] [--json out.json]
+// An extra stays in the game only if it passes (see docs/PHASE2_RESULTS.md): the planner's
+// lead over the players that look at today only grows with it, no single move dominates,
+// and every lost lodge traces to a choice. The dump, the thaw and race day passed and are
+// here. The cold snap and the exploder did not: their runs are at commit e0a854c.
 
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { availableParallelism } from 'node:os';
 import { writeFileSync } from 'node:fs';
-import { cellName, cloneState, firstLight, night, stormMap, fullDay, canHoldExploder, STEEP, COLS } from '../src/rules.js';
+import { cellName, cloneState, night, stormMap } from '../src/rules.js';
 import { bots, enumerateDawn, bestDay } from '../src/solver.js';
 import { FIRST_SEASON } from '../src/content.js';
 import { generateSeason, DEFAULTS } from '../src/generator.js';
@@ -17,28 +17,16 @@ import { playSeason } from './helpers/players.js';
 import { phase1Season } from './helpers/phase1.js';
 
 const pct = (a, b) => (b ? `${Math.round((100 * a) / b)}%` : '-');
-const OFF = { cold: false, thaw: false, dump: false, exploder: false, race: false };
+const OFF = { thaw: false, dump: false, race: false };
 export const CONFIGS = {
   'phase1-first': { spec: () => phase1Season(18), seeds: [18] },
   'phase1-seeds': { spec: (seed) => phase1Season(seed) },
   first: { spec: () => FIRST_SEASON, seeds: [0] },
   base: { spec: (seed) => generateSeason(seed, 0, OFF) },
-  cold: { spec: (seed) => generateSeason(seed, 0, { ...OFF, cold: true }) },
   thaw: { spec: (seed) => generateSeason(seed, 0, { ...OFF, thaw: true }) },
   dump: { spec: (seed) => generateSeason(seed, 0, { ...OFF, dump: true }) },
-  exploder: { spec: (seed) => generateSeason(seed, 0, { ...OFF, exploder: true }) },
-  'exploder-auto': { spec: (seed) => generateSeason(seed, 0, { ...OFF, exploder: 'auto' }) },
   race: { spec: (seed) => generateSeason(seed, 0, { ...OFF, race: true }) },
   all: { spec: (seed) => generateSeason(seed, 0, DEFAULTS) },
-  kept: { spec: (seed) => generateSeason(seed, 0, { ...OFF, dump: true, thaw: true, race: true }) },
-  coldlate: { spec: (seed) => generateSeason(seed, 0, { ...OFF, cold: 'late' }) },
-  coldlate2: { spec: (seed) => generateSeason(seed, 0, { ...OFF, cold: 'late2' }) },
-  coldstorm: { spec: (seed) => generateSeason(seed, 0, { ...OFF, cold: 'storm' }) },
-  cold2: { spec: (seed) => generateSeason(seed, 0, { ...OFF, cold: 2 }) },
-  thawmid: { spec: (seed) => generateSeason(seed, 0, { ...OFF, thawMid: true }) },
-  thaw2: { spec: (seed) => generateSeason(seed, 0, { ...OFF, thaw: true, thawMid: true }) },
-  dumpeve: { spec: (seed) => generateSeason(seed, 0, { ...OFF, dump: 'eve' }) },
-  dumpthaw: { spec: (seed) => generateSeason(seed, 0, { ...OFF, dump: 'eve', thaw: true }) },
 };
 export const PLAYERS = [
   ['planner2', 'Planner: solves the dawn and reads the forecast'],
@@ -62,21 +50,20 @@ function traceLoss(S) {
     if (o.lodgeLost) continue;
     const t = cloneState(o.state);
     night(t, stormMap(Season.stormAfter(prev)));
-    firstLight(t);
     if (bestDay(t, Season.weatherAt(today), Season.raceAt(today))) return 'dawn before';
   }
   return 'earlier';
 }
 
-function runTask({ config, seed, place }) {
+function runTask({ config, seed }) {
   const spec = CONFIGS[config].spec(seed);
-  const out = { config, seed, possible: Season.possibleOf(spec), spec: { race: spec.race, exploder: spec.exploder, cold: spec.weather.indexOf('cold'), thaw: spec.weather.indexOf('thaw'), dump: spec.storms.indexOf('A') + 1 }, players: {} };
+  const out = { config, seed, possible: Season.possibleOf(spec), spec: { race: spec.race, thaw: spec.weather.indexOf('thaw'), dump: spec.storms.indexOf('A') + 1 }, players: {} };
   for (const [name] of PLAYERS) {
     const S = playSeason(name, spec);
     const sum = Season.summary(S);
     out.players[name] = {
       bank: sum.bank, lostAt: sum.lostAt, incomes: S.log.map((d) => d.income), first: S.log.map((d) => (d.shots.length ? d.shots[0] : -1)),
-      held: S.log.map((d) => d.shots.length), exploder: S.state.exploder, trace: sum.lostAt ? traceLoss(S) : '',
+      held: S.log.map((d) => d.shots.length), trace: sum.lostAt ? traceLoss(S) : '',
     };
     if (name === 'planner2') {
       // on the boards the planner met: what the day could pay at most, and what the two players
@@ -90,14 +77,6 @@ function runTask({ config, seed, place }) {
         const best = bestDay(R.state, weather, race);
         return { dawn: d.dawn, weather, race, best: best ? best.income : 0, preview: pay(bots.greedy(R.state, ctx)), solved: pay(bots.planner(R.state, ctx)), planner: d.income };
       });
-    }
-  }
-  if (place && spec.exploder) {
-    out.place = [];
-    for (let i = 0; i < STEEP * COLS; i++) {
-      if (!canHoldExploder(i)) continue;
-      const S = playSeason('planner2', spec, undefined, i);
-      out.place.push({ cell: i, bank: S.bank, lost: Season.summary(S).lostAt });
     }
   }
   return out;
@@ -151,26 +130,10 @@ export function report(config, rows) {
   // within one dawn, on the planner's boards
   const w = rows.flatMap((r) => r.within || []);
   const sum = (list, key) => list.reduce((s, x) => s + x[key], 0);
-  const kinds = [['all dawns', w], ['sun', w.filter((x) => x.weather === 'sun' && !x.race)], ['cold snap', w.filter((x) => x.weather === 'cold')], ['thaw', w.filter((x) => x.weather === 'thaw')], ['race day', w.filter((x) => x.race)]];
+  const kinds = [['all dawns', w], ['sun', w.filter((x) => x.weather === 'sun' && !x.race)], ['thaw', w.filter((x) => x.weather === 'thaw')], ['race day', w.filter((x) => x.race)]];
   for (const [label, list] of kinds) {
     if (!list.length) continue;
     lines.push(`within a dawn (${label}, ${list.length} boards): preview-follower takes ${pct(sum(list, 'preview'), sum(list, 'best'))} of what the dawn can pay, short on ${pct(list.filter((x) => x.preview < x.best).length, list.length)} of boards`);
-  }
-  const places = rows.filter((r) => r.place);
-  if (places.length) {
-    const wins = {};
-    let spread = 0;
-    let worstLost = 0;
-    for (const r of places) {
-      const top2 = Math.max(...r.place.map((p) => p.bank));
-      const banks = r.place.map((p) => p.bank).sort((a, b) => a - b);
-      spread += top2 - banks[Math.floor(banks.length / 2)];
-      worstLost += r.place.filter((p) => p.lost).length;
-      const bestCells = r.place.filter((p) => p.bank === top2);
-      for (const p of bestCells) wins[p.cell] = (wins[p.cell] || 0) + 1 / bestCells.length;
-    }
-    const order = Object.entries(wins).sort((a, b) => b[1] - a[1]);
-    lines.push(`exploder position (planner, every cell tried, ${places.length} seasons): best cell is ${order.slice(0, 6).map(([c, n]) => `${cellName(Number(c))} ${pct(n, places.length)}`).join(', ')}; best beats the median cell by $${(spread / places.length).toFixed(1)}k a season; ${worstLost} of ${places.length * places[0].place.length} placements lose the lodge`);
   }
   return lines.join('\n');
 }
@@ -183,9 +146,8 @@ if (!isMainThread) {
   const seeds = Number(arg('--seeds', 60));
   const from = Number(arg('--from', 1));
   const only = arg('--only', Object.keys(CONFIGS).join(',')).split(',');
-  const place = args.includes('--place');
   const tasks = [];
-  for (const config of only) for (const seed of CONFIGS[config].seeds || Array.from({ length: seeds }, (_, k) => k + from)) tasks.push({ config, seed, place: place && config.startsWith('exploder') });
+  for (const config of only) for (const seed of CONFIGS[config].seeds || Array.from({ length: seeds }, (_, k) => k + from)) tasks.push({ config, seed });
   const results = await runAll(tasks);
   if (arg('--json')) writeFileSync(arg('--json'), JSON.stringify(results));
   for (const config of only) console.log(report(config, results.filter((r) => r.config === config)));

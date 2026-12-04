@@ -66,7 +66,6 @@ export const FIRST_SEASON = {
   storms: ['', '', '', 'WW', 'RG', 'A', 'RG', 'A', 'WW+CF', 'LO', 'EW+LO', 'WW', ''],
   weather: ['', 'sun', 'sun', 'sun', 'sun', 'sun', 'sun', 'sun', 'sun', 'sun', 'sun', 'sun', 'sun'],
   race: 0,
-  exploder: 0,
   best: 106,
 };
 

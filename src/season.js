@@ -8,15 +8,13 @@
 //             carries over from the last of them
 //   retry     how many of the first dawns can be played again
 //   storms    storms[d] lands on the night after Dawn d ('' for none)
-//   weather   weather[d] is Dawn d's: 'sun', 'cold' (nothing lets go at noon) or 'thaw' (loaded snow goes too)
+//   weather   weather[d] is Dawn d's: 'sun', or 'thaw' (at noon loaded snow lets go too)
 //   race      the dawn of race day (Black pays double), announced two dawns ahead; 0 for none
-//   exploder  the dawn the gas exploder arrives and is bolted above a cell; 0 for none
 //   best      the most any line of play can bank with the lodge standing (found by full search)
 
 import {
   RULES, N, COLS, STEEP, MOUNTAIN, RUN_KEYS, WEATHERS,
   cloneState, newState, stateFromRows, fireCharge, noonStarts, openResort, night, stormMap, fullDay,
-  placeExploder as boltExploder, firstLight,
 } from './rules.js';
 import { FIRST_SEASON } from './content.js';
 
@@ -45,8 +43,6 @@ export const possibleOf = (spec) => {
   return sum;
 };
 export const dayPossible = (S, dawn = S.dawn) => fullDay(raceAt(S, dawn));
-// The exploder must be bolted down before anything else on the dawn it arrives.
-export const mustPlaceExploder = (S) => S.phase === 'dawn' && specOf(S).exploder > 0 && S.dawn >= specOf(S).exploder && S.state.exploder < 0;
 
 // what a bot is told at a dawn: today's weather and the forecast
 export function context(S) {
@@ -58,8 +54,6 @@ export function context(S) {
     nextStorm: more ? stormMap(stormAfter(S, dawn)) : undefined,
     nextWeather: weatherAt(S, dawn + 1),
     nextRace: raceAt(S, dawn + 1),
-    raceSoon: raceAt(S, dawn + 2) && carriesOver(S, dawn + 1),
-    exploderAuto: Boolean(specOf(S).exploderAuto),
   };
 }
 
@@ -67,56 +61,41 @@ const boardState = (rows) => stateFromRows(rows);
 
 function open(S, dawn, state) {
   state.day = dawn;
+  state.charges = RULES.chargesPerDawn;
   S.dawn = dawn;
   S.state = state;
-  S.start = cloneState(state); // the board the day's decisions start from
+  S.start = cloneState(state); // the board at first light
   S.shots = [];
-  S.buried = state.dawnBuried.slice(); // runs entered so far today
+  S.buried = []; // runs this dawn's charges have entered
   S.day = null; // the day's result, once Noon is pressed
   S.phase = 'dawn'; // dawn | result | over
-  if (state.lodgeHit) lodgeLost(S);
   return S;
-}
-function lodgeLost(S) {
-  S.day = { income: 0, open: [], closed: RUN_KEYS.slice() };
-  S.phase = 'result';
 }
 
 export function newSeason(spec = FIRST_SEASON) {
   return open({ v: SAVE_VERSION, spec, bank: 0, log: [] }, 1, boardState(spec.boards[0]));
 }
 
-// Bolt the exploder above cell i: once, for the rest of the season.
-// It fires at once if there is snow under it. Returns false if it cannot go there, else
-// { log, before }: the slide it set off (log is null when nothing went).
-export function placeExploder(S, i) {
-  if (!mustPlaceExploder(S)) return false;
-  const before = cloneState(S.state);
-  if (!boltExploder(S.state, i, Boolean(specOf(S).exploderAuto))) return false;
-  const log = firstLight(S.state);
-  S.start = cloneState(S.state);
-  S.buried = S.state.dawnBuried.slice();
-  if (S.state.lodgeHit) lodgeLost(S);
-  return { log, before };
-}
-
-// Fire on cell i. Returns { log, before } or null if the shot is not legal.
+// Fire a charge on cell i. Returns { log, before } or null if the shot is not legal.
 // A charge that reaches the lodge ends the day, and the season, at once.
 export function fire(S, i) {
-  if (S.phase !== 'dawn' || mustPlaceExploder(S)) return null;
+  if (S.phase !== 'dawn') return null;
   const before = cloneState(S.state);
   const log = fireCharge(S.state, i);
   if (!log) return null;
   S.shots.push(i);
   for (const k of log.buried) if (!S.buried.includes(k)) S.buried.push(k);
-  if (S.state.lodgeHit) lodgeLost(S);
+  if (S.state.lodgeHit) {
+    S.day = { income: 0, open: [], closed: RUN_KEYS.slice() };
+    S.phase = 'result';
+  }
   return { log, before };
 }
 
 // Noon: what the day's weather releases lets go, then the resort opens.
 // Returns { before, starts, noonLog, day }.
 export function pressNoon(S) {
-  if (S.phase !== 'dawn' || mustPlaceExploder(S)) return null;
+  if (S.phase !== 'dawn') return null;
   const before = cloneState(S.state);
   const weather = weatherAt(S);
   const starts = noonStarts(before, weather);
@@ -126,7 +105,8 @@ export function pressNoon(S) {
   return { before, starts, noonLog: day.noonLog, day: S.day };
 }
 
-export const canRetry = (S) => isTeaching(S) && S.phase !== 'over';
+// A teaching dawn can be played again, and so can a dawn replayed for practice.
+export const canRetry = (S) => (isTeaching(S) || Boolean(S.practice)) && S.phase !== 'over';
 export function retry(S) {
   if (!canRetry(S)) return false;
   open(S, S.dawn, cloneState(S.start));
@@ -144,7 +124,7 @@ export function next(S) {
     dawn: S.dawn, shots: S.shots.slice(), income: day.income, open: day.open.slice(),
     lodgeLost: state.lodgeHit, liftOut: state.towerDown > 0, start: packState(S.start),
   });
-  if (state.lodgeHit || S.dawn >= DAWNS) {
+  if (state.lodgeHit || S.dawn >= DAWNS || S.practice) {
     S.phase = 'over';
     return { over: true };
   }
@@ -159,11 +139,8 @@ export function next(S) {
     to = cloneState(state);
     night(to, stormMap(storm));
   }
-  // first light: the exploder fires before anything else
-  const lit = cloneState(to);
-  const log = firstLight(lit);
-  open(S, dawn, lit);
-  return { over: false, from, to, storm, firstLight: log };
+  open(S, dawn, to);
+  return { over: false, from, to: cloneState(to), storm };
 }
 
 // Tomorrow's dawn if Noon were pressed now: the noon release, the night, the storm.
@@ -176,10 +153,7 @@ export function tomorrow(S) {
   night(t, stormMap(stormAfter(S, S.dawn)));
   const lifted = [];
   for (let i = 0; i < STEEP * COLS; i++) if (t.snow[i] > snow[i]) lifted.push(i);
-  // and what the exploder will make of it at first light
-  const before = cloneState(t);
-  const lightLog = firstLight(t);
-  return { lodge: false, income: day.income, noonLog: day.noonLog, state: t, lifted, before, firstLight: lightLog };
+  return { lodge: false, income: day.income, noonLog: day.noonLog, state: t, lifted };
 }
 
 export function summary(S) {
@@ -215,10 +189,6 @@ function packState(s) {
     towerDown: s.towerDown,
     lodgeHit: s.lodgeHit,
     charges: s.charges,
-    exploder: s.exploder,
-    exploderUsed: s.exploderUsed,
-    exploderAuto: s.exploderAuto,
-    dawnBuried: s.dawnBuried.slice(),
   };
 }
 
@@ -236,7 +206,6 @@ const runList = (list) => Array.isArray(list) && list.length <= RUN_KEYS.length 
 function unpackState(p, dawn) {
   if (!p || !digits(p.snow, STEEP * COLS, RULES.cap) || !digits(p.debris, N - STEEP * COLS, RULES.debrisCap) || !digits(p.forest, N - STEEP * COLS, 1)) return null;
   if (!isInt(p.towerDown, 0, RULES.towerDownDays) || typeof p.lodgeHit !== 'boolean' || !isInt(p.charges, 0, RULES.chargesPerDawn)) return null;
-  if (!isInt(p.exploder, -1, STEEP * COLS - 1) || typeof p.exploderUsed !== 'boolean' || !runList(p.dawnBuried)) return null;
   const s = newState();
   [...p.snow].forEach((ch, i) => { s.snow[i] = Number(ch); });
   [...p.debris].forEach((ch, k) => { s.debris[STEEP * COLS + k] = Number(ch); });
@@ -248,10 +217,6 @@ function unpackState(p, dawn) {
   s.towerDown = p.towerDown;
   s.lodgeHit = p.lodgeHit;
   s.charges = p.charges;
-  s.exploder = p.exploder;
-  s.exploderUsed = p.exploderUsed;
-  s.exploderAuto = p.exploderAuto === true;
-  s.dawnBuried = p.dawnBuried.slice();
   s.day = dawn;
   return s;
 }
@@ -265,8 +230,7 @@ export function deserialize(text, specFor = (id) => (id === FIRST_SEASON.id ? FI
   const spec = Number.isInteger(p.season) ? specFor(p.season) : null;
   if (!spec) return null;
   const most = possibleOf(spec);
-  const maxShots = RULES.chargesPerDawn + 1; // three charges and the exploder
-  const shotList = (list) => Array.isArray(list) && list.length <= maxShots && list.every((i) => isInt(i, 0, STEEP * COLS - 1));
+  const shotList = (list) => Array.isArray(list) && list.length <= RULES.chargesPerDawn && list.every((i) => isInt(i, 0, STEEP * COLS - 1));
   if (!isInt(p.bank, 0, most) || !shotList(p.shots)) return null;
   if (!runList(p.buried) || !Array.isArray(p.log) || p.log.length > DAWNS) return null;
   const state = unpackState(p.state, p.dawn);

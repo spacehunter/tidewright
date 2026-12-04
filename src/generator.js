@@ -4,7 +4,7 @@
 //
 // A generated season has no teaching dawns: the mountain is kept from Dawn 1.
 // Like the first season it has an arc: one-sided storms early, two-front storms
-// later, a cold snap, the exploder, a race day, the dump and a thaw on the last morning.
+// later, a race day, the dump, and a thaw on the last morning.
 
 export function mulberry(seed) {
   let a = seed;
@@ -22,7 +22,7 @@ const DAWNS = 12;
 
 // What a season is made of. The switches exist so the model check can run the
 // same winters with one thing left out.
-export const DEFAULTS = Object.freeze({ cold: true, thaw: true, dump: true, exploder: true, race: true });
+export const DEFAULTS = Object.freeze({ thaw: true, dump: true, race: true });
 
 // `attempt` draws another winter for the same seed (used when one fails the solver's checks).
 export function generateSeason(seed, attempt = 0, options = DEFAULTS) {
@@ -37,30 +37,20 @@ export function generateSeason(seed, attempt = 0, options = DEFAULTS) {
   if (rand() < 0.5) snow[between(0, 9)] = 2;
   const rows = [0, 1, 2, 3].map((r) => snow.slice(r * 5, r * 5 + 5).join(''));
 
-  // the dawns of the season's events, each on a dawn of its own
-  const cold = between(4, 6);
-  let exploder = between(5, 8);
-  if (exploder === cold) exploder += 1;
+  // the season's events, each on a dawn of its own: the dump lands before Dawn 9, 10 or 11,
+  // race day is one of Dawn 7 to 11, the thaw is the last morning
   const dumpDawn = between(9, 11);
-  let race = between(8, 11);
-  if (race === dumpDawn) race = race === 11 ? 8 : race + 1;
-  if (race === exploder) race += 1;
-  if (race === dumpDawn) race += 1; // (exploder 8, dump 9: the race moves to 10)
+  let race = between(7, 10);
+  if (race >= dumpDawn) race += 1;
 
   const storms = new Array(DAWNS + 1).fill('');
   for (let d = 1; d < DAWNS; d++) {
     const two = d >= 7 ? rand() < 0.8 : d >= 4 ? rand() < 0.4 : false;
     storms[d] = pick(two ? TWO : ONE);
   }
-  if (options.dump) storms[(options.dump === 'eve' ? DAWNS - 1 : dumpDawn) - 1] = 'A';
+  if (options.dump) storms[dumpDawn - 1] = 'A';
   const weather = new Array(DAWNS + 1).fill('sun');
   weather[0] = '';
-  if (options.cold) weather[cold] = 'cold';
-  if (options.cold === 2) weather[cold + 1] = 'cold';
-  if (options.cold === 'late') { weather[cold] = 'sun'; weather[cold + 3] = 'cold'; }
-  if (options.cold === 'late2') { weather[cold] = 'sun'; weather[cold + 3] = 'cold'; weather[cold + 4] = 'cold'; }
-  if (options.cold === 'storm') { storms[cold - 1] = 'RG'; storms[cold] = pick(TWO); }
-  if (options.thawMid) weather[options.thawMid === true ? 8 : options.thawMid] = 'thaw';
   if (options.thaw) weather[DAWNS] = 'thaw';
   return {
     id: seed,
@@ -69,8 +59,6 @@ export function generateSeason(seed, attempt = 0, options = DEFAULTS) {
     storms,
     weather,
     race: options.race ? race : 0,
-    exploder: options.exploder ? exploder : 0,
-    exploderAuto: options.exploder === 'auto',
     best: 0,
   };
 }

@@ -2,8 +2,8 @@
 // bots, taught the two coached dawns of the first season (they follow the coach
 // there, as a person would).
 
-import { cellIndex, STEEP, COLS, cloneState } from '../../src/rules.js';
-import { bots, legalShots, chooseExploder } from '../../src/solver.js';
+import { cellIndex } from '../../src/rules.js';
+import { bots, legalShots } from '../../src/solver.js';
 import * as Season from '../../src/season.js';
 import { mulberry } from '../../src/generator.js';
 
@@ -16,18 +16,11 @@ export function shotsFor(name, S) {
   return bots[name](S.state, Season.context(S));
 }
 
-// where a named bot bolts the exploder
-export function exploderFor(name, S) {
-  return chooseExploder(name, S.state, Season.context(S));
-}
-
 // Play a whole season. `watch({ S, kind, starts, before, log })` sees every slide.
-// `exploderAt` forces where the exploder is bolted (the model check tries every cell).
-export function playSeason(name, spec, watch = () => {}, exploderAt = -1) {
+export function playSeason(name, spec, watch = () => {}) {
   const S = Season.newSeason(spec);
   const rand = mulberry(977 + (spec ? spec.id : 0));
   while (S.phase !== 'over') {
-    if (Season.mustPlaceExploder(S)) Season.placeExploder(S, exploderAt >= 0 ? exploderAt : exploderFor(name, S));
     const shots = shotsFor(name, S);
     if (shots) {
       for (const i of shots) {
@@ -53,4 +46,3 @@ export function playSeason(name, spec, watch = () => {}, exploderAt = -1) {
   }
   return S;
 }
-export { STEEP, COLS, cloneState };
