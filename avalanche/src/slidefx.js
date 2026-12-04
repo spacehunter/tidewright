@@ -1,6 +1,8 @@
-// Draws slides: the instanced snow blocks that follow a plan from slideplan.js
-// and the powder cloud above them. Blocks that have come to rest stay where
-// they are: they are the debris pile.
+// Draws slides. Every block of a plan (slideplan.js) is a share of the slide's
+// snow: it is poured into the snow mass (snowmass.js), which draws the slide as
+// one moving surface, and it is drawn itself as a small clod riding on top.
+// Above the snow hangs the powder cloud: lumpy billboards lit from the sun's
+// side, drawn back to front so near billows cover far ones.
 
 import * as THREE from 'three';
 import { COLS, STEEP } from '../../src/rules.js';
@@ -9,8 +11,8 @@ import { BLOCKS_PER_CELL } from './slideplan.js';
 import { SNOW_LOOK } from './world.js';
 
 const MAX_BLOCKS = STEEP * COLS * BLOCKS_PER_CELL;
-export const MAX_PUFFS = 150; // free puffs
-export const MAX_NOSE = 50; // puffs that ride the front of a slide
+export const MAX_PUFFS = 300; // free puffs
+export const MAX_NOSE = 90; // puffs that ride the front of a slide
 
 const _p = new THREE.Vector3();
 const _n = new THREE.Vector3();
@@ -24,32 +26,65 @@ const _c2 = new THREE.Color();
 const _out = {};
 const HIDDEN = new THREE.Matrix4().makeScale(0, 0, 0);
 
+// A billow: several round lobes. The texture holds the surface normal (r, g),
+// the height (b) and the cover (a), so the shader can light it like a solid thing.
 function puffTexture() {
-  const size = 128;
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = size;
-  const g = canvas.getContext('2d');
-  // a lumpy ball: a few soft discs
-  const lobes = [[64, 64, 46, 0.9], [44, 52, 30, 0.6], [86, 50, 28, 0.6], [56, 84, 30, 0.55], [84, 80, 26, 0.5], [40, 76, 20, 0.4]];
-  for (const [x, y, r, a] of lobes) {
-    const grad = g.createRadialGradient(x, y, 0, x, y, r);
-    grad.addColorStop(0, `rgba(255,255,255,${a})`);
-    grad.addColorStop(0.55, `rgba(255,255,255,${a * 0.5})`);
-    grad.addColorStop(1, 'rgba(255,255,255,0)');
-    g.fillStyle = grad;
-    g.fillRect(0, 0, size, size);
+  const S = 128;
+  const lobes = [[0.5, 0.5, 0.34], [0.31, 0.42, 0.22], [0.7, 0.4, 0.21], [0.4, 0.7, 0.22], [0.67, 0.66, 0.21], [0.27, 0.62, 0.15], [0.54, 0.26, 0.17], [0.8, 0.54, 0.13]];
+  const H = new Float32Array(S * S);
+  for (let y = 0; y < S; y++) {
+    for (let x = 0; x < S; x++) {
+      let h = 0;
+      for (const [cx, cy, r] of lobes) {
+        const d2 = ((x / S - cx) ** 2 + (y / S - cy) ** 2) / (r * r);
+        if (d2 < 1) h = Math.max(h, Math.sqrt(1 - d2) * (0.45 + 0.55 * (r / 0.34)));
+      }
+      H[y * S + x] = h;
+    }
   }
-  const tex = new THREE.CanvasTexture(canvas);
+  const data = new Uint8Array(S * S * 4);
+  const at = (x, y) => H[Math.min(S - 1, Math.max(0, y)) * S + Math.min(S - 1, Math.max(0, x))];
+  for (let y = 0; y < S; y++) {
+    for (let x = 0; x < S; x++) {
+      const h = H[y * S + x];
+      const nx = (at(x - 2, y) - at(x + 2, y)) * 7;
+      const ny = (at(x, y - 2) - at(x, y + 2)) * 7;
+      const len = Math.hypot(nx, ny, 1);
+      const k = (y * S + x) * 4;
+      data[k] = Math.round((nx / len * 0.5 + 0.5) * 255);
+      data[k + 1] = Math.round((ny / len * 0.5 + 0.5) * 255);
+      data[k + 2] = Math.round(Math.min(1, h) * 255);
+      data[k + 3] = Math.round(Math.min(1, h / 0.4) * 255);
+    }
+  }
+  const tex = new THREE.DataTexture(data, S, S, THREE.RGBAFormat);
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.generateMipmaps = true;
+  tex.needsUpdate = true;
   return tex;
 }
 
-export function createSlideFx(scene, world) {
+// a clod of snow: a knocked-about ball, flat faces
+function clodGeometry() {
+  const geo = new THREE.IcosahedronGeometry(0.5, 0);
+  const p = geo.getAttribute('position');
+  const seen = new Map();
+  for (let k = 0; k < p.count; k++) {
+    const key = `${p.getX(k).toFixed(3)},${p.getY(k).toFixed(3)},${p.getZ(k).toFixed(3)}`;
+    if (!seen.has(key)) { const h = Math.sin(seen.size * 12.9898) * 43758.5453; seen.set(key, 0.74 + 0.5 * (h - Math.floor(h))); }
+    const f = seen.get(key);
+    p.setXYZ(k, p.getX(k) * f, p.getY(k) * f * 0.8, p.getZ(k) * f);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
+export function createSlideFx(scene, world, mass) {
   const fx = {};
 
-  // ---- blocks -------------------------------------------------------------------
-  const geo = new THREE.BoxGeometry(1, 0.72, 0.9);
-  const mat = new THREE.MeshLambertMaterial({ color: 0xffffff });
-  const mesh = new THREE.InstancedMesh(geo, mat, MAX_BLOCKS);
+  // ---- clods ---------------------------------------------------------------------
+  const mesh = new THREE.InstancedMesh(clodGeometry(), new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }), MAX_BLOCKS);
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   mesh.castShadow = true;
   mesh.receiveShadow = true;
@@ -60,150 +95,206 @@ export function createSlideFx(scene, world) {
 
   let used = 0; // instance slots handed out
   const active = []; // plans still moving
-  fx.resting = []; // blocks at rest per cell, for stacking the next pile
   fx.restingBlocks = []; // every block lying on the mountain: { cell, u, v }
-  fx.moving = 0; // blocks in motion this frame
-  fx.movingMass = 0; // the same in cells of snow, weighted by speed
-  fx.front = null; // { u, v, speed } of the leading moving block
-
-  function placeBlock(b, v, u, speed, dist, slot, settle) {
-    surf(u, v, _p);
-    surfNormal(u, v, _n);
-    const fast = Math.min(1, speed / 2.2);
-    const hop = Math.abs(Math.sin(dist * (5 + b.seed * 4) + b.seed * 20)) * (0.12 + 0.55 * b.seed * fast) * fast;
-    _p.addScaledVector(_n, b.rest.lift * settle + b.size * 0.42 * (1 - settle) + hop);
-    // it rolls as far as it has travelled, so it stops turning when it stops
-    _axis.set(1, (b.seed - 0.5) * 0.9, (b.seed * 7 % 1 - 0.5) * 0.9).normalize();
-    _q.setFromAxisAngle(_axis, dist * (2.4 + b.seed * 2.5) + b.seed * 6.28);
-    _q2.setFromUnitVectors(THREE.Object3D.DEFAULT_UP, _n);
-    _q.premultiply(_q2);
-    _s.setScalar(b.size);
-    _m.compose(_p, _q, _s);
-    mesh.setMatrixAt(slot, _m);
-  }
+  fx.clods = mesh;
 
   // Start drawing a plan. `onRelease(cell)` is called when a cell's slab breaks up.
   fx.begin = (plan, onRelease) => {
-    const run = { plan, onRelease, slots: used, released: new Set(), done: false, puffDebt: 0 };
+    if (used + plan.blocks.length > MAX_BLOCKS) used = 0; // yesterday's clods are long snowed in
+    const run = { plan, onRelease, slots: used, released: new Set(), done: false, puffDebt: 0, moving: 0, mass: 0 };
     for (const b of plan.blocks) {
       const slot = used++;
       b.slot = slot;
       b.atRest = false;
+      b.live = false;
       mesh.setMatrixAt(slot, HIDDEN);
       const tint = SNOW_LOOK[b.state].color;
-      mesh.setColorAt(slot, _c.set(0xffffff).lerp(_c2.set(tint), 0.05 + b.seed * 0.06));
+      mesh.setColorAt(slot, _c.set(0xffffff).lerp(_c2.set(tint), 0.04 + b.seed * 0.05));
     }
-    mesh.count = used;
+    mesh.count = Math.max(mesh.count, used);
     mesh.instanceColor.needsUpdate = true;
     active.push(run);
     return run;
   };
 
-  fx.update = (run, t, dt) => {
+  // Where every block is at time t; its snow goes into the mass.
+  fx.update = (run, t) => {
     const plan = run.plan;
     let moving = 0;
-    let mass = 0;
+    let weight = 0;
     let front = null;
     for (const cell of plan.released) {
       if (!run.released.has(cell) && t >= plan.rel[cell]) { run.released.add(cell); if (run.onRelease) run.onRelease(cell); }
     }
     for (const b of plan.blocks) {
       if (b.atRest || t < plan.rel[b.origin]) continue;
+      b.live = true;
       b.curve(t, _out);
-      const v = _out.v;
-      const speed = _out.speed;
+      b.cv = _out.v;
+      b.cs = _out.speed;
       // where it is across the lane: between this knot's place and the next
-      const u = b.us[_out.seg] + (b.us[_out.seg + 1] - b.us[_out.seg]) * (_out.f * _out.f * (3 - 2 * _out.f));
-      const settle = t >= b.t1 ? 1 : Math.max(0, 1 - (b.rest.v - v) * 2.5);
-      placeBlock(b, v, u, speed, v - b.v0, b.slot, settle);
+      b.cu = b.us[_out.seg] + (b.us[_out.seg + 1] - b.us[_out.seg]) * (_out.f * _out.f * (3 - 2 * _out.f));
+      // a moving slide is a tongue: its middle leads and its edges hang back. At rest it lies where the plan put it.
+      const off = (b.cu - Math.floor(b.cu) - 0.5) * 2;
+      b.cv -= 0.42 * off * off * Math.min(1, b.cs / 1.2) * Math.min(1, (b.cv - b.v0) / 0.8);
       if (t >= b.t1) {
         b.atRest = true;
-        if (!b.rest.off) { fx.resting[b.rest.cell] = (fx.resting[b.rest.cell] || 0) + 1; }
+        b.cs = 0;
+        mass.settle(b.cu, b.cv, 1);
         fx.restingBlocks.push({ cell: b.rest.cell, u: b.rest.u, v: b.rest.v });
+        b.place = true;
         continue;
       }
-      if (speed > 0.15) {
+      mass.flow(b.cu, b.cv, 1);
+      if (b.cs > 0.15) {
         moving += 1;
-        mass += Math.min(1, speed / 2);
-        if (!front || v > front.v) front = { u, v, speed };
+        weight += Math.min(1, b.cs / 2);
+        if (!front || b.cv > front.v) front = { u: b.cu, v: b.cv, speed: b.cs };
       }
     }
-    mesh.instanceMatrix.needsUpdate = true;
     run.moving = moving;
-    run.mass = mass / BLOCKS_PER_CELL;
+    run.mass = weight / BLOCKS_PER_CELL;
     run.front = front;
     run.done = t > plan.end + 0.05;
     return run;
   };
 
+  // Put the clods on the snow, once the mass has been laid for this frame.
+  fx.place = (run) => {
+    for (const b of run.plan.blocks) {
+      if (!b.live || (b.atRest && !b.place)) continue;
+      b.place = false;
+      surf(b.cu, b.cv, _p);
+      surfNormal(b.cu, b.cv, _n);
+      const fast = Math.min(1, b.cs / 2.2);
+      const dist = b.cv - b.v0;
+      // it rides on the moving snow and hops as it goes; at rest it lies half sunk in the pile
+      const hop = Math.abs(Math.sin(dist * (5 + b.seed * 4) + b.seed * 20)) * (0.05 + 0.3 * b.seed * fast) * fast;
+      const size = b.size * (b.atRest ? 0.8 : 1);
+      _p.addScaledVector(_n, mass.depthAt(b.cu, b.cv) * (b.atRest ? 0.86 : 0.92) + size * (b.atRest ? 0.05 : 0.2) + hop);
+      // it rolls as far as it has travelled, so it stops turning when it stops
+      _axis.set(1, (b.seed - 0.5) * 0.9, ((b.seed * 7) % 1 - 0.5) * 0.9).normalize();
+      _q.setFromAxisAngle(_axis, dist * (2.4 + b.seed * 2.5) + b.seed * 6.28);
+      _q2.setFromUnitVectors(THREE.Object3D.DEFAULT_UP, _n);
+      _q.premultiply(_q2);
+      _s.setScalar(size);
+      _m.compose(_p, _q, _s);
+      mesh.setMatrixAt(b.slot, _m);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+  };
+
   fx.finish = (run) => {
     // make sure every block is exactly at rest, then let the run go
-    fx.update(run, run.plan.end + 10, 0);
+    fx.update(run, run.plan.end + 10);
+    run.settled = true;
     const k = active.indexOf(run);
     if (k >= 0) active.splice(k, 1);
   };
 
+  // clear the clods (the night snows them in) and the powder
   fx.reset = () => {
     used = 0;
     mesh.count = 0;
     active.length = 0;
-    fx.resting = [];
     fx.restingBlocks = [];
     for (let k = 0; k < MAX_PUFFS; k++) puffs[k].life = 0;
     for (const m of shadows) { m.visible = false; m.material.opacity = 0; }
     alive = 0;
-    drawPuffs();
+    drawPuffs(null);
+  };
+  // the clods sink away over a night: k from 1 (as they lie) to 0 (gone)
+  fx.fadeClods = (k) => {
+    mesh.scale.setScalar(1);
+    mesh.material.opacity = k;
+    mesh.material.transparent = k < 1;
+    mesh.visible = k > 0.01;
   };
 
   // ---- powder --------------------------------------------------------------------
-  const puffs = Array.from({ length: MAX_PUFFS }, () => ({ pos: new THREE.Vector3(), vel: new THREE.Vector3(), age: 0, life: 0, size0: 1, size1: 2, alpha: 0.5, rot: 0, spin: 0, tint: 0, drag: 1 }));
+  const puffs = Array.from({ length: MAX_PUFFS }, () => ({ pos: new THREE.Vector3(), vel: new THREE.Vector3(), age: 0, life: 0, size0: 1, size1: 2, alpha: 0.5, rot: 0, spin: 0, tint: 0, drag: 1, rise: 0 }));
   let alive = 0;
+  const TOTAL = MAX_PUFFS + MAX_NOSE;
   const quad = new THREE.InstancedBufferGeometry();
   quad.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3));
   quad.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
   quad.setIndex([0, 1, 2, 0, 2, 3]);
-  const iPos = new THREE.InstancedBufferAttribute(new Float32Array((MAX_PUFFS + MAX_NOSE) * 3), 3);
-  const iData = new THREE.InstancedBufferAttribute(new Float32Array((MAX_PUFFS + MAX_NOSE) * 4), 4);
+  const iPos = new THREE.InstancedBufferAttribute(new Float32Array(TOTAL * 3), 3);
+  const iData = new THREE.InstancedBufferAttribute(new Float32Array(TOTAL * 4), 4);
+  const iMore = new THREE.InstancedBufferAttribute(new Float32Array(TOTAL * 2), 2);
   iPos.setUsage(THREE.DynamicDrawUsage);
   iData.setUsage(THREE.DynamicDrawUsage);
+  iMore.setUsage(THREE.DynamicDrawUsage);
   quad.setAttribute('iPos', iPos);
   quad.setAttribute('iData', iData);
+  quad.setAttribute('iMore', iMore);
   quad.instanceCount = 0;
   const puffMat = new THREE.ShaderMaterial({
-    uniforms: { map: { value: puffTexture() }, lit: { value: new THREE.Color(0xffffff) }, shade: { value: new THREE.Color(0xb9c8e6) } },
+    uniforms: {
+      map: { value: puffTexture() },
+      lit: { value: new THREE.Color(0xffffff) },
+      shade: { value: new THREE.Color(0x8fa3cf) },
+      sunView: { value: new THREE.Vector3(0, 1, 0) },
+    },
     vertexShader: `
       attribute vec3 iPos;
-      attribute vec4 iData; // size, alpha, turn, soot
+      attribute vec4 iData; // size, cover, turn, soot
+      attribute vec2 iMore; // wear (0 fresh, 1 worn away), depth in the cloud
       varying vec2 vUv;
-      varying float vAlpha;
+      varying float vCover;
       varying float vSoot;
-      varying float vUp;
+      varying float vWear;
+      varying float vDeep;
+      varying vec2 vTurn;
       void main() {
         vUv = uv;
-        vAlpha = iData.y;
+        vCover = iData.y;
         vSoot = iData.w;
+        vWear = iMore.x;
+        vDeep = iMore.y;
         vec4 mv = viewMatrix * vec4(iPos, 1.0);
+        // a billow right at the lens would be one blank sheet: it thins as it reaches the camera,
+        // and the ones behind it, which still have a shape, show through
+        vCover *= smoothstep(1.4, 5.0, -mv.z);
         float c = cos(iData.z);
         float s = sin(iData.z);
-        vec2 corner = vec2(c * position.x - s * position.y, s * position.x + c * position.y);
-        vUp = corner.y;
-        mv.xy += corner * iData.x;
+        vTurn = vec2(c, s);
+        mv.xy += vec2(c * position.x - s * position.y, s * position.x + c * position.y) * iData.x;
         gl_Position = projectionMatrix * mv;
       }`,
     fragmentShader: `
       uniform sampler2D map;
       uniform vec3 lit;
       uniform vec3 shade;
+      uniform vec3 sunView;
       varying vec2 vUv;
-      varying float vAlpha;
+      varying float vCover;
       varying float vSoot;
-      varying float vUp;
+      varying float vWear;
+      varying float vDeep;
+      varying vec2 vTurn;
       void main() {
-        float a = texture2D(map, vUv).a * vAlpha;
-        if (a < 0.004) discard;
-        vec3 col = mix(shade, lit, smoothstep(-0.5, 0.32, vUp + (vUv.x - 0.5) * 0.35));
+        vec4 t = texture2D(map, vUv);
+        // it wears away from its thin edges inwards, so an old billow breaks into wisps
+        float cover = smoothstep(vWear * 0.8, vWear * 0.8 + 0.2, t.b) * t.a * vCover;
+        if (cover < 0.006) discard;
+        // the lobes are lit as rounded things, but softly: it is a cloud, not a heap of balls
+        vec2 nt = (t.rg * 2.0 - 1.0) * 0.72;
+        // the whole billow is a ball too: its own roundness under the lobes
+        vec2 ball = (vUv - 0.5) * 1.1;
+        nt = nt * 0.75 + ball * 0.6;
+        vec3 n = vec3(vTurn.x * nt.x - vTurn.y * nt.y, vTurn.y * nt.x + vTurn.x * nt.y, 0.0);
+        n.z = sqrt(max(0.0, 1.0 - dot(n.xy, n.xy)));
+        float d = dot(n, sunView);
+        float sunlit = smoothstep(-0.55, 0.85, d);
+        // low and deep in the cloud little light arrives
+        sunlit *= 1.0 - 0.7 * vDeep;
+        vec3 col = mix(shade, lit, sunlit);
+        // the folds between lobes are darker
+        col *= mix(0.88, 1.0, smoothstep(0.1, 0.7, t.b));
+        cover *= smoothstep(0.5, 0.3, length(vUv - 0.5));
         col = mix(col, vec3(0.09, 0.08, 0.08), vSoot);
-        gl_FragColor = vec4(col, a);
+        gl_FragColor = vec4(col, cover);
         #include <colorspace_fragment>
       }`,
     transparent: true,
@@ -217,12 +308,12 @@ export function createSlideFx(scene, world) {
 
   // powder takes the colour of the light it hangs in
   fx.setLight = (sunColor, horizon) => {
-    puffMat.uniforms.lit.value.set(0xffffff).lerp(sunColor, 0.35);
-    puffMat.uniforms.shade.value.set(0x7388b8).lerp(horizon, 0.2);
+    puffMat.uniforms.lit.value.set(0xffffff).lerp(sunColor, 0.3);
+    puffMat.uniforms.shade.value.set(0x6f84b8).lerp(horizon, 0.22);
   };
 
   let cursor = 0;
-  const nose = []; // this frame's riding puffs: { x, y, z, size, alpha, rot }
+  const nose = []; // this frame's riding puffs
   fx.puff = (pos, vel, o = {}) => {
     // reuse the oldest slot when the pool is full
     let slot = -1;
@@ -245,33 +336,45 @@ export function createSlideFx(scene, world) {
     p.tint = o.soot ?? 0;
     p.drag = o.drag ?? 1.2;
     p.rise = o.rise ?? 0.35;
+    p.deep = o.deep ?? 0;
   };
 
-  function drawPuffs() {
-    let n = 0;
+  // back to front, so a near billow covers a far one
+  const order = [];
+  const _eye = new THREE.Vector3();
+  const _fwd = new THREE.Vector3();
+  function drawPuffs(camera) {
+    order.length = 0;
     for (const p of puffs) {
       if (p.life <= 0) continue;
       const f = p.age / p.life;
-      iPos.setXYZ(n, p.pos.x, p.pos.y, p.pos.z);
-      const fadeIn = Math.min(1, p.age / 0.18);
-      const fadeOut = 1 - f * f;
-      iData.setXYZW(n, p.size0 + (p.size1 - p.size0) * (1 - (1 - f) * (1 - f)), p.alpha * fadeIn * fadeOut, p.rot, p.tint);
-      n += 1;
+      const fadeIn = Math.min(1, p.age / 0.14);
+      order.push({ x: p.pos.x, y: p.pos.y, z: p.pos.z, size: p.size0 + (p.size1 - p.size0) * (1 - (1 - f) * (1 - f)), alpha: p.alpha * fadeIn, rot: p.rot, soot: p.tint, wear: f * f, deep: p.deep });
     }
-    for (const p of nose) {
-      if (n >= MAX_PUFFS + MAX_NOSE) break;
-      iPos.setXYZ(n, p.x, p.y, p.z);
-      iData.setXYZW(n, p.size, p.alpha, p.rot, 0);
-      n += 1;
-    }
+    for (const p of nose) if (order.length < TOTAL) order.push(p);
     nose.length = 0;
+    if (camera) {
+      camera.getWorldPosition(_eye);
+      camera.getWorldDirection(_fwd);
+      for (const o of order) o.d = (o.x - _eye.x) * _fwd.x + (o.y - _eye.y) * _fwd.y + (o.z - _eye.z) * _fwd.z;
+      order.sort((a, b) => b.d - a.d);
+      puffMat.uniforms.sunView.value.copy(world.sunDir).transformDirection(camera.matrixWorldInverse);
+    }
+    let n = 0;
+    for (const o of order) {
+      iPos.setXYZ(n, o.x, o.y, o.z);
+      iData.setXYZW(n, o.size, o.alpha, o.rot, o.soot);
+      iMore.setXY(n, o.wear, o.deep);
+      n += 1;
+    }
     quad.instanceCount = n;
     alive = n;
     iPos.needsUpdate = true;
     iData.needsUpdate = true;
+    iMore.needsUpdate = true;
   }
 
-  fx.updatePuffs = (dt) => {
+  fx.updatePuffs = (dt, camera) => {
     fx.fadeShadows(dt);
     for (const p of puffs) {
       if (p.life <= 0) continue;
@@ -283,35 +386,35 @@ export function createSlideFx(scene, world) {
       p.pos.y += p.rise * dt;
       p.rot += p.spin * dt;
     }
-    drawPuffs();
+    drawPuffs(camera);
   };
   fx.puffsAlive = () => alive;
 
-  // the powder a moving slide throws up: more of it, and bigger, the more snow is moving
+  // the powder a moving slide throws up along its length: more, bigger and higher the more snow is moving
   const _vel = new THREE.Vector3();
   fx.emitFromRun = (run, t, dt, rand) => {
     if (!run.moving) return;
     const plan = run.plan;
-    const rate = Math.min(30, 5 + run.mass * 8); // puffs a second
+    const rate = Math.min(30, 3 + run.mass * 8); // puffs a second
     run.puffDebt += rate * dt;
     let guard = 0;
     while (run.puffDebt >= 1 && guard++ < 6) {
       run.puffDebt -= 1;
       // pick a moving block, leaning towards the front
       let pick = null;
-      for (let tries = 0; tries < 6; tries++) {
+      for (let tries = 0; tries < 5; tries++) {
         const b = plan.blocks[Math.floor(rand() * plan.blocks.length)];
-        if (b.atRest || t < b.t0 || t > b.t1) continue;
-        b.curve(t, _out);
-        if (_out.speed < 0.4) continue;
-        if (!pick || _out.v > pick.v) pick = { v: _out.v, speed: _out.speed, u: b.us[_out.seg] + (b.us[_out.seg + 1] - b.us[_out.seg]) * _out.f };
+        if (!b.live || b.atRest || b.cs < 0.4) continue;
+        if (!pick || b.cv > pick.cv) pick = b;
       }
       if (!pick) continue;
-      surf(pick.u, pick.v, _p);
-      surf(pick.u, pick.v + 0.3, _vel).sub(_p).normalize().multiplyScalar(pick.speed * 2.25 * 0.55);
-      _p.y += 0.3 + rand() * 0.6;
-      const big = 1 + Math.min(1.1, run.mass * 0.3);
-      fx.puff(_p, _vel, { life: 1.7 + rand() * 1.2, size0: 0.9 * big, size1: Math.min(5.6, (2.4 + rand() * 1.4) * big), alpha: 0.62 + 0.2 * Math.min(1, run.mass / 3), drag: 0.9, rise: 0.5 + rand() * 0.6 });
+      surf(pick.cu, pick.cv, _p);
+      surf(pick.cu, pick.cv + 0.3, _vel).sub(_p).normalize().multiplyScalar(pick.cs * 2.25 * 0.5);
+      // the trail of the slide: thin enough that the snow can be seen moving under it
+      const big = 0.7 + Math.min(1.5, run.mass * 0.4);
+      const high = rand();
+      _p.y += 0.2 + high * (0.3 + 0.5 * big);
+      fx.puff(_p, _vel, { life: 1.0 + rand() * 0.9 + 0.3 * big, size0: 0.55 * big, size1: Math.min(5, (1.3 + rand() * 1.5) * big), alpha: 0.5 + 0.2 * rand(), drag: 1.0, rise: 0.4 + rand() * 0.8, deep: 0.75 * (1 - high) });
     }
   };
 
@@ -328,7 +431,7 @@ export function createSlideFx(scene, world) {
     g.fillStyle = grad; g.fillRect(0, 0, 64, 64);
     return new THREE.CanvasTexture(c);
   })();
-  const shadows = Array.from({ length: 3 }, () => {
+  const shadows = Array.from({ length: 5 }, () => {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: shadowTex, color: 0x24345f, transparent: true, opacity: 0, depthWrite: false }));
     m.renderOrder = 4;
     m.visible = false;
@@ -336,9 +439,11 @@ export function createSlideFx(scene, world) {
     return m;
   });
   fx.fadeShadows = (dt) => { for (const m of shadows) if (m.visible && !m.userData.held) { m.material.opacity -= dt * 0.35; if (m.material.opacity <= 0) m.visible = false; } else m.userData.held = false; };
+  const NOSE_PUFFS = 26;
   fx.updateCloud = (run, t, rand) => {
     const plan = run.plan;
-    run.noses = run.noses || plan.tongues.map(() => ({ gone: false, puffs: Array.from({ length: 24 }, (_, k) => ({ lat: rand() * 2 - 1, back: Math.pow(rand(), 1.4), h: 0.35 + rand() * 0.65, size: 0.8 + rand() * 0.5, phase: rand() * 6.28, turn: (rand() - 0.5) * 1.6, order: k })) }));
+    // each billow of a nose: where it sits across (lat), how far back (back) and how high (h) in the cloud
+    run.noses = run.noses || plan.tongues.map(() => ({ gone: false, puffs: Array.from({ length: NOSE_PUFFS }, (_, k) => ({ lat: rand() * 2 - 1, back: Math.pow(rand(), 1.3), h: Math.pow(rand(), 0.8), size: 0.75 + rand() * 0.55, phase: rand() * 6.28, turn: (rand() - 0.5) * 1.2, order: k })) }));
     run.frontSpeed = 0;
     plan.tongues.forEach((tongue, ti) => {
       const st = run.noses[ti];
@@ -354,7 +459,7 @@ export function createSlideFx(scene, world) {
       const grown = Math.min(1, (t - tongue.ts[0]) / 0.7);
       st.m = Math.max(st.m || 0, m) * 0.999 + m * 0.001; // it does not thin out the moment the slide shrinks
       const mm = Math.max(m, (st.m || m) * 0.8);
-      const count = Math.min(st.puffs.length, Math.round(6 + 4.5 * mm));
+      const count = Math.min(st.puffs.length, Math.round(4 + 4.5 * mm));
       const lets = tongue.stops ? t >= plan.top[tongue.last] + plan.stopDur[tongue.last] * 0.22 : t >= tongue.tStop - 0.25;
       surf(u, v, _p);
       surf(u, v + 0.3, _dir).sub(_p).normalize();
@@ -370,19 +475,23 @@ export function createSlideFx(scene, world) {
       }
       for (let k = 0; k < count; k++) {
         const p = st.puffs[k];
-        const back = p.back * (0.7 + 0.28 * mm);
+        // the wall of the cloud: small bright billows low at the front, big ones boiling up behind
+        const back = p.back * (0.6 + 0.3 * mm);
         const uu = u + p.lat * (0.26 + 0.06 * mm);
-        const vv = v + 0.3 - back + Math.sin(t * 2.6 + p.phase) * 0.08;
+        const vv = v + 0.32 - back + Math.sin(t * 2.6 + p.phase) * 0.07;
         surf(uu, vv, _p);
-        const size = p.size * (1.25 + 0.42 * mm) * (0.4 + 0.6 * grown);
-        _p.y += size * 0.3 + p.h * (0.3 + 0.36 * mm) * (1 - 0.5 * Math.abs(p.lat)) * grown;
-        const alpha = (0.5 + 0.1 * Math.min(4, mm)) * grown;
+        const size = p.size * (0.5 + 0.34 * mm) * (0.65 + 0.8 * p.back + 0.4 * p.h) * (0.4 + 0.6 * grown);
+        const swell = 1 + 0.08 * Math.sin(t * 3.1 + p.phase * 2);
+        _p.y += size * 0.28 + p.h * (0.15 + 0.46 * mm) * (0.4 + 0.6 * p.back) * (1 - 0.4 * Math.abs(p.lat)) * grown;
+        const alpha = (0.8 + 0.16 * Math.min(1, (mm - 1) / 2)) * grown;
+        // dark at its foot and in its heart, bright along the top
+        const deep = Math.min(1, 0.95 * (1 - p.h) * (0.45 + 0.55 * p.back));
         if (lets) {
           // let go: carry on down the fall line, slowing, spreading, thinning
           const speed = Math.max(1.6, st.speed || 2) * (0.75 + rand() * 0.6);
-          fx.puff(_p, _vel.copy(_dir).multiplyScalar(speed).setY(_dir.y * speed + 0.3), { life: 2.2 + rand() * 1.4, size0: size, size1: size * (1.6 + rand() * 0.5), alpha, drag: 0.7, rise: 0.25 + rand() * 0.4 });
+          fx.puff(_p, _vel.copy(_dir).multiplyScalar(speed).setY(_dir.y * speed + 0.3), { life: 1.3 + 0.35 * mm + rand() * 1.2, size0: size, size1: size * (1.6 + rand() * 0.6), alpha, drag: 0.7, rise: 0.25 + rand() * 0.45, deep });
         } else {
-          nose.push({ x: _p.x, y: _p.y, z: _p.z, size, alpha, rot: p.phase + t * p.turn });
+          nose.push({ x: _p.x, y: _p.y, z: _p.z, size: size * swell, alpha, rot: p.phase + t * p.turn, soot: 0, wear: 0, deep });
         }
       }
       if (lets) st.gone = true;
