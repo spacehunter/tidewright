@@ -831,7 +831,7 @@ function titleView() {
   const wide = wideQuery.matches;
   const portrait = window.innerHeight > window.innerWidth;
   const drift = Math.sin(now * 0.11);
-  if (portrait) return { pos: V3(1.2 + drift * 1.4, 8.4, 33), look: V3(0, 5.3, 0), fov: 46 };
+  if (portrait) return { pos: V3(1.2 + drift * 1.4, 9.2, 38), look: V3(0, 4.3, 0), fov: 46 };
   return { pos: V3((wide ? -7.5 : 0) + drift * 1.6, 7.2, 29), look: V3(wide ? -5.2 : 0, 5.0, 0), fov: 34 };
 }
 function applyCamera(dt) {
@@ -1367,7 +1367,8 @@ async function night({ from, to, storm: kind }, lines = []) {
   const cells = [];
   for (let i = 0; i < START_CELLS; i++) if (to.snow[i] > base[i]) cells.push(i);
   const drift = kind.includes('WW') ? 1 : kind.includes('EW') ? -1 : 0;
-  if (radio && (cells.length || said.k < 0)) speak([radio]);
+  // the radio comes in with the storm, after whoever is still speaking
+  if (radio) { if (said.k >= 0) said.lines.push(radio); else speak([radio]); }
   if (cells.length) {
     storm.begin(cells, drift, kind === 'A' ? 1 : 0.6);
     audio.play('wind', 2.4, 0.7);
@@ -1386,7 +1387,7 @@ async function night({ from, to, storm: kind }, lines = []) {
     await wait(0.8);
   }
   // the lines get their time, unless the night is hurried
-  for (let k = 0; k < 60 && said.k >= 0 && hurry === 1; k++) await wait(0.1);
+  for (let k = 0; k < 110 && said.k >= 0 && hurry === 1; k++) await wait(0.1);
   story.skip();
   world.setSnow(to.snow);
   audio.play('wind', 1, 2);
@@ -1980,6 +1981,20 @@ window.__pk = {
   title: TITLE,
   paused: () => game.paused,
   settled: () => cameraDriver === null,
+  // put a saved season on the mountain as it stands (the recorder cuts from dawn to dawn with it)
+  load: (text) => {
+    const S = Season.deserialize(text, specFor);
+    if (!S) return false;
+    game.practice = null;
+    game.S = S;
+    game.notePage = '';
+    $('summary').classList.remove('show');
+    $('intro').classList.remove('show');
+    $('result').className = '';
+    showCard(null);
+    enterDawn();
+    return true;
+  },
   winters: WINTER_COUNT,
   capture: CAPTURE,
   saveKey: SAVE_KEY,

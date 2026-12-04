@@ -160,6 +160,12 @@ for (const [w, h] of sizes) {
     await p.enter('continue');
     await p.shot('11-race-day');
     await p.context.close();
+    // and the race itself: the day's result, with the racers out
+    const q = await open(w, h, savedAt(10, 'planner2', { noon: true }));
+    await q.enter('continue');
+    await q.step(7);
+    await q.shot('11b-race-result');
+    await q.context.close();
   }
   if (want('thaw')) {
     const p = await open(w, h, savedAt(12, 'planner2'));

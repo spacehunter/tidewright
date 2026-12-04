@@ -2,7 +2,7 @@
 
 Avalanche control as a turn-based puzzle with no dice: each dawn you get three charges to decide what the mountain will do at noon, and tonight's storm is already on the forecast. An entry for OpenGame Game Jam #1. The design is [docs/powder_keg_deep_dive.html](docs/powder_keg_deep_dive.html); the build plan is [docs/PLAN.md](docs/PLAN.md).
 
-Two things are in this repository: the game, whole seasons on a 3D mountain, in `avalanche/` (see [below](#the-game-a-whole-season-on-the-mountain)), and the flat prototype the rules were first played on, at the root. What the bots say about the game's depth is in [docs/PHASE2_RESULTS.md](docs/PHASE2_RESULTS.md).
+Two things are in this repository: the game, whole seasons on a 3D mountain, in `avalanche/` (see [below](#the-game-a-whole-season-on-the-mountain)), and the flat prototype the rules were first played on, at the root. What the bots say about the game's depth is in [docs/PHASE2_RESULTS.md](docs/PHASE2_RESULTS.md); how the look, sound and story pass was checked is in [docs/PHASE3_RESULTS.md](docs/PHASE3_RESULTS.md); everything that ships and its licence is in [docs/LICENSES.md](docs/LICENSES.md).
 
 ## The flat prototype
 
@@ -66,14 +66,14 @@ node test/e2e/play.mjs   # plays the whole page by taps in headless Chromium (ne
 
 ## The game: a whole season on the mountain
 
-`avalanche/` is Powder Keg as it will be played: the whole season on a low-poly three.js mountain, with sound made in the browser. Phases 1 and 2 of the build plan in [docs/PLAN.md](docs/PLAN.md) are in it. Every slide comes from `src/rules.js`, and every step from dawn to dawn from `src/season.js`.
+`avalanche/` is Powder Keg as it will be played: the whole season on a low-poly three.js mountain, with sound and music made in the browser. Phases 1 to 3 of the build plan in [docs/PLAN.md](docs/PLAN.md) are in it. Every slide comes from `src/rules.js`, and every step from dawn to dawn from `src/season.js`.
 
 ```
 npx serve .                                 # then open /avalanche/
 node tools/make-avalanche-standalone.js     # writes dist/powder-keg-avalanche.html, everything in one file
 ```
 
-**The season.** Twelve dawns. In the first season Dawn 1, 2 and 3 are fixed boards with coaching and can be played again; from Dawn 3 the mountain carries over: a fired charge and a pressed Noon stand. A slide into the lodge ends the season at once; otherwise it ends after Dawn 12 with a summary. The season is saved in localStorage after every charge, Noon and night, and nothing else is stored. Where the page may not store anything (a sandboxed frame, storage switched off) the season lasts as long as the page, and the first screen says so.
+**The season.** Twelve dawns. In the first season Dawn 1, 2 and 3 are fixed boards with coaching and can be played again; from Dawn 3 the mountain carries over: a fired charge and a pressed Noon stand. A slide into the lodge ends the season at once; otherwise it ends after Dawn 12 with a summary. The season is saved in localStorage after every charge, Noon and night; the only other thing kept is the sound settings (levels, mute, story notes). Where the page may not store anything (a sandboxed frame, storage switched off) the season lasts as long as the page, and the first screen says so.
 
 **A dawn.** Preview a slide, fire up to three charges, press Noon, watch the red come down, read the result (runs opened, income, damage, and what the dawn could have paid), then night falls, old debris sinks, the storm loads the cells it was forecast for, and the next dawn comes up. Snowflakes on the slope mark tonight's storm. **Noon view** shows what noon does as the mountain stands. **Tomorrow** shows the dawn you would wake to if you pressed Noon now.
 
@@ -94,15 +94,29 @@ These three extras are the ones that passed the model check; the cold snap and t
 
 **Seeds.** Besides the first season there are 80 winters, each drawn from a seed (`src/generator.js`): the mountain is kept from Dawn 1, there is no coaching, and race day, the dump and the thaw fall on different dawns. Type a seed on the first screen (a number from 1 to 80; anything else is turned into one) and Play; the seed is shown beside the dawn's number and on the summary, so a winter can be played again or shared by typing it. The field offers the seed of the day, which is the same for everyone on that date without any server. Every winter in the list passed the same checks as the first season: the planning bot keeps the lodge, firing nothing does not get you through, and the search found its best line and proved nothing banks more.
 
+**The place.** The Kegelalp is a three-run resort in a cirque under the Keg. The light is the clock: at first light the sun touches only the crest and the valley is in blue shade, and the edge of the sunlight comes down the mountain with every charge until noon fills the bowl; dusk takes it away again and the night is lit by the moon and the lodge's windows. The protection forest (the Bannwald) stands above the lodge and leaves stumps where a slide goes through it. When the resort opens after noon, skiers come down the runs that opened and ride the chairs back up, and nobody is on a run that is buried: the day's result is on the mountain as well as on the card. At night the snowcat grooms the pistes, which is why debris on them is gone by morning.
+
+**The weather is seen coming.** Tonight's storm stands behind the rim of the cirque on the side it will come from (a west wind over the west wall, a ridge storm along the crest, snow on the Face straight above the summit, a low storm as fog in the valley), and a windy forecast already pulls spindrift off the crest at dawn. It comes nearer with every charge and is overhead by night. The thaw has its haze, wet cracked slabs and drips; race day has gates from its notice on, then a finish arch, bunting, a crowd with cowbells and racers through the gates.
+
+**Told apart without colour.** Settled snow is the bare slope; loaded snow is a smooth amber slab with wind ripples; primed snow is a thicker red slab broken into plates, with a crack across it that breathes. In a thaw the amber is cracked and streaked too. How to play (title screen and pause menu) shows the three.
+
+**The story** is told in single lines at the edges of play and never stops it. A page of Anselm's notebook comes up with each dawn of the first season (it goes away with the first charge, a tap off the slope, Escape, or after a few seconds); as night falls Ines says a word about the day's takings, Tobi speaks when the lift is hurt, and the radio reads tonight's forecast (a tap or Enter hurries the night and skips them). Anselm's notes shrink to a few words once half of his grandfather's forest is gone. A season ends one of two ways: the lodge stands, and the last page of the notebook is blank for Mara to sign under the medal; or the lodge is lost and the notebook stops at that dawn. The lines are in `src/story.js`; every name, and the working title, are in `src/names.js`. Story notes can be switched off in Settings.
+
+**Sound and music** are synthesised in the browser (`avalanche/src/audio.js`, `avalanche/src/music.js`): nothing sounds before the first input. The music is sparse at dawn, thins to one held tone when Noon is pressed, is silent for the slide, and comes back warm when the runs open; the night, the title and the two endings have their own. Sound and music have separate levels (Settings), and M mutes everything.
+
 | | Touch | Mouse | Keyboard |
 | --- | --- | --- | --- |
 | Preview a slide | tap a cell | point at it | arrows (or WASD) move a frame over the slope |
 | Fire | tap it again | click | Enter or Space |
 | Noon | Noon button | Noon button | N |
 | Noon view, Tomorrow | buttons | buttons | V, T (Esc leaves) |
-| Sound, restart | buttons, top right | buttons | M, R (R is Retry on a teaching or practice dawn) |
-| A winter by its seed | tap the field, type, Play | click the field, type, Play | S, type, Enter |
-| At the summary | Play again, Another winter, Replay | the same buttons | Enter, W, P |
+| Pause and settings | menu button, top right | menu button | Esc or P (Esc again resumes) |
+| Sound | speaker button; levels in Settings | the same | M; arrows on a level |
+| Retry, restart | Retry; Restart season in the pause menu | the same | R (Retry on a teaching or practice dawn) |
+| How to play | title screen, pause menu | the same | H |
+| A winter by its seed | tap the field, type, Play (title screen or pause menu) | click the field, type, Play | S, type, Enter |
+| Hurry the night | tap | click | Enter |
+| At the summary | Play again, Another winter, Replay, Credits | the same buttons | Enter, W, P |
 
 A wide window gets a console down its left side and the mountain in the rest; a phone in portrait gets text above and controls below.
 
@@ -117,27 +131,38 @@ A wide window gets a console down its left side and the mountain in the rest; a 
 | `src/solver.js` | Full search of a dawn, the bots, and the whole-season search with a bound (`bestSeason`). |
 | `src/score.js` | What a dawn could pay, a dawn's worth over two days, the medal, the dawn furthest from the best. |
 | `src/coach.js` | The coaching of the three teaching dawns and their goals, and the line each dawn opens with. Pure. |
-| `avalanche/src/main.js` | The page: input, the dawn, noon staged at the lift or the lodge, result, night, summary, seeds, practice. |
+| `src/names.js` | The working title and every name (the resort, the peak, the forest, the four people), in one place. |
+| `src/story.js` | The story's lines: the notebook's page for a dawn, the evening's lines, the two endings. Pure. |
+| `avalanche/src/main.js` | The page: title screen, input, the dawn, noon staged at the lift or the lodge, result, night, summary, seeds, practice, pause and settings, credits. |
 | `avalanche/src/terrain.js` | The shape of the mountain: board coordinates to world positions. |
-| `avalanche/src/world.js` | Terrain, the twenty snow slabs (and their look in a thaw), pistes, race gates, forest, lodge, the lift, sky and light round the clock. |
+| `avalanche/src/kit.js` | Shared tools: repeatable random numbers, joining shapes, and the edge of the sunlight that every lit material follows. |
+| `avalanche/src/world.js` | Terrain, the twenty snow slabs (their three surfaces, and their look in a thaw), pistes, the forest, the lift, and the light round the clock. |
+| `avalanche/src/sky.js` | The sky dome, sun and moon, stars, the far ranges, and tonight's storm on the rim of the cirque. |
+| `avalanche/src/resort.js` | The lodge, the valley's huts, the patrol hut and the patroller, the snowcat, skiers and lift riders, race day's gates, finish and crowd. |
+| `avalanche/src/spray.js` | Fine snow in the air: a charge's fan, a slide's spray, spindrift off the crest. |
 | `avalanche/src/slideplan.js` | Turns a slide's log from the rules into timings and a path and resting place for every share of its snow. Pure, tested. |
 | `avalanche/src/snowmass.js` | The snow that has left its slab, as one surface: it flows, heaps up and lies as debris. |
 | `avalanche/src/slidefx.js` | Draws a plan: the snow mass, the clods on it, the lit powder cloud. |
 | `avalanche/src/storm.js` | The forecast marks and the night's snowfall. |
 | `avalanche/src/preview.js` | The fan, sizes, stop bars and warning ring of a preview; the keyboard's cursor; the coach's mark. |
-| `avalanche/src/audio.js` | Every sound, synthesised with WebAudio; can render a performance offline. |
+| `avalanche/src/audio.js` | Every sound, synthesised with WebAudio, with separate sound and music levels; can render a performance offline. |
+| `avalanche/src/music.js` | The music's notes for each part of the day. Pure. |
 | `tools/verify-winters.js` | Solves the first season and the winters and writes the list and the best lines. |
-| `tools/record-season.mjs` | Records the end of a season as a video with sound. |
+| `tools/record-season.mjs` | Records the season's key moments as a video with sound, by taps or by mouse. |
+| `tools/shots.mjs` | Stills of the key moments at any window size, from this checkout or an earlier one, for comparing. |
+| `tools/audio-check.mjs` | Renders every sound and every part of the music and measures its level. |
 | `vendor/three/` | three.js 0.184 (minified ES modules) and its MIT licence. |
+| `vendor/fonts/` | Barlow Condensed and Caveat (Latin subsets) and their SIL Open Font Licences. |
 
 Tests:
 
 ```
-npm test                         # rules, document, season, extras, scoring and seeds, coach, the drawn plans
+npm test                         # rules, document, season, extras, scoring and seeds, coach, story, music, the drawn plans
 npm run bots:season              # the bot table: phase 1's season and seeds, the first season, the winters
 npm run model-check              # 480 seasons with and without each extra (a few minutes)
 npm run winters -- --count 80    # solve winters and write the list (seeds already solved are kept)
 npm run e2e:season               # bots play whole seasons through the page (needs Playwright)
+node tools/audio-check.mjs       # every sound and the music rendered and measured (needs Playwright)
 ```
 
 - `test/rules.test.js` checks each rule sentence, the thaw and race day among them, and compares 250 random dawns with the checked model.
@@ -145,9 +170,11 @@ npm run e2e:season               # bots play whole seasons through the page (nee
 - `test/extras.test.js` covers seeded seasons, race day and the thaw as a season plays them, and the whole-season search against a walk of every line.
 - `test/score.test.js` covers the medals, the dawn's best, the dawn furthest from the best, practice dawns, typed seeds, and replays the solved best line of the first season and of every winter in the list.
 - `test/coach.test.js` follows the coach tap by tap, by touch, mouse and keys, checks the goals, and that each idea of a season is said on its dawn.
+- `test/story.test.js` checks that the notebook has a page for every dawn, that no line is long, that the notes shrink when the forest goes, who speaks each evening, the two endings, and that the title and names are spelled out in `src/names.js` only.
+- `test/music.test.js` checks the music's notes: the key, the motif, sparse dawns, the same notes for the same seed.
 - `test/avalanche-plan.test.js` walks every way Dawn 3 can be played and checks the drawn plan against the rules.
 - `test/model-check.js` is the bot check an extra has to pass before it is in the game.
-- `test/e2e/season.mjs` plays whole seasons through the real page: the first season and two winters, each by taps at 390x844 and by mouse and by keyboard at 1280x720, then the solver's best line (gold, a perfect season), the today-only player (bronze) and players who lose the lodge (no medal). After every charge, Noon and night the page's season, every slide's size in every cell and what is drawn are compared with `src/season.js` run alongside. It covers a seed typed in, the marks of race day, the dump and the thaw, a teaching dawn played again, reloads in mid-season, mute, restart, Play again, Another winter, the practice replay, the layout at 360x640, 430x932, 1920x1080 and 3440x1440, a live resize in mid-slide, the console, the frame rate through the biggest noon slide and the time to the first frame. `--software` runs it on software GL, `--file` on the single-file build, `--only first,winters,grades,layout,resize,fps` picks parts.
+- `test/e2e/season.mjs` plays whole seasons through the real page: the first season and two winters, each by taps at 390x844 and by mouse and by keyboard at 1280x720, then the solver's best line (gold, a perfect season), the today-only player (bronze) and players who lose the lodge (no medal). After every charge, Noon and night the page's season, every slide's size in every cell and what is drawn are compared with `src/season.js` run alongside. It covers the title screen, the notebook's page at each dawn and the evening's lines in each night (shown, and skipped), skiers on exactly the runs that opened, the pause menu and its settings (the clock stands, both levels move and are kept), How to play and Credits, both endings, a seed typed in on the title screen and from the pause menu, the marks of race day, the dump and the thaw, a teaching dawn played again, reloads in mid-season, the title screen and Continue in mid-season, mute, restart, Play again, Another winter, the practice replay, the layout at 360x640, 430x932, 1920x1080 and 3440x1440, a live resize in mid-slide, the console, the frame rate through the biggest noon slide and the time to the first frame. `--software` runs it on software GL, `--file` on the single-file build, `--only first,winters,grades,menus,layout,resize,fps` picks parts.
 
 Choices made where the deep dive leaves a gap:
 
@@ -163,4 +190,11 @@ Choices made where the deep dive leaves a gap:
 - **Play again plays the same season again from Dawn 1** (in the first season, teaching dawns included); **Another winter** goes to the first screen with a seed in the field.
 - **The night can be hurried** with a tap or Enter. Noon cannot.
 - The result card says when a lost lodge was already lost the day before (no plan of that morning could have saved it), as the flat prototype does.
+- **The story never takes the controls.** The deep dive asks for a small story told through play; here every line is a strip or a caption that play goes on underneath, and the beginning is the first page of the notebook over Dawn 1, not a screen before it.
+- **Characters are heard, not drawn.** Anselm is his handwriting on a notebook page, Ines and Tobi a name over a line, the forecast a radio with its light on. The only figure is the patroller in her red jacket by the patrol hut on the crest.
+- **Seeded winters have one line of story** (on their first morning) and the evening's lines; the notebook's teaching pages belong to the first season.
+- **The cold snap's dawn and the exploder's dawn**, which phase 2 dropped, have notebook pages about the wind and about two storms instead.
+- **The sound settings are stored** beside the season (a second localStorage key), so a muted game stays muted.
+- **The pause menu replaces the restart button** in the corner; R still asks to restart from the keyboard.
+- **All art is code**: geometry, a few small canvas textures and CSS. No image files ship and no image model was used for the game.
 

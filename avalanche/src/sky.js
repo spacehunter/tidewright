@@ -283,7 +283,7 @@ export function createSky(scene) {
       // It stands behind the rim of the cirque and comes over it: nearer, higher, darker.
       // A low storm stays down in the valley and creeps up the runs as fog.
       const near = Math.pow(s, 1.2);
-      const dist = f.low ? lerp(44, 17, near) : lerp(50, 21, near);
+      const dist = f.low ? lerp(44, 17, near) : lerp(34, 13, near);
       const base = f.low ? lerp(-3, 0.5, near) : lerp(5.5, 11.5, near);
       const tall = (f.low ? 4 : 8.5) * f.tall * (0.5 + 0.75 * s);
       const span = f.wide * (0.75 + 0.45 * s);

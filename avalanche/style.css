@@ -30,6 +30,7 @@
   --hand: "PK Hand", "Segoe Print", "Bradley Hand", cursive;
   --night: 18, 23, 54;
   --panel: rgba(18, 23, 54, 0.9);
+  --card: rgba(18, 23, 54, 0.965);
   --edge: rgba(214, 226, 255, 0.24);
   --ink: #171c40;
   --pale: #e6ecff;
@@ -348,7 +349,7 @@ body.cinema #bar button, body.intro #bar button, body.over #bar button { pointer
 
 /* ---- panels: the day's result and every card ------------------------------------------------ */
 #result, .card {
-  background: var(--panel);
+  background: var(--card);
   border: 1px solid var(--edge);
   box-shadow: 0 0.6em 2em rgba(0, 0, 20, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
@@ -470,7 +471,7 @@ body.cinema #bar button, body.intro #bar button, body.over #bar button { pointer
   flex-direction: column;
   justify-content: space-between;
   padding: calc(env(safe-area-inset-top, 0px) + 3.6em) 1.1em calc(env(safe-area-inset-bottom, 0px) + 1em);
-  background: linear-gradient(rgba(var(--night), 0.62), rgba(var(--night), 0) 34%, rgba(var(--night), 0) 46%, rgba(var(--night), 0.9) 78%);
+  background: linear-gradient(rgba(var(--night), 0.62), rgba(var(--night), 0) 34%, rgba(var(--night), 0) 58%, rgba(var(--night), 0.88) 80%);
   opacity: 0;
   visibility: hidden;
   pointer-events: none; /* as it fades out it must not take the first taps on the mountain */

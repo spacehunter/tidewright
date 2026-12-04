@@ -106,7 +106,7 @@ export function createResort(scene, world) {
       tex.colorSpace = THREE.SRGBColorSpace;
       return tex;
     })();
-    const pool = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 2.6), new THREE.MeshBasicMaterial({ map: glowTex, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
+    const pool = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 3.2), new THREE.MeshBasicMaterial({ map: glowTex, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
     surfNormal(u, v + 0.3, _n);
     pool.position.copy(surf(u, v + 0.42, _p)).addScaledVector(_n, 0.07);
     pool.lookAt(_p.copy(pool.position).add(_n));
@@ -217,11 +217,18 @@ export function createResort(scene, world) {
         { geo: box(0.05, 0.06, 0.05), matrix: place(0, 0.57, 0.1), color: 0xffa726 },
       ];
       const cat = new THREE.Mesh(mergeParts(p), lambert({ vertexColors: true }));
-      const at = surf(3.82, 7.7, V3());
-      cat.position.copy(at);
-      cat.rotation.y = 0.5;
       cat.castShadow = true;
       scene.add(cat);
+      // its headlights: a pool of light thrown ahead of it at night
+      const beam = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 2.6), new THREE.MeshBasicMaterial({ map: resort.glowTex, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
+      beam.renderOrder = 3;
+      scene.add(beam);
+      // At night it grooms: out from the valley station, up the Green run and back, then the
+      // Blue, then the Black (the rules clear the pistes overnight). By day it is parked.
+      const route = [[3.82, 7.7], [2.2, 8.75], [0.5, 8.7], [0.5, 5.3], [0.5, 8.7], [3.5, 8.85], [3.5, 5.3], [3.5, 8.85], [4.5, 8.9], [4.5, 5.3], [4.5, 8.9], [3.82, 7.7]];
+      const lens = route.slice(1).map((q, k) => Math.hypot(q[0] - route[k][0], q[1] - route[k][1]));
+      const total = lens.reduce((a, b) => a + b, 0);
+      resort.cat = { mesh: cat, beam, route, lens, total, s: 0, out: false };
     }
     // lamps: by the valley station, at the patrol hut and at each hut's door
     for (const [u, v, size] of [[3.1, 8.05, 2.6], [1.02, -0.7, 1.5], [-0.75, 8.55, 1.6], [5.85, 8.7, 1.6], [0.35, 10.5, 1.5], [4.6, 10.8, 1.5]]) {
@@ -401,9 +408,43 @@ export function createResort(scene, world) {
     const lit = lerp(1.5, 0.75, Math.max(0, day));
     lodge.windows.material.color.setRGB(1, 0.82, 0.48).multiplyScalar(lit * (1 - lodge.wreck));
     const dim = clamp01(1 - Math.max(0, day) * 1.6); // how much the lamps count against the daylight
-    lodge.pool.material.opacity = (0.16 + 0.5 * world.dark) * dim * (1 - lodge.wreck);
+    lodge.pool.material.opacity = (0.2 + 0.62 * world.dark) * dim * (1 - lodge.wreck);
     litMat.color.setRGB(1, 0.82, 0.48).multiplyScalar(lit);
     for (const lamp of lamps) lamp.material.opacity = (0.1 + 0.45 * world.dark) * dim;
+
+    // the snowcat: out on the pistes while it is dark, parked by the valley station otherwise
+    {
+      const cat = resort.cat;
+      const night = world.dark > 0.6 && !lodge.wrecked;
+      if (night && !cat.out) { cat.out = true; cat.s = 0; }
+      if (!night && cat.out && world.dark < 0.2) { cat.out = false; cat.s = 0; }
+      if (cat.out) cat.s = Math.min(cat.total, cat.s + dt * 1.25);
+      let k = 0;
+      let left = cat.s;
+      while (k < cat.lens.length - 1 && left > cat.lens[k]) { left -= cat.lens[k]; k++; }
+      const f = cat.lens[k] ? Math.min(1, left / cat.lens[k]) : 0;
+      const u = lerp(cat.route[k][0], cat.route[k + 1][0], f);
+      const v = lerp(cat.route[k][1], cat.route[k + 1][1], f);
+      surf(u, v, _a);
+      surfNormal(u, v, _n);
+      // it faces the way it is going; parked, it faces the valley
+      const du = cat.out && cat.s < cat.total ? cat.route[k + 1][0] - cat.route[k][0] : 0.4;
+      const dv = cat.out && cat.s < cat.total ? cat.route[k + 1][1] - cat.route[k][1] : 0.9;
+      surf(u + du * 0.05, v + dv * 0.05, _b).sub(_a).normalize();
+      _q.setFromUnitVectors(UP, _n);
+      _f.copy(_b).projectOnPlane(_n).normalize();
+      _g.set(0, 0, 1).applyQuaternion(_q);
+      _q2.setFromAxisAngle(_n, Math.atan2(_p.crossVectors(_g, _f).dot(_n), _g.dot(_f)));
+      _q.premultiply(_q2);
+      cat.mesh.position.copy(_a);
+      cat.mesh.quaternion.copy(_q);
+      cat.beam.material.opacity = cat.out && cat.s < cat.total ? 0.5 * world.dark : 0;
+      if (cat.beam.material.opacity > 0) {
+        cat.beam.position.copy(_a).addScaledVector(_f, 1.5).addScaledVector(_n, 0.08);
+        cat.beam.quaternion.copy(_q);
+        cat.beam.rotateX(-Math.PI / 2);
+      }
+    }
 
     // smoke: each lump rises from the chimney, grows, drifts with the wind and is gone
     const smoking = !lodge.wrecked;
