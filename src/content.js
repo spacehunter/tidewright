@@ -58,15 +58,20 @@ export const RUN = {
 // The first season of the game: twelve dawns. Dawn 1 and Dawn 2 are fixed boards;
 // Dawn 3 is fixed too, and from it the mountain carries over to Dawn 12.
 // storms[d] lands on the night after Dawn d; weather[d] is Dawn d's (see season.js).
-// These storms are the ones season 18 of the checked model drew.
+// The season has an arc, each idea on a dawn of its own: the forecast at Dawn 3, storms
+// from one side or one height at 4 and 5, two at once from Dawn 6, race day at 10 (on the
+// notice board from 8, with a west wind on its eve), the dump before 11, the thaw at 12.
+// The storms were picked from 400 candidate winters with this shape (docs/PHASE2_RESULTS.md):
+// the planning bot keeps the lodge, the bots that look at today only bank far less, and the
+// season is solved from end to end: the best any line can bank is $110k of $112k.
 export const FIRST_SEASON = {
   id: 0,
   boards: TEACHING.map((dawn) => dawn.rows),
   retry: 3,
-  storms: ['', '', '', 'WW', 'RG', 'A', 'RG', 'A', 'WW+CF', 'LO', 'EW+LO', 'WW', ''],
-  weather: ['', 'sun', 'sun', 'sun', 'sun', 'sun', 'sun', 'sun', 'sun', 'sun', 'sun', 'sun', 'sun'],
-  race: 0,
-  best: 106,
+  storms: ['', '', '', 'WW', 'RG', 'LO', 'EW+CF', 'WW+LO', 'CF+RG', 'WW', 'A', 'RG', ''],
+  weather: ['', 'sun', 'sun', 'sun', 'sun', 'sun', 'sun', 'sun', 'sun', 'sun', 'sun', 'sun', 'thaw'],
+  race: 10,
+  best: 110,
 };
 
 export const teachingState = (dawn) => stateFromRows(dawn.rows);

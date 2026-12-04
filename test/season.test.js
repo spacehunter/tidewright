@@ -1,7 +1,8 @@
-// The season: twelve dawns on the checked model's season 18. What each kind of
-// player makes of it, that planning beats greed by a wide margin, that every
-// slide along the way can be drawn as the rules decided it, and that a season
-// saves and loads without changing.
+// The season: twelve dawns. First the season phase 1 had (the checked model's season 18,
+// every day a sun day), which the deep dive's worked dawns belong to; then the first season
+// of the game with its race day, dump and thaw: what each kind of player makes of it, that
+// every slide along the way can be drawn as the rules decided it, and that a season saves
+// and loads without changing.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -9,61 +10,55 @@ import { FULL_DAY, RULES, cellIndex as cell, cellName, cloneState, stateKey } fr
 import { FIRST_SEASON, TEACHING, RUN, teachingState, runStartState, stormShort, stormWords } from '../src/content.js';
 import { modelStorms, phase1Season } from './helpers/phase1.js';
 import * as Season from '../src/season.js';
+import { grade } from '../src/score.js';
 import { playSeason, shotsFor } from './helpers/players.js';
 import { checkPlan } from './helpers/plan-check.js';
 
 const incomes = (S) => S.log.map((d) => d.income);
 
-test('the storms are the ones the checked model drew for season 18', () => {
-  const S = Season.newSeason();
-  assert.deepEqual(FIRST_SEASON.storms, ['', '', '', ...modelStorms(18), '']);
-  assert.deepEqual(phase1Season(18).storms, FIRST_SEASON.storms);
+const P1 = phase1Season(18);
+
+test('phase 1\'s season: the storms are the ones the checked model drew for season 18', () => {
+  const S = Season.newSeason(P1);
+  assert.deepEqual(P1.storms, ['', '', '', ...modelStorms(18), '']);
   assert.equal(Season.DAWNS, 12);
-  assert.equal(Season.possibleOf(FIRST_SEASON), 108);
+  assert.equal(Season.possibleOf(P1), 108);
   assert.equal(Season.stormAfter(S, 1), '');
   assert.equal(Season.stormAfter(S, 3), 'WW');
   assert.equal(Season.stormAfter(S, 8), 'WW+CF');
   assert.equal(Season.stormAfter(S, 12), '');
   assert.deepEqual([1, 2, 3, 4].map((d) => Season.isTeaching(S, d)), [true, true, true, false]);
   assert.deepEqual([1, 2, 3, 11, 12].map((d) => Season.carriesOver(S, d)), [false, false, true, true, false]);
-  for (const kind of FIRST_SEASON.storms.filter(Boolean)) { assert.ok(stormShort(kind).length > 3); assert.ok(stormWords(kind).length > 8); }
 });
 
-test('the planner banks $101k of $108k and keeps the lodge; the greedy player banks $65k', () => {
-  const planner = playSeason('planner2');
-  const greedy = playSeason('greedy');
+test('phase 1\'s season: the planner banks $101k of $108k and keeps the lodge; the preview-follower banks $65k', () => {
+  const planner = playSeason('planner2', P1);
+  const greedy = playSeason('greedy', P1);
   assert.deepEqual(incomes(planner), [9, 9, 9, 9, 9, 9, 9, 4, 9, 9, 7, 9]);
   assert.equal(planner.bank, 101);
   assert.equal(Season.summary(planner).lodgeStands, true);
   assert.deepEqual(incomes(greedy), [9, 9, 9, 9, 9, 0, 0, 9, 2, 9, 0, 0]);
   assert.equal(greedy.bank, 65);
-  // over the nine dawns after the fixed ones, where the two can differ: $74k against $38k
-  const free = (S) => S.log.filter((d) => d.dawn > 3).reduce((sum, d) => sum + d.income, 0);
-  assert.equal(free(planner), 74);
-  assert.equal(free(greedy), 38);
-  assert.ok(free(planner) >= 1.9 * free(greedy), 'planning beats greed by a wide margin');
-});
-
-test('the model\'s own figures: $83k and $47k over the ten dawns from Dawn 3', () => {
+  // the model's own figures: $83k and $47k over the ten dawns from Dawn 3
   const from3 = (S) => S.log.filter((d) => d.dawn >= 3).reduce((sum, d) => sum + d.income, 0);
-  assert.equal(from3(playSeason('planner2')), 83);
-  assert.equal(from3(playSeason('greedy')), 47);
+  assert.equal(from3(planner), 83);
+  assert.equal(from3(greedy), 47);
 });
 
-test('careless players lose the lodge: solving only today at Dawn 9, firing nothing at Dawn 8', () => {
-  const today = Season.summary(playSeason('planner'));
+test('phase 1\'s season: careless players lose the lodge: solving only today at Dawn 9, firing nothing at Dawn 8', () => {
+  const today = Season.summary(playSeason('planner', P1));
   assert.deepEqual([today.lodgeStands, today.lostAt, today.bank], [false, 9, 65]);
-  const idle = Season.summary(playSeason('idle'));
+  const idle = Season.summary(playSeason('idle', P1));
   assert.deepEqual([idle.lodgeStands, idle.lostAt, idle.bank], [false, 8, 24]);
-  const top = Season.summary(playSeason('topdown'));
+  const top = Season.summary(playSeason('topdown', P1));
   assert.deepEqual([top.lodgeStands, top.lostAt], [false, 9]);
-  assert.equal(Season.summary(playSeason('undercut')).bank, 42);
+  assert.equal(Season.summary(playSeason('undercut', P1)).bank, 42);
   assert.equal(idle.played, 8);
   assert.equal(idle.days[7].lodgeLost, true);
 });
 
-test('careful play reaches the document\'s Dawn 8 board', () => {
-  const S = Season.newSeason();
+test('phase 1\'s season: careful play reaches the document\'s Dawn 8 board', () => {
+  const S = Season.newSeason(P1);
   while (S.dawn < 8) {
     for (const i of shotsFor('planner2', S)) Season.fire(S, i);
     Season.pressNoon(S);
@@ -77,6 +72,52 @@ test('careful play reaches the document\'s Dawn 8 board', () => {
   assert.equal(Season.stormAfter(S, 9), RUN.storms[1]);
 });
 
+test('the first season has an arc: one-sided storms, then two at once, race day, the dump, the thaw', () => {
+  const S = Season.newSeason();
+  assert.equal(S.spec, FIRST_SEASON);
+  assert.deepEqual(FIRST_SEASON.storms, ['', '', '', 'WW', 'RG', 'LO', 'EW+CF', 'WW+LO', 'CF+RG', 'WW', 'A', 'RG', '']);
+  assert.equal(Season.possibleOf(FIRST_SEASON), 112, 'twelve days at $9k and Black twice over on race day');
+  assert.deepEqual([3, 4, 5].map((d) => Season.stormAfter(S, d).includes('+')), [false, false, false]);
+  assert.deepEqual([6, 7, 8].map((d) => Season.stormAfter(S, d).includes('+')), [true, true, true]);
+  assert.deepEqual([7, 8, 9, 10, 11].map((d) => Season.raceIn(S, d)), [-1, 2, 1, 0, -1], 'race day is on the notice board from Dawn 8');
+  assert.equal(Season.stormAfter(S, 9), 'WW', 'a west wind loads the Horn on the eve of the race');
+  assert.equal(Season.stormAfter(S, 10), 'A', 'the dump is forecast on race day');
+  assert.deepEqual([11, 12].map((d) => Season.weatherAt(S, d)), ['sun', 'thaw']);
+  assert.equal(Season.context({ ...S, dawn: 11 }).nextWeather, 'thaw', 'the thaw is forecast the day before');
+  for (const kind of FIRST_SEASON.storms.filter(Boolean)) { assert.ok(stormShort(kind).length > 3); assert.ok(stormWords(kind).length > 8); }
+});
+
+test('the first season: the planner banks $105k and takes gold; the players that look at today only bank $68k', () => {
+  const planner = playSeason('planner2');
+  assert.deepEqual(incomes(planner), [9, 9, 9, 9, 9, 9, 7, 6, 9, 13, 9, 7]);
+  assert.equal(planner.bank, 105);
+  assert.deepEqual(grade(Season.summary(planner)).medal, 'gold');
+  for (const name of ['planner', 'greedy']) {
+    const S = playSeason(name);
+    assert.deepEqual(incomes(S), [9, 9, 9, 9, 9, 5, 0, 0, 0, 13, 5, 0], name);
+    assert.equal(S.bank, 68);
+    assert.equal(Season.summary(S).lodgeStands, true);
+    assert.equal(grade(Season.summary(S)).medal, 'bronze');
+  }
+  // over the nine dawns after the fixed ones, where they can differ: $78k against $41k
+  const free = (S) => S.log.filter((d) => d.dawn > 3).reduce((sum, d) => sum + d.income, 0);
+  assert.equal(free(planner), 78);
+  assert.ok(free(planner) >= 1.9 * 41, 'planning beats today-only play by a wide margin');
+});
+
+test('the first season: careless players lose the lodge at Dawn 9', () => {
+  const idle = Season.summary(playSeason('idle'));
+  assert.deepEqual([idle.lodgeStands, idle.lostAt, idle.bank, idle.played], [false, 9, 29, 9]);
+  assert.equal(idle.days[8].lodgeLost, true);
+  assert.equal(grade(idle).medal, 'none', 'a lost lodge earns no medal');
+  const under = Season.summary(playSeason('undercut'));
+  assert.deepEqual([under.lodgeStands, under.lostAt, under.bank], [false, 9, 48]);
+  const random = Season.summary(playSeason('random'));
+  assert.deepEqual([random.lodgeStands, random.lostAt, random.bank], [false, 9, 40]);
+  const top = Season.summary(playSeason('topdown'));
+  assert.deepEqual([top.lodgeStands, top.bank, grade(top).medal], [true, 47, 'none']);
+});
+
 test('every slide of every player\'s season can be drawn as the rules decided it', () => {
   let slides = 0;
   let biggest = 0;
@@ -88,7 +129,7 @@ test('every slide of every player\'s season can be drawn as the rules decided it
     });
   }
   assert.ok(slides > 150, `${slides} slides`);
-  assert.equal(biggest, 14, 'the biggest noon slide of these seasons: 14 cells, on the idle player\'s Dawn 6');
+  assert.equal(biggest, 12, 'the biggest noon slide of these seasons: 12 cells, in the thaw of the today-only players and on the idle player\'s Dawn 7');
 });
 
 test('the fixed dawns start from their boards whatever was left; from Dawn 3 the mountain carries over', () => {
@@ -154,7 +195,7 @@ test('teaching dawns can be played again; after them a fired charge and a presse
 });
 
 test('Tomorrow shows the dawn that Noon would lead to, without changing today', () => {
-  const S = Season.newSeason();
+  const S = Season.newSeason(P1);
   while (S.dawn < 8) { for (const i of shotsFor('planner2', S)) Season.fire(S, i); Season.pressNoon(S); Season.next(S); }
   const key = stateKey(S.state);
   // the tempting plan: full income today, no tomorrow after it
@@ -163,7 +204,7 @@ test('Tomorrow shows the dawn that Noon would lead to, without changing today', 
   assert.equal(tm.lodge, false);
   assert.equal(tm.income, FULL_DAY);
   assert.ok(tm.lifted.length >= 10, 'the storm lifts the east side and the Face');
-  const copy = Season.deserialize(Season.serialize(S));
+  const copy = Season.deserialize(Season.serialize(S), () => P1);
   Season.pressNoon(copy);
   Season.next(copy);
   assert.deepEqual(copy.state.snow, tm.state.snow, 'what Tomorrow showed is the dawn that comes');
@@ -174,7 +215,7 @@ test('Tomorrow shows the dawn that Noon would lead to, without changing today', 
 });
 
 test('a charge that reaches the lodge ends the season at once', () => {
-  const S = Season.newSeason();
+  const S = Season.newSeason(P1);
   while (S.dawn < 8) { for (const i of shotsFor('planner2', S)) Season.fire(S, i); Season.pressNoon(S); Season.next(S); }
   const fired = Season.fire(S, cell('C1')); // wakes the red in the Bowl: the whole west side comes down
   assert.equal(fired.log.lodge, true);
@@ -204,7 +245,7 @@ test('a season saves and loads at every step without changing', () => {
       Season.next(S);
       reload();
     }
-    assert.equal(S.bank, name === 'planner2' ? 101 : 24);
+    assert.equal(S.bank, name === 'planner2' ? 105 : 29);
   }
 });
 

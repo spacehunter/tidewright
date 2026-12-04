@@ -12,6 +12,7 @@ import { cellName, cloneState, night, stormMap } from '../src/rules.js';
 import { bots, enumerateDawn, bestDay } from '../src/solver.js';
 import { FIRST_SEASON } from '../src/content.js';
 import { generateSeason, DEFAULTS } from '../src/generator.js';
+import { winter, WINTER_COUNT } from '../src/winters.js';
 import * as Season from '../src/season.js';
 import { playSeason } from './helpers/players.js';
 import { phase1Season } from './helpers/phase1.js';
@@ -22,6 +23,7 @@ export const CONFIGS = {
   'phase1-first': { spec: () => phase1Season(18), seeds: [18] },
   'phase1-seeds': { spec: (seed) => phase1Season(seed) },
   first: { spec: () => FIRST_SEASON, seeds: [0] },
+  winters: { spec: (seed) => winter(seed), seeds: Array.from({ length: WINTER_COUNT }, (_, k) => k + 1) },
   base: { spec: (seed) => generateSeason(seed, 0, OFF) },
   thaw: { spec: (seed) => generateSeason(seed, 0, { ...OFF, thaw: true }) },
   dump: { spec: (seed) => generateSeason(seed, 0, { ...OFF, dump: true }) },
