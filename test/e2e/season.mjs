@@ -9,7 +9,8 @@
 // live resize in mid-slide, that the console stays clean, and it measures the
 // frame rate through the biggest noon slide and the time to the first frame.
 //   node test/e2e/season.mjs [--out <dir>] [--file <standalone.html>] [--url <address>] [--software]
-//                            [--only <part>] [--speed <n>]
+//                            [--only seasons,one,lodge,layout,resize,fps] [--sizes <names for fps>] [--speed <n>]
+// (`one` is the first of the seasons: the planner by taps, with every side trip)
 // Needs Playwright: set HARNESS_PLAYWRIGHT to its folder, or install `playwright`.
 
 import { createServer } from 'node:http';
@@ -714,7 +715,7 @@ const address = url || (file ? pathToFileURL(resolve(file)).href : `http://127.0
 const browser = await chromium.launch({ args: ['--mute-audio', ...(software ? [] : ['--use-angle=gl', '--enable-gpu', '--ignore-gpu-blocklist'])] });
 const results = [];
 const PARTS = [
-  ['seasons', () => playSeason(browser, address, { sizeName: 'phone-390x844', input: 'touch', bot: 'planner2', extras: { shots: true, retry: true, mute: true, confirm: true, reloadAt: 6, again: true, expect: [101, true] } }, results)],
+  ['seasons one', () => playSeason(browser, address, { sizeName: 'phone-390x844', input: 'touch', bot: 'planner2', extras: { shots: true, retry: true, mute: true, confirm: true, reloadAt: 6, again: true, expect: [101, true] } }, results)],
   ['seasons', () => playSeason(browser, address, { sizeName: 'phone-390x844', input: 'touch', bot: 'greedy', extras: { expect: [65, true] } }, results)],
   ['seasons', () => playSeason(browser, address, { sizeName: 'desktop-1280x720', input: 'mouse', bot: 'planner2', extras: { shots: true, retry: true, mute: true, confirm: true, reloadResultAt: 5, again: true, expect: [101, true] } }, results)],
   ['seasons', () => playSeason(browser, address, { sizeName: 'desktop-1280x720', input: 'mouse', bot: 'greedy', extras: { expect: [65, true] } }, results)],
@@ -729,17 +730,17 @@ const PARTS = [
   ['layout', () => layoutAt(browser, address, 'desktop-1920x1080', results)],
   ['layout', () => layoutAt(browser, address, 'ultrawide-3440x1440', results)],
   ['resize', () => resizeMidSlide(browser, address, results)],
-  ...Object.keys(SIZES).map((name) => ['fps', () => frameRate(browser, address, name, results)]),
+  ...Object.keys(SIZES).filter((name) => !arg('--sizes') || arg('--sizes').split(',').includes(name)).map((name) => ['fps', () => frameRate(browser, address, name, results)]),
 ];
 let failed = null;
 try {
-  for (const [name, run] of PARTS) if (!only || only.split(',').includes(name)) await run();
+  for (const [names, run] of PARTS) if (!only || names.split(' ').some((name) => only.split(',').includes(name))) await run();
 } catch (err) {
   failed = err;
 } finally {
   await browser.close();
   if (server) server.close();
 }
-writeFileSync(join(outDir, `results${only ? `-${only.replace(/,/g, '-')}` : ''}${software ? '-software' : ''}.json`), JSON.stringify({ address: file ? 'single file' : url ? 'link' : 'served', software, speed: SPEED, results }, null, 1));
+writeFileSync(join(outDir, `results${only ? `-${only.replace(/,/g, '-')}` : ''}${file ? '-file' : url ? '-link' : ''}${software ? '-software' : ''}.json`), JSON.stringify({ address: file ? 'single file' : url ? 'link' : 'served', software, speed: SPEED, results }, null, 1));
 if (failed) { console.error(failed); process.exit(1); }
 console.log(`all ${results.length} parts passed; screenshots and results in ${outDir}`);

@@ -11,8 +11,8 @@ import { BLOCKS_PER_CELL } from './slideplan.js';
 import { SNOW_LOOK } from './world.js';
 
 const MAX_BLOCKS = STEEP * COLS * BLOCKS_PER_CELL;
-export const MAX_PUFFS = 300; // free puffs
-export const MAX_NOSE = 90; // puffs that ride the front of a slide
+export const MAX_PUFFS = 220; // free puffs
+export const MAX_NOSE = 64; // puffs that ride the front of a slide
 
 const _p = new THREE.Vector3();
 const _n = new THREE.Vector3();
@@ -93,6 +93,8 @@ export function createSlideFx(scene, world, mass) {
   scene.add(mesh);
   for (let k = 0; k < MAX_BLOCKS; k++) mesh.setColorAt(k, _c.set(0xffffff));
 
+  // how much powder to draw, 1 for all of it: the page turns it down on a device that cannot keep up
+  fx.detail = 1;
   let used = 0; // instance slots handed out
   const active = []; // plans still moving
   fx.restingBlocks = []; // every block lying on the mountain: { cell, u, v }
@@ -192,6 +194,19 @@ export function createSlideFx(scene, world, mass) {
     if (k >= 0) active.splice(k, 1);
   };
 
+  // Draw one clod and one billow that cannot be seen (or stop doing so): the page does this once
+  // before play, so the first slide does not wait for its shaders.
+  fx.warm = (on) => {
+    mesh.count = on ? 1 : 0;
+    mesh.setMatrixAt(0, HIDDEN);
+    mesh.instanceMatrix.needsUpdate = true;
+    iPos.setXYZ(0, 0, -1000, 0);
+    iData.setXYZW(0, 1, 0, 0, 0);
+    iPos.needsUpdate = true;
+    iData.needsUpdate = true;
+    quad.instanceCount = on ? 1 : 0;
+  };
+
   // clear the clods (the night snows them in) and the powder
   fx.reset = () => {
     used = 0;
@@ -253,6 +268,7 @@ export function createSlideFx(scene, world, mass) {
         vTurn = vec2(c, s);
         mv.xy += vec2(c * position.x - s * position.y, s * position.x + c * position.y) * iData.x;
         gl_Position = projectionMatrix * mv;
+        if (vCover < 0.003) gl_Position = vec4(2.0, 2.0, 2.0, 1.0); // nothing to see: cost nothing
       }`,
     fragmentShader: `
       uniform sampler2D map;
@@ -387,7 +403,7 @@ export function createSlideFx(scene, world, mass) {
   fx.emitFromRun = (run, t, dt, rand) => {
     if (!run.moving) return;
     const plan = run.plan;
-    const rate = Math.min(30, 3 + run.mass * 8); // puffs a second
+    const rate = Math.min(18, 3 + run.mass * 6) * fx.detail; // puffs a second
     run.puffDebt += rate * dt;
     let guard = 0;
     while (run.puffDebt >= 1 && guard++ < 6) {
@@ -431,7 +447,7 @@ export function createSlideFx(scene, world, mass) {
     return m;
   });
   fx.fadeShadows = (dt) => { for (const m of shadows) if (m.visible && !m.userData.held) { m.material.opacity -= dt * 0.35; if (m.material.opacity <= 0) m.visible = false; } else m.userData.held = false; };
-  const NOSE_PUFFS = 26;
+  const NOSE_PUFFS = 18;
   fx.updateCloud = (run, t, rand) => {
     const plan = run.plan;
     // each billow of a nose: where it sits across (lat), how far back (back) and how high (h) in the cloud
@@ -451,7 +467,7 @@ export function createSlideFx(scene, world, mass) {
       const grown = Math.min(1, (t - tongue.ts[0]) / 0.7);
       st.m = Math.max(st.m || 0, m) * 0.999 + m * 0.001; // it does not thin out the moment the slide shrinks
       const mm = Math.max(m, (st.m || m) * 0.8);
-      const count = Math.min(st.puffs.length, Math.round(4 + 4.5 * mm));
+      const count = Math.min(st.puffs.length, Math.round((4 + 3.5 * mm) * (0.5 + 0.5 * fx.detail)));
       const lets = tongue.stops ? t >= plan.top[tongue.last] + plan.stopDur[tongue.last] * 0.22 : t >= tongue.tStop - 0.25;
       surf(u, v, _p);
       surf(u, v + 0.3, _dir).sub(_p).normalize();
@@ -473,7 +489,7 @@ export function createSlideFx(scene, world, mass) {
         // the cloud boils up behind the leading edge: the toe of the dense snow stays in view under it
         const vv = v - 0.22 - back + Math.sin(t * 2.6 + p.phase) * 0.07;
         surf(uu, vv, _p);
-        const size = p.size * (0.5 + 0.34 * mm) * (0.65 + 0.8 * p.back + 0.4 * p.h) * (0.4 + 0.6 * grown);
+        const size = p.size * (0.56 + 0.37 * mm) * (0.65 + 0.8 * p.back + 0.4 * p.h) * (0.4 + 0.6 * grown);
         const swell = 1 + 0.08 * Math.sin(t * 3.1 + p.phase * 2);
         _p.y += size * 0.28 + p.h * (0.15 + 0.46 * mm) * (0.4 + 0.6 * p.back) * (1 - 0.4 * Math.abs(p.lat)) * grown;
         const alpha = (0.8 + 0.16 * Math.min(1, (mm - 1) / 2)) * grown;

@@ -653,7 +653,7 @@ function stageTarget(plan, before) {
 
 // the powder that rolls on when the snow has stopped: it comes over the camera in billows
 function rollOver(from, amount) {
-  const n = Math.round(12 + 10 * amount);
+  const n = Math.round((9 + 8 * amount) * fx.detail);
   for (let k = 0; k < n; k++) {
     const f = 0.1 + 0.6 * rand();
     _p.lerpVectors(from, pose.pos, f);
@@ -672,7 +672,7 @@ const _up = V3();
 const _fwd = V3();
 function updateEngulf(dt) {
   if (engulf.rate <= 0) return;
-  engulf.debt += engulf.rate * dt;
+  engulf.debt += engulf.rate * fx.detail * dt;
   camera.matrixWorld.extractBasis(_right, _up, _fwd); // the camera looks along -_fwd
   const tan = Math.tan((camera.fov * Math.PI) / 360);
   while (engulf.debt >= 1) {
@@ -757,7 +757,7 @@ async function stageSlide(plan, run, target, { noon: isNoon }) {
     tween(0.6, (k) => { run.scale = lerp(SLOW, 1, k); });
     // the cloud swallows it
     rollOver(base, 1);
-    engulf.rate = 26;
+    engulf.rate = 20;
     await tween(0.55, (k) => setWhite(0.4 * k));
     audio.play('settle', 0.12, 3.2);
     audio.play('wind', 0.5, 0.8);
@@ -799,7 +799,7 @@ async function stageSlide(plan, run, target, { noon: isNoon }) {
     if (liftRuns) setLift(0, 1, 0.25);
     audio.play('wind', 0.15, 0.3);
     rollOver(surfLift(col + 0.5, rowOf(lastCell) + 0.6, 0.8, V3()), near ? 1 : 0.5);
-    after(0.35, () => { engulf.rate = near ? 26 : 18; });
+    after(0.35, () => { engulf.rate = near ? 20 : 14; });
     await tween(0.9, (k) => setWhite(peak * k));
     await waitSlide(run, tongue.tStop - 0.15); // the roar dies in the white
     await wait(near ? 1.25 : 0.8); // and for a moment there is nothing
@@ -1301,10 +1301,14 @@ function frame(dt, realMs) {
   if (!CAPTURE && realMs) {
     slow = slow * 0.95 + realMs * 0.05;
     cool -= 1;
-    if (slow > 24 && cool < 0 && pixelRatio > 1) {
-      pixelRatio = Math.max(1, pixelRatio - 0.25);
-      renderer.setPixelRatio(pixelRatio);
-      renderer.setSize(window.innerWidth, window.innerHeight, false);
+    if (slow > 24 && cool < 0) {
+      if (pixelRatio > 1) {
+        pixelRatio = Math.max(1, pixelRatio - 0.25);
+        renderer.setPixelRatio(pixelRatio);
+        renderer.setSize(window.innerWidth, window.innerHeight, false);
+      } else if (fx.detail > 0.5) {
+        fx.detail = Math.max(0.5, fx.detail - 0.25); // and then less powder
+      }
       cool = 90;
     }
   }
@@ -1347,6 +1351,17 @@ resize();
   fpsLog.gl = info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : 'unknown';
 }
 
+// Every shader is built now, behind the first screen, and not when the first charge goes off:
+// one unseen frame with everything in it (it is drawn over before the browser shows anything).
+{
+  const hidden = [];
+  scene.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true; } });
+  fx.warm(true);
+  renderer.render(scene, camera);
+  fx.warm(false);
+  for (const o of hidden) o.visible = false;
+}
+
 if (CAPTURE) {
   frame(0, 0);
 } else {
@@ -1368,6 +1383,7 @@ window.__pk = {
   step: (dt = 1 / 30) => frame(dt, 0),
   now: () => now,
   pixelRatio: () => pixelRatio,
+  detail: () => fx.detail,
   wide: () => wideQuery.matches,
   // where a cell is on the screen, in CSS pixels
   cellPoint: (i) => {

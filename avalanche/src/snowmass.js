@@ -142,6 +142,8 @@ export function createSnowMass(scene) {
     dirty = moving; // moving snow needs laying again next frame
     const still = peek || rest;
     const arr = position.array;
+    let first = COUNT; // the first and last grid points with snow on them
+    let last = -1;
     for (let k = 0; k < COUNT; k++) {
       const m = moving ? move[k] : 0;
       const d = still[k] + m;
@@ -152,6 +154,8 @@ export function createSnowMass(scene) {
         const lump = m > 0.01 ? rough[k] * (0.82 + 0.36 * Math.sin(t * 9 + k * 1.7)) : rough[k];
         h = depth(d) * (0.55 + 0.45 * lump);
         off = h - SINK * Math.max(0, 1 - d / 0.12);
+        if (first === COUNT) first = k;
+        last = k;
       }
       height[k] = h;
       arr[k * 3] = base[k * 3] + normal[k * 3] * off;
@@ -159,6 +163,13 @@ export function createSnowMass(scene) {
       arr[k * 3 + 2] = base[k * 3 + 2] + normal[k * 3 + 2] * off;
     }
     position.needsUpdate = true;
+    // only the rows that hold snow are drawn; a bare mountain draws none of this
+    mesh.visible = last >= 0;
+    if (last >= 0) {
+      const row0 = Math.max(0, Math.floor(first / NU) - 1);
+      const row1 = Math.min(NV - 1, Math.floor(last / NU) + 1);
+      geo.setDrawRange(row0 * (NU - 1) * 6, (row1 - row0) * (NU - 1) * 6);
+    }
   };
 
   // how much snow lies in each apron cell (for the tests)
