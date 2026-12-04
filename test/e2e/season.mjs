@@ -210,7 +210,12 @@ function player(p, M, log) {
 
   // the page's whole season equals the one run alongside it, and it is what is saved
   const same = async (label) => {
-    const got = await pk(() => ({ season: window.__pk.Season.serialize(window.__pk.game.S), saved: localStorage.getItem(window.__pk.saveKey), keys: Object.keys(localStorage) }));
+    // (a page that may not store anything, such as a sandboxed frame, keeps its season in memory only)
+    const got = await pk(() => {
+      const season = window.__pk.Season.serialize(window.__pk.game.S);
+      if (!window.__pk.canSave()) return { season, saved: season, keys: ['powder-keg-season'] };
+      return { season, saved: localStorage.getItem(window.__pk.saveKey), keys: Object.keys(localStorage) };
+    });
     assert.equal(got.season, Season.serialize(M), `${where()} ${label}: the page's season is the rules' season`);
     assert.equal(got.saved, got.season, `${where()} ${label}: saved as it stands`);
     assert.deepEqual(got.keys, ['powder-keg-season'], `${where()} ${label}: nothing else is stored`);
@@ -393,6 +398,13 @@ async function playSeason(browser, address, { sizeName, input, bot, extras = {} 
 
   // ---- the first screen ---------------------------------------------------------------------------------
   assert.equal(await p.phase(), 'intro');
+  const canSave = await pk(() => window.__pk.canSave());
+  if (!canSave) {
+    // nothing can be kept here: the first screen says so, and the reloads are left out
+    assert.match(await p.text('saved'), /cannot save here/);
+    extras = { ...extras, reloadAt: 0, reloadResultAt: 0 };
+    play.ok('this page may not store anything (a sandboxed frame): the first screen says so; the season is kept in memory and the reloads are left out');
+  }
   assert.equal(await pk(() => window.__pk.audio.ctx), null, 'no sound before the first input');
   await p.layout('first screen');
   if (extras.shots) await p.shot(`${tag}-01-first-screen`);

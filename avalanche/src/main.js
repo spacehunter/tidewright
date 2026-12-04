@@ -109,11 +109,15 @@ const game = {
   staged: false, // a charge's slide is being watched from the valley
 };
 
+// Where the page may not keep anything (a sandboxed frame, storage switched off) the season
+// lasts as long as the page, and the first screen says so.
+let canSave = true;
 function save() {
-  try { localStorage.setItem(SAVE_KEY, Season.serialize(game.S)); } catch { /* storage is off: the season lasts as long as the page */ }
+  if (!canSave) return;
+  try { localStorage.setItem(SAVE_KEY, Season.serialize(game.S)); } catch { canSave = false; }
 }
 function load() {
-  try { return Season.deserialize(localStorage.getItem(SAVE_KEY)); } catch { return null; }
+  try { return Season.deserialize(localStorage.getItem(SAVE_KEY)); } catch { canSave = false; return null; }
 }
 function forget() {
   try { localStorage.removeItem(SAVE_KEY); } catch { /* nothing kept, nothing to forget */ }
@@ -1338,6 +1342,9 @@ world.lift.onClank = () => { if (liftLevel > 0.02 && game.phase !== 'intro') aud
     $('continue').textContent = `Continue at Dawn ${saved.dawn}`;
     $('start').textContent = 'New season';
     $('start').classList.toggle('primary', saved.phase === 'over');
+  } else if (!canSave) {
+    $('saved').hidden = false;
+    $('saved').textContent = 'This page cannot save here: your season lasts until you close it.';
   }
 }
 resize();
@@ -1389,6 +1396,7 @@ window.__pk = {
   game, world, fx, mass, storm, audio, fpsLog, runs, Season,
   capture: CAPTURE,
   saveKey: SAVE_KEY,
+  canSave: () => canSave,
   step: (dt = 1 / 30) => frame(dt, 0),
   now: () => now,
   pixelRatio: () => pixelRatio,
