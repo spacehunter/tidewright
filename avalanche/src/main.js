@@ -1270,7 +1270,7 @@ window.addEventListener('resize', resize);
 window.addEventListener('orientationchange', resize);
 
 // ---- the frame --------------------------------------------------------------------------------------
-const fpsLog = { recording: false, frames: [], gl: '' };
+const fpsLog = { recording: false, frames: [], gl: '', firstFrameMs: 0 };
 let slow = 0;
 let cool = 0;
 function frame(dt, realMs) {
@@ -1294,6 +1294,7 @@ function frame(dt, realMs) {
   updateEngulf(dt);
   fx.updatePuffs(dt, camera);
   renderer.render(scene, camera);
+  if (!fpsLog.firstFrameMs) fpsLog.firstFrameMs = performance.now(); // the first screen is up and can be played
 
   if (fpsLog.recording && realMs) fpsLog.frames.push(realMs);
   // if the device cannot keep up, draw fewer pixels (there are no settings to ask)

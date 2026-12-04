@@ -6,7 +6,7 @@
 // rules hold: one or two layers per apron cell.
 
 import * as THREE from 'three';
-import { COLS, ROWS, STEEP, N, MOUNTAIN, RUN_KEYS } from '../../src/rules.js';
+import { COLS, ROWS, STEEP, N } from '../../src/rules.js';
 import { surf, surfNormal, noise2 } from './terrain.js';
 
 const PER = 8; // grid steps across one cell
@@ -173,7 +173,6 @@ export function createSnowMass(scene) {
     }
     return out;
   };
-  mass.pisteCells = () => RUN_KEYS.flatMap((k) => MOUNTAIN.runs[k]);
 
   mass.commit(0);
   return mass;

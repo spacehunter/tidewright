@@ -490,6 +490,8 @@ export function createWorld(scene) {
     world.treesDirty = true;
     world.shakeTrees = (cell, amount) => { for (const t of trees) if (t.cell === cell) t.shake = Math.max(t.shake, amount); };
     world.flattenTrees = (cell) => { for (const t of trees) if (t.cell === cell) { t.falling = true; t.shake = 0.6; } };
+    // are the trees of a forest cell lying flat? (for the tests)
+    world.treesDown = (cell) => trees.filter((t) => t.cell === cell).every((t) => t.falling || t.fall >= 1);
     world.resetTrees = (forest) => { for (const t of trees) { t.shake = 0; t.falling = false; t.fall = forest[t.cell] ? 0 : 1; } world.treesDirty = true; };
   }
 

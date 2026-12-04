@@ -203,14 +203,6 @@ export function createSlideFx(scene, world, mass) {
     alive = 0;
     drawPuffs(null);
   };
-  // the clods sink away over a night: k from 1 (as they lie) to 0 (gone)
-  fx.fadeClods = (k) => {
-    mesh.scale.setScalar(1);
-    mesh.material.opacity = k;
-    mesh.material.transparent = k < 1;
-    mesh.visible = k > 0.01;
-  };
-
   // ---- powder --------------------------------------------------------------------
   const puffs = Array.from({ length: MAX_PUFFS }, () => ({ pos: new THREE.Vector3(), vel: new THREE.Vector3(), age: 0, life: 0, size0: 1, size1: 2, alpha: 0.5, rot: 0, spin: 0, tint: 0, drag: 1, rise: 0 }));
   let alive = 0;
