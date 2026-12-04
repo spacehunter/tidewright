@@ -15,19 +15,24 @@ import { coach, dawnGoal, teachingResult } from '../../src/coach.js';
 import { bestDay } from '../../src/solver.js';
 import { dayBest, grade, furthestDawn } from '../../src/score.js';
 import { winter, seedFrom, seedOfTheDay, WINTER_COUNT } from '../../src/winters.js';
+import { TITLE, TAGLINE, PLACE, CAST, MAKER } from '../../src/names.js';
+import { dawnNote, eveningLines, ending, speaker } from '../../src/story.js';
 import { surf, surfLift, rayToBoard } from './terrain.js';
-import { createWorld, rng, SNOW_LOOK, DAY } from './world.js';
+import { createWorld, SNOW_LOOK, DAY } from './world.js';
+import { rng } from './kit.js';
 import { planSlide } from './slideplan.js';
 import { createSnowMass } from './snowmass.js';
 import { createSlideFx } from './slidefx.js';
 import { createPreview } from './preview.js';
 import { createStorm } from './storm.js';
+import { createSpray } from './spray.js';
 import { createAudio } from './audio.js';
 
 const params = new URLSearchParams(location.search);
 const CAPTURE = params.has('capture'); // a test drives the clock frame by frame; no live sound
 const SPEED = Math.min(12, Math.max(0.25, Number(params.get('speed')) || 1)); // the clock runs faster (tests)
 const SAVE_KEY = 'powder-keg-season';
+const SETTINGS_KEY = 'powder-keg-settings';
 const TOWER = MOUNTAIN.feat.indexOf('W');
 const LODGE = MOUNTAIN.feat.indexOf('L');
 const FOREST = MOUNTAIN.feat.map((f, i) => (f === 'T' ? i : -1)).filter((i) => i >= 0); // upper, then lower
@@ -69,8 +74,9 @@ const fx = createSlideFx(scene, world, mass);
 const preview = createPreview(scene, world);
 const rand = rng(5);
 const storm = createStorm(scene, rng(9));
-world.onLight = () => fx.setLight(world.sunColor, world.horizon);
-fx.setLight(world.sunColor, world.horizon);
+const spray = createSpray(scene);
+world.onLight = () => { fx.setLight(world.sunColor, world.horizon); spray.setLight(world.sunColor, world.dark); };
+world.onLight();
 
 let now = 0; // the game's clock, in seconds
 let hurry = 1; // the night can be hurried along
@@ -107,7 +113,10 @@ const game = {
   noonLog: null, // this dawn's noon slide once it has run: null if nothing let go, undefined if not known (a season loaded after its Noon)
   dawnTime: 0,
   tod: 0,
-  confirm: false,
+  confirm: null, // what a question on screen will do if the answer is yes
+  card: null, // pause | help | credits: the card that is open over the game
+  cardBack: null, // the card to go back to when this one closes
+  paused: false,
   staged: false, // a charge's slide is being watched from the valley
   practice: null, // the finished season, while one of its dawns is played again for practice
 };
@@ -128,7 +137,88 @@ function forget() {
   try { localStorage.removeItem(SAVE_KEY); } catch { /* nothing kept, nothing to forget */ }
 }
 
+// ---- settings: the sound and music levels, mute, the story notes ---------------------------
+// Kept in this browser beside the season, and nowhere else.
+const settings = { sound: 0.8, music: 0.6, muted: false, story: true };
+function loadSettings() {
+  try {
+    const kept = JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null');
+    if (!kept || typeof kept !== 'object') return;
+    for (const k of ['sound', 'music']) if (typeof kept[k] === 'number') settings[k] = clamp01(kept[k]);
+    for (const k of ['muted', 'story']) if (typeof kept[k] === 'boolean') settings[k] = kept[k];
+  } catch { /* the defaults */ }
+}
+function saveSettings() {
+  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch { /* they last as long as the page */ }
+}
+function applySettings() {
+  audio.setLevels({ sound: settings.sound, music: settings.music });
+  if (audio.muted !== settings.muted) audio.setMuted(settings.muted);
+  $('mute').setAttribute('aria-pressed', String(settings.muted));
+  $('mute').setAttribute('aria-label', settings.muted ? 'Turn sound on' : 'Mute sound');
+  $('set-mute').setAttribute('aria-pressed', String(settings.muted));
+  $('set-story').setAttribute('aria-pressed', String(settings.story));
+  for (const k of ['sound', 'music']) {
+    const el = $(`vol-${k}`);
+    el.value = String(Math.round(settings[k] * 100));
+    el.style.setProperty('--fill', `${el.value}%`);
+    $(`vol-${k}-out`).textContent = el.value;
+  }
+}
+
 const status = (html) => { $('status').innerHTML = html; };
+const inSeason = () => !['intro', 'over'].includes(game.phase);
+// small pictures for the forecast line, so it reads the same on every device
+const ICON = {
+  snow: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9"/><path d="M9.5 4.5 12 7l2.5-2.5M9.5 19.5 12 17l2.5 2.5"/></svg>',
+  sun: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>',
+  flag: '<svg class="ico" viewBox="0 0 24 24" fill="currentColor"><path d="M5 2.5h2v19H5z"/><path d="M8 4h4v3.5H8zM12 7.5h4V11h-4zM16 4h4v3.5h-4zM8 11h4v-.01zM16 11h4V7.5h-4z" opacity="0.95"/><path d="M8 4h12v7H8z" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>',
+};
+
+// ---- the story: one line at a time, never in the way ------------------------------------------
+const note = { open: false, until: 0 };
+function showNote(line) {
+  if (!line || !settings.story) return;
+  const who = speaker(line.who);
+  $('notewho').textContent = who.name;
+  $('notetext').textContent = line.text;
+  $('note').classList.toggle('short', Boolean(line.short));
+  // just above the controls, over the foot of the mountain: no start cell is under it
+  $('note').style.bottom = `${Math.round(window.innerHeight - $('bar').getBoundingClientRect().top + (wideQuery.matches ? 14 : 2))}px`;
+  $('note').classList.add('show');
+  note.open = true;
+  note.until = now + 9;
+  audio.play('page');
+}
+function hideNote() {
+  if (!note.open) return;
+  note.open = false;
+  $('note').classList.remove('show');
+}
+// the evening's lines, one after the other in the night's banner
+const said = { lines: [], k: -1, until: 0 };
+function sayLine() {
+  const line = said.lines[said.k];
+  if (!line) { said.k = -1; game.nightText = ''; $('banner').className = ''; return; }
+  const who = speaker(line.who);
+  $('banner').innerHTML = `<b>${who.name}</b>${line.text}`;
+  $('banner').className = `show ${who.kind}`;
+  said.until = now + 1.5 + line.text.length * 0.045;
+  if (who.kind === 'radio') audio.play('radio', 0.45); else audio.play('ui', 'open');
+}
+function speak(lines) {
+  said.lines = lines;
+  said.k = 0;
+  sayLine();
+}
+function updateStory() {
+  if (note.open && now > note.until) hideNote();
+  if (said.k >= 0 && now > said.until) { said.k += 1; sayLine(); }
+}
+const story = {
+  open: () => note.open || said.k >= 0,
+  skip: () => { hideNote(); if (said.k >= 0) { said.k = said.lines.length; sayLine(); } },
+};
 
 // one sentence for what a slide does, straight from the rules' log
 function describe(log, before) {
@@ -200,10 +290,10 @@ function dawnTitle(S) {
 // what is coming: tonight's storm, tomorrow's weather, race day while it is on the notice board
 function forecastLine(S, kind) {
   const parts = [];
-  if (kind) parts.push(`❄ Tonight: <b>${stormShort(kind)}</b>`);
-  if (Season.carriesOver(S) && Season.weatherAt(S, S.dawn + 1) === 'thaw') parts.push('☀ Tomorrow: <b>the thaw</b>');
+  if (kind) parts.push(`${ICON.snow}Tonight: <b>${stormShort(kind)}</b>`);
+  if (Season.carriesOver(S) && Season.weatherAt(S, S.dawn + 1) === 'thaw') parts.push(`${ICON.sun}Tomorrow: <b>the thaw</b>`);
   const race = Season.raceIn(S);
-  if (race > 0) parts.push(`⚑ <b>Race day</b> ${race === 1 ? 'tomorrow' : `in ${race} dawns`}`);
+  if (race > 0) parts.push(`${ICON.flag}<b>Race day</b> ${race === 1 ? 'tomorrow' : `in ${race} dawns`}`);
   if (!parts.length && S.dawn === Season.DAWNS) return 'The last day: no storm to plan for.';
   return parts.join(' · ');
 }
@@ -224,6 +314,7 @@ function refresh() {
   document.body.classList.toggle('busy', game.phase === 'busy');
   document.body.classList.toggle('cinema', game.staged || ['noon', 'result', 'night'].includes(game.phase));
   document.body.classList.toggle('keys', game.input === 'keys');
+  document.body.classList.toggle('paused', game.paused);
 
   $('dawnno').innerHTML = dawnTitle(S);
   $('bank').textContent = game.practice ? 'practice' : money(S.bank);
@@ -273,9 +364,11 @@ function refresh() {
   }
   preview.setCursor(dawn && view === 'board' && game.input === 'keys' ? game.cursor : -1, s);
   preview.setMark(dawn && tip && tip.cell !== undefined && view !== 'tomorrow' ? tip.cell : -1, s);
-  // the night says what it brings
-  $('banner').textContent = game.nightText || '';
-  $('banner').className = game.phase === 'night' ? 'show' : '';
+  // the night says what it brings (the evening's lines take the banner while they are said)
+  if (said.k < 0) {
+    $('banner').innerHTML = game.phase === 'night' && game.nightText ? `<b>Night</b>${game.nightText}` : '';
+    $('banner').className = game.phase === 'night' && game.nightText ? 'show night' : '';
+  }
 }
 
 // ---- what the mountain shows ------------------------------------------------------------------
@@ -299,9 +392,23 @@ function showForecast() {
   return storm.showForecast(kind ? stormMap(kind) : null, S.state.snow);
 }
 
+// Tonight's storm stands on the horizon it will come from, a little nearer with every charge,
+// overhead by night. A thaw has its haze. `gloomGoal` is how much of the sun the weather takes.
+let gloomGoal = 0;
+function showSky() {
+  const S = game.S;
+  const out = game.phase === 'intro' || game.phase === 'over';
+  const kind = out ? '' : Season.stormAfter(S);
+  const amount = game.phase === 'night' ? 1 : game.phase === 'result' || game.phase === 'noon' ? 0.6 : 0.3 + 0.07 * S.shots.length;
+  world.sky.setStorm(kind, amount);
+  const thaw = !out && thawToday(S);
+  gloomGoal = game.phase === 'night' && kind ? (kind === 'A' ? 1 : 0.7) : thaw ? 0.2 : kind && (game.phase === 'result' || game.phase === 'noon') ? 0.12 : 0;
+}
+
 // the Noon view and the Tomorrow view: another board on the mountain for a moment
 function setView(view) {
   if (game.phase !== 'dawn') return;
+  hideNote();
   const S = game.S;
   if (view === 'noon' && $('noonview').hidden) return;
   if (view === 'tomorrow' && !Season.carriesOver(S)) return;
@@ -399,6 +506,21 @@ function burst(u, v, n, o = {}) {
   }
 }
 
+// fine snow thrown out and down the fall line from a cell
+function fling(u, v, n, o = {}) {
+  n = Math.round(n * fx.detail);
+  for (let k = 0; k < n; k++) {
+    const uu = u + (rand() - 0.5) * (o.spread ?? 0.8);
+    const vv = v + (rand() - 0.5) * (o.spread ?? 0.8);
+    surf(uu, vv, _p);
+    surf(uu, vv + 0.3, _v).sub(_p).normalize().multiplyScalar((o.speed ?? 3) * (0.3 + rand()));
+    _v.x += (rand() - 0.5) * (o.side ?? 2);
+    _v.y += (o.up ?? 2) * (0.3 + rand());
+    _p.y += 0.2 + rand() * 0.3;
+    spray.emit(_p, _v, { life: (o.life ?? 1.1) * (0.6 + rand() * 0.8), size: (o.size ?? 0.11) * (0.6 + rand() * 0.9), gravity: o.gravity ?? 5, drag: o.drag ?? 0.9 });
+  }
+}
+
 function startSlide(plan) {
   const run = fx.begin(plan, (cell) => {
     world.hideSlab(cell);
@@ -423,6 +545,7 @@ function slideEvent(run, e) {
     if (e.pickup || e.spread) { audio.play('crack', e.pickup ? 0.45 : 0.6); shake += 0.12; }
   } else if (e.type === 'enter') {
     burst(u, v - 0.3, 2 + e.size, { speed: 1.6, size1: 2.4 });
+    fling(u, v - 0.4, 6 + 3 * e.size, { speed: 3 + e.size * 0.6, up: 1.8, side: 2.2 });
   } else if (e.type === 'trees') {
     world.shakeTrees(e.cell, 1);
     if (e.flatten) world.flattenTrees(e.cell);
@@ -457,6 +580,7 @@ function slideEvent(run, e) {
   } else if (e.type === 'stop') {
     // the dense snow stops; the powder rolls on a little and hangs
     burst(u, v + 0.3, 5 + e.size * 3, { speed: 1.6 + e.size * 0.5, size1: 2.8 + e.size * 0.4, life: 2.6, drag: 1.1, up: 0.5 });
+    fling(u, v + 0.1, 10 + 5 * e.size, { speed: 3.5 + e.size * 0.7, up: 2.4, side: 2.6 });
     audio.play('settle', 0.05 + 0.03 * Math.min(4, run.plan.log.mass), 2.4);
   }
 }
@@ -519,6 +643,35 @@ const ring = new THREE.Mesh(new THREE.RingGeometry(0.82, 1, 28), new THREE.MeshB
 ring.visible = false;
 ring.renderOrder = 6;
 scene.add(ring);
+// where a charge went off: a scorched crater that stays on the slope until the night's snow covers it
+const sootTex = (() => {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d');
+  const grad = g.createRadialGradient(32, 32, 2, 32, 32, 31);
+  grad.addColorStop(0, 'rgba(20,18,24,0.85)'); grad.addColorStop(0.3, 'rgba(40,36,44,0.55)'); grad.addColorStop(0.62, 'rgba(70,74,96,0.22)'); grad.addColorStop(1, 'rgba(70,74,96,0)');
+  g.fillStyle = grad; g.fillRect(0, 0, 64, 64);
+  g.strokeStyle = 'rgba(30,26,34,0.5)';
+  g.lineWidth = 1.6;
+  for (let k = 0; k < 11; k++) { const a = k * 0.571 + (k % 3) * 0.2; g.beginPath(); g.moveTo(32 + Math.cos(a) * 7, 32 + Math.sin(a) * 7); g.lineTo(32 + Math.cos(a) * (16 + (k % 4) * 4), 32 + Math.sin(a) * (16 + (k % 4) * 4)); g.stroke(); }
+  return new THREE.CanvasTexture(c);
+})();
+const craters = Array.from({ length: RULES.chargesPerDawn }, () => {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(1.25, 1.25), new THREE.MeshBasicMaterial({ map: sootTex, transparent: true, depthWrite: false, opacity: 0.9 }));
+  m.visible = false;
+  m.renderOrder = 2;
+  scene.add(m);
+  return m;
+});
+function showCraters(shots) {
+  craters.forEach((m, k) => {
+    m.visible = k < shots.length;
+    if (!m.visible) return;
+    const i = shots[k];
+    surfLift(colOf(i) + 0.5 + ((k * 0.13) % 0.2) - 0.1, rowOf(i) + 0.42, 0.045, m.position);
+    m.lookAt(surfLift(colOf(i) + 0.5, rowOf(i) + 0.42, 3, _p));
+  });
+}
 
 function detonate(i, before) {
   const u = colOf(i) + 0.5;
@@ -538,6 +691,8 @@ function detonate(i, before) {
   // black smoke up, snow out
   burst(u, v, 6, { spread: 0.25, speed: 0.3, side: 0.6, up: 2.6, size0: 0.5, size1: 1.9, alpha: 0.9, soot: 0.85, life: 1.7, drag: 1.6, rise: 0.9 });
   burst(u, v, 9, { spread: 0.5, speed: 1.4, side: 3.2, up: 1.6, size0: 0.5, size1: 2.2, life: 1.3, drag: 2.2 });
+  // and a fan of thrown snow, up and out
+  fling(u, v, 46, { spread: 0.3, speed: 2.2, side: 7, up: 6.5, life: 1.25, size: 0.13, gravity: 9, drag: 0.5 });
   shake += 0.75 + thick;
   audio.play('thump', 1);
   if (navigator.vibrate) navigator.vibrate(45);
@@ -548,6 +703,7 @@ async function fire(i) {
   const fired = Season.fire(S, i); // the rules change the state and say what happened
   if (!fired) return;
   save();
+  hideNote();
   const { log, before } = fired;
   game.phase = 'busy';
   if (game.view !== 'board') game.view = 'board';
@@ -569,6 +725,7 @@ async function fire(i) {
     await wait(0.12);
   }
   const run = startSlide(plan);
+  showCraters(S.shots);
   if (target) await stageSlide(plan, run, target, { noon: false });
   else await run.finished;
   game.staged = false;
@@ -577,9 +734,12 @@ async function fire(i) {
   game.phase = 'dawn';
   refresh();
   showForecast();
-  const said = game.message;
+  showSky();
+  // a coached charge that went as the coach meant: a small yes
+  if (S.spec.id === 0 && Season.isTeaching(S) && !game.practice && !what.bad) audio.play('chime', 1);
+  const shown = game.message;
   await wait(2.2);
-  if (game.phase === 'dawn' && game.message === said) { game.message = ''; refresh(); }
+  if (game.phase === 'dawn' && game.message === shown) { game.message = ''; refresh(); }
 }
 
 // ---- the camera ---------------------------------------------------------------------------------
@@ -594,7 +754,7 @@ const wideQuery = window.matchMedia('(min-width: 900px) and (min-aspect-ratio: 5
 
 // The whole board, as large as it fits inside the window less what the page covers
 // (`inset`: pixels kept clear at the top, right, bottom and left).
-function fit(inset) {
+function fit(inset, withHut = false) {
   const w = window.innerWidth;
   const h = window.innerHeight;
   const fov = h > w ? 33 : 30;
@@ -603,6 +763,7 @@ function fit(inset) {
   const pts = [];
   for (const u of [0, COLS]) for (const v of [-0.35, 0, STEEP, ROWS, ROWS + 0.25]) pts.push(surfLift(u, v, v < STEEP ? 0.5 : 0, V3()));
   pts.push(world.lift.towerBase.clone().add(V3(0, world.lift.towerHeight + 0.2, 0)));
+  if (withHut) pts.push(world.resort.patrolHut.clone().add(V3(0, 0.9, 0))); // where there is room, the patrol hut on the crest is in the picture
   const safe = { x0: -1 + (2 * (inset.left + 12)) / w, x1: 1 - (2 * (inset.right + 12)) / w, y0: -1 + (2 * inset.bottom) / h, y1: 1 - (2 * inset.top) / h };
   const target = surf(COLS / 2, 3.5, V3());
   probe.fov = fov;
@@ -644,7 +805,7 @@ function fitOverview() {
   if (wideQuery.matches) {
     // the console is on the left: the mountain has the rest of the window
     const left = $('top').getBoundingClientRect().width * 0.9;
-    overview = fit({ top: 0.8 * em, right: 0.5 * em, bottom: 0.8 * em, left });
+    overview = fit({ top: 0.8 * em, right: 0.5 * em, bottom: 0.8 * em, left }, true);
     resultView = overview;
   } else {
     // text above, controls below: the mountain between them. The room kept for the text does
@@ -665,8 +826,17 @@ function mixPose(a, b, k, out = pose) {
 }
 const clonePose = (p) => ({ pos: p.pos.clone(), look: p.look.clone(), fov: p.fov });
 
+// The first screen looks up at the cirque from the valley, drifting a little.
+function titleView() {
+  const wide = wideQuery.matches;
+  const portrait = window.innerHeight > window.innerWidth;
+  const drift = Math.sin(now * 0.11);
+  if (portrait) return { pos: V3(1.2 + drift * 1.4, 8.4, 33), look: V3(0, 5.3, 0), fov: 46 };
+  return { pos: V3((wide ? -7.5 : 0) + drift * 1.6, 7.2, 29), look: V3(wide ? -5.2 : 0, 5.0, 0), fov: 34 };
+}
 function applyCamera(dt) {
   if (cameraDriver) cameraDriver(dt);
+  else if (game.phase === 'intro') setPose(titleView());
   else if (game.phase === 'result' && resultSettled) setPose(resultView);
   else if (game.phase !== 'result') setPose(overview);
   shake = Math.min(2.2, shake) * Math.exp(-dt * 5.5);
@@ -684,6 +854,7 @@ function resize() {
   const h = window.innerHeight;
   renderer.setPixelRatio(pixelRatio);
   renderer.setSize(w, h, false);
+  spray.resize(h * pixelRatio * 1.6);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
   fitOverview();
@@ -885,10 +1056,12 @@ async function noon() {
   if (game.phase !== 'dawn') return;
   const S = game.S;
   if (game.view !== 'board') setView('board');
+  hideNote();
   const liftRuns = S.state.towerDown === 0;
   const { before, starts, noonLog } = Season.pressNoon(S); // the rules: the noon slide, then what opens
   save();
   game.phase = 'noon';
+  audio.play('music', 'held'); // the held breath
   game.selected = -1;
   game.hover = -1;
   game.message = '';
@@ -924,6 +1097,7 @@ async function noon() {
     return showResult();
   }
   audio.play('wind', 0.08, 0.25);
+  audio.play('music', 'silence');
   if (liftRuns) setLift(0.22, 1, 0.3);
   await wait(0.85); // the silence before noon
 
@@ -1040,10 +1214,18 @@ function showResult() {
   const back = clonePose(pose);
   cameraDriver = () => {};
   tween(0.9, (k) => mixPose(back, resultView, k)).then(() => { cameraDriver = null; resultSettled = true; });
+  // the resort opens: skiers on the runs that opened and nobody on the ones that did not
+  const out = s.lodgeHit || s.towerDown > 0 ? [] : day.open;
+  world.resort.setOpen(out);
+  showSky();
+  audio.play('skiers', out.length / RUN_KEYS.length, 1.5);
+  audio.play('crowd', Season.raceAt(S) && out.includes('k') ? 1 : Season.raceAt(S) && out.length ? 0.4 : 0, 1.2);
+  audio.play('music', good ? 'release' : 'loss', good ? Math.min(1, day.income / Season.dayPossible(S)) : 0);
   if (good) {
     setLift(0.6, 1, 0.8);
     audio.play('wind', 0.8, 1.5);
     after(0.35, () => audio.play('till', Math.min(1, day.income / FULL_DAY)));
+    if (lesson && lesson.met) after(0.9, () => audio.play('chime', 3));
   } else {
     audio.play('wind', 1.1, 2);
   }
@@ -1072,6 +1254,12 @@ function enterDawn() {
   fx.clods.visible = true;
   mass.setDebris(S.state.debris);
   storm.stop();
+  spray.clear();
+  showCraters(S.phase === 'over' ? [] : S.shots);
+  world.resort.clearPeople();
+  hideNote();
+  said.k = -1;
+  game.nightText = '';
   showSeasonMarks(S);
   showBoard(S.state);
   for (const k of RUN_KEYS) world.setRunClosed(k, S.phase === 'dawn' ? S.buried.includes(k) : S.day.closed.includes(k) && !S.state.lodgeHit);
@@ -1086,11 +1274,27 @@ function enterDawn() {
   setLift(S.state.towerDown > 0 || S.state.lodgeHit ? 0 : 0.55, 1, 0.4);
   audio.play('wind', 1, 0.5);
   audio.play('rumble', 0, 0);
+  audio.play('skiers', 0, 0.4);
+  audio.play('hush', 0, 0.4);
+  audio.play('drip', thawToday(S) && S.phase !== 'over' ? 0.8 : 0, 1);
+  audio.play('crowd', Season.raceAt(S) && S.phase === 'dawn' ? 0.35 : 0, 1);
   rumbleSent = -1;
-  if (S.phase === 'over') { refresh(); showForecast(); return; } // a finished season: the summary goes on top
+  if (S.phase === 'over') { refresh(); showForecast(); showSky(); return; } // a finished season: the summary goes on top
   if (game.phase === 'result') { showResult(); setPose(resultView); return; } // a season saved after its Noon
+  audio.play('music', 'dawn', S.dawn / Season.DAWNS);
   refresh();
   showForecast();
+  showSky();
+  world.sky.setStorm(world.sky.kind, world.sky.storm, !game.cameFromNight);
+  // a page of the notebook as the dawn comes up: once a dawn, not again on a Retry
+  const page = `${S.spec.id}:${S.dawn}`;
+  if (S.shots.length === 0 && game.notePage !== page) { game.notePage = page; showNote(dawnNote(S)); }
+}
+// from the title down onto the mountain, or wherever the camera was
+function sweepIn(from, seconds = 1.5) {
+  const mine = () => {};
+  cameraDriver = mine;
+  tween(seconds, (k) => { if (cameraDriver === mine) mixPose(from, overview, k); }).then(() => { if (cameraDriver === mine) cameraDriver = null; });
 }
 
 function retryDawn() {
@@ -1106,25 +1310,40 @@ async function goNext() {
   if (game.phase !== 'result') return;
   if (game.practice) { endPractice(); return; }
   const S = game.S;
+  const lines = eveningLines(S); // what is said about the day, before the season moves on
   const step = Season.next(S);
   save();
   $('result').className = '';
   resultSettled = false;
-  if (step.over) { showSummary(); return; }
-  await night(step);
+  if (step.over) { showSummary(true); return; }
+  await night(step, lines);
+  game.cameFromNight = true;
   enterDawn();
+  game.cameFromNight = false;
   audio.play('tick', 1.2);
 }
 
-async function night({ from, to, storm: kind }) {
+async function night({ from, to, storm: kind }, lines = []) {
   const S = game.S;
   game.phase = 'night';
-  game.nightText = kind ? `Night · ${stormWords(kind)}` : 'Night · snow is on its way';
+  game.nightText = kind ? stormWords(kind) : 'snow is on its way';
   hurry = 1;
+  // the evening: Ines on the takings, Tobi if the lift is hurt; the radio comes in with the storm
+  const told = settings.story ? lines : [];
+  const radio = told.find((l) => l.who === 'radio');
+  if (told.length) speak(told.filter((l) => l.who !== 'radio'));
   refresh();
   showForecast();
+  // tonight's storm is the one that was forecast this morning: it comes over the rim
+  world.sky.setStorm(kind, kind ? 1 : 0);
+  gloomGoal = kind ? (kind === 'A' ? 1 : 0.7) : 0;
+  world.resort.setOpen([]);
   setLift(0, 0.3, 1.2);
   audio.play('wind', 1.3, 1.5);
+  audio.play('music', 'night');
+  audio.play('skiers', 0, 1.5);
+  audio.play('crowd', 0, 1.5);
+  audio.play('drip', 0, 1.5);
   const back = clonePose(pose);
   const tod0 = game.tod;
   cameraDriver = () => {};
@@ -1135,6 +1354,7 @@ async function night({ from, to, storm: kind }) {
   cameraDriver = null;
   // in the dark: pistes are groomed, old debris sinks a layer, the lift crew has had a day
   fx.reset();
+  showCraters([]);
   mass.groomTo(to.debris);
   for (const k of RUN_KEYS) world.setRunClosed(k, false);
   if (to.towerDown === 0 && world.lift.down) world.lift.reset();
@@ -1147,23 +1367,32 @@ async function night({ from, to, storm: kind }) {
   const cells = [];
   for (let i = 0; i < START_CELLS; i++) if (to.snow[i] > base[i]) cells.push(i);
   const drift = kind.includes('WW') ? 1 : kind.includes('EW') ? -1 : 0;
+  if (radio && (cells.length || said.k < 0)) speak([radio]);
   if (cells.length) {
-    storm.begin(cells, drift);
+    storm.begin(cells, drift, kind === 'A' ? 1 : 0.6);
     audio.play('wind', 2.4, 0.7);
+    audio.play('gust', kind === 'A' ? 1 : 0.7);
+    audio.play('hush', 1, 0.8);
     audio.play('settle', 0.1, 3.5);
     await wait(0.7);
     // the snow arrives with the wind: from the west, from the east, or from the ridge down
     const order = (i) => (drift > 0 ? colOf(i) : drift < 0 ? COLS - 1 - colOf(i) : 0) * 2 + rowOf(i);
     cells.sort((a, b) => order(a) - order(b));
-    const loads = cells.map((i, k) => wait(k * (1.5 / cells.length)).then(() => tween(1.0, (f) => world.blendSlab(i, base[i], to.snow[i], f))));
+    const loads = cells.map((i, k) => wait(k * (1.5 / cells.length)).then(() => { audio.play('whumpf', 0.5 + 0.3 * (to.snow[i] - base[i])); return tween(1.0, (f) => world.blendSlab(i, base[i], to.snow[i], f)); }));
     await Promise.all(loads);
     await wait(0.4);
     storm.end();
   } else {
     await wait(0.8);
   }
+  // the lines get their time, unless the night is hurried
+  for (let k = 0; k < 60 && said.k >= 0 && hurry === 1; k++) await wait(0.1);
+  story.skip();
   world.setSnow(to.snow);
   audio.play('wind', 1, 2);
+  audio.play('hush', 0, 1.5);
+  world.sky.setStorm(world.sky.kind, 0); // it has passed
+  gloomGoal = 0;
   $('dawnno').innerHTML = dawnTitle(S);
   await tween(2.2, (k) => { game.tod = lerp(DAY.night, DAY.nextDawn, k); });
   game.tod = 0;
@@ -1172,13 +1401,21 @@ async function night({ from, to, storm: kind }) {
 
 // ---- the season's end -------------------------------------------------------------------------------------
 const MEDAL_WORDS = { gold: 'Gold medal', silver: 'Silver medal', bronze: 'Bronze medal', none: 'No medal' };
-function showSummary() {
+function showSummary(ceremony = false) {
   const S = game.S;
   const sum = Season.summary(S);
   const mark = grade(sum);
   game.phase = 'over';
   game.message = '';
   game.grade = mark.medal;
+  hideNote();
+  story.skip();
+  // how it ends: the last page of the notebook, blank and signed, or the page it stops on
+  const end = ending(sum, mark.medal);
+  $('medal').className = mark.medal;
+  $('sumpagetext').textContent = end.lines[0].text;
+  $('sign').textContent = end.sign;
+  $('sumowner').textContent = end.lines[1] ? `${speaker(end.lines[1].who).name}: “${end.lines[1].text}”` : '';
   $('summary').classList.toggle('lost', !sum.lodgeStands);
   $('sumtitle').textContent = sum.lodgeStands ? 'The season is over. The lodge stands.' : `The lodge was lost at Dawn ${sum.lostAt}.`;
   $('summedal').className = mark.medal;
@@ -1190,8 +1427,8 @@ function showSummary() {
   for (let d = 1; d <= Season.DAWNS; d++) {
     const day = sum.days.find((x) => x.dawn === d);
     const race = S.spec.race === d ? ' race' : '';
-    if (!day) cells += `<li class="unplayed${race}">${d}<b>–</b></li>`;
-    else cells += `<li class="${day.lodgeLost ? 'lost' : day.open.length === RUN_KEYS.length ? 'full' : day.income === 0 ? 'zero' : ''}${race}">${d}<b>${day.lodgeLost ? 'lodge' : money(day.income)}</b></li>`;
+    if (!day) cells += `<li class="unplayed${race}" style="--k:${d}">${d}<b>–</b></li>`;
+    else cells += `<li class="${day.lodgeLost ? 'lost' : day.open.length === RUN_KEYS.length ? 'full' : day.income === 0 ? 'zero' : ''}${race}" style="--k:${d}">${d}<b>${day.lodgeLost ? 'lodge' : money(day.income)}</b></li>`;
   }
   $('sumdays').innerHTML = cells;
   // the dawn where the line played and the solver's best were furthest apart, ready to be played
@@ -1213,41 +1450,75 @@ function showSummary() {
   }, 60);
   $('again').textContent = S.spec.id ? `Play seed ${S.spec.id} again` : 'Play again';
   $('result').className = '';
+  $('summary').classList.remove('ceremony');
+  if (ceremony) { void $('summary').offsetWidth; $('summary').classList.add('ceremony'); }
   $('summary').classList.add('show');
   refresh();
   showForecast();
-  audio.play('wind', 0.9, 1.5);
-  setLift(sum.lodgeStands && S.state.towerDown === 0 ? 0.4 : 0, 1, 1);
-  if (sum.lodgeStands) after(0.4, () => audio.play('till', Math.max(0.3, Math.min(1, mark.share))));
+  showSky();
+  // behind the card: the last evening, the lodge lit and people still skiing; or snow falling on what is left
+  const kept = sum.lodgeStands;
+  const tod0 = game.tod;
+  tween(3.5, (k) => { if (game.phase === 'over') game.tod = lerp(tod0, kept ? 1.4 : 1.62, k); });
+  gloomGoal = kept ? 0 : 0.8;
+  if (kept) world.resort.setOpen(S.state.towerDown > 0 ? [] : RUN_KEYS.slice());
+  else { world.resort.setOpen([]); storm.begin([], 0.4, 0.5); }
+  audio.play('wind', kept ? 0.7 : 1.3, 1.5);
+  audio.play('hush', kept ? 0 : 0.8, 2);
+  audio.play('skiers', kept && S.state.towerDown === 0 ? 0.6 : 0, 2);
+  audio.play('crowd', 0, 1);
+  audio.play('drip', 0, 1);
+  audio.play('music', kept ? 'kept' : 'lost');
+  setLift(kept && S.state.towerDown === 0 ? 0.4 : 0, 1, 1);
+  if (ceremony) {
+    after(0.55, () => { if (game.phase === 'over') audio.play('medal', mark.medal); });
+    for (let k = 0; k < sum.played; k++) after(1.2 + k * 0.09, () => { if (game.phase === 'over') audio.play('stamp', k / (Season.DAWNS - 1)); });
+    if (end.sign) after(2.5, () => { if (game.phase === 'over') audio.play('pencil', 1.4); });
+  }
 }
 
 // a new season: the first one, or the winter of a seed
 function newSeason(spec = FIRST_SEASON) {
+  const from = clonePose(pose);
+  const title = game.phase === 'intro';
   game.practice = null;
   game.S = Season.newSeason(spec);
+  game.notePage = '';
   save();
   $('summary').classList.remove('show');
   $('intro').classList.remove('show');
   closeConfirm();
+  showCard(null);
   enterDawn();
+  if (title) sweepIn(from);
   audio.play('tick', 1.2);
 }
 const sameSeason = () => newSeason(game.practice ? game.practice.S.spec : game.S.spec);
 
 function continueSeason() {
+  const from = clonePose(pose);
   $('intro').classList.remove('show');
+  showCard(null);
   if (game.S.phase === 'over') { enterDawn(); showSummary(); return; }
+  game.notePage = `${game.S.spec.id}:${game.S.dawn}`; // a season picked up again does not start with a page
   enterDawn();
+  if (game.phase === 'dawn') sweepIn(from);
 }
 
 // ---- a winter by its seed ---------------------------------------------------------------------------
-function playSeed() {
-  const field = $('seed');
+function playSeed(id = 'seed') {
+  const field = $(id);
   const seed = seedFrom(field.value) || seedFrom(field.placeholder);
   const spec = winter(seed);
   if (!spec) return;
   field.value = String(seed);
   field.blur();
+  // from the pause menu, in the middle of a season: ask first
+  if (inSeason() && !game.practice && (game.S.log.length || game.S.shots.length)) {
+    if (!(game.phase === 'dawn' || game.phase === 'result')) return;
+    ask({ title: `Play seed ${seed}?`, text: 'The season you are in is left behind and that winter begins at Dawn 1.', yes: `Play seed ${seed}`, no: 'Keep playing', run: () => newSeason(spec) });
+    return;
+  }
   newSeason(spec);
 }
 // the first screen again, to pick another winter: the field holds one that is not this one
@@ -1280,7 +1551,32 @@ function showIntro() {
   $('seednote').textContent = `Seeds 1 to ${WINTER_COUNT}: each a different winter, the same for everyone who types it. No coaching. Today’s is ${seedOfTheDay()}.`;
   game.phase = 'intro';
   $('intro').classList.add('show');
+  hideNote();
+  story.skip();
+  world.resort.clearPeople();
+  storm.stop();
+  cameraDriver = null;
+  gloomGoal = 0;
   refresh();
+  showForecast();
+  showSky();
+  audio.play('music', 'title');
+  audio.play('skiers', 0, 1);
+  audio.play('hush', 0, 1);
+  audio.play('crowd', 0, 1);
+  audio.play('drip', 0, 1);
+}
+// out of a season to the first screen; the season stays saved
+function quitToTitle() {
+  if (!(game.phase === 'dawn' || game.phase === 'result')) return;
+  if (game.practice) { game.S = game.practice.S; game.practice = null; }
+  showCard(null);
+  $('result').className = '';
+  resultSettled = false;
+  enterDawn();
+  $('summary').classList.remove('show');
+  game.tod = 0;
+  showIntro();
 }
 
 // ---- one dawn of a finished season, played again for practice ------------------------------------------
@@ -1303,16 +1599,62 @@ function endPractice() {
   showSummary();
 }
 
-function askRestart() {
-  if (game.confirm || !(game.phase === 'dawn' || game.phase === 'result')) return;
-  game.confirm = true;
+// a question before something that cannot be undone: `run` is what yes does
+function ask({ title, text, yes, no, run }) {
+  showCard(null);
+  game.confirm = run;
+  $('confirmtitle').textContent = title;
+  $('confirmtext').textContent = text;
+  $('confirm-yes').textContent = yes;
+  $('confirm-no').textContent = no;
   $('confirm').classList.add('show');
   $('confirm-no').focus({ preventScroll: true });
+  syncPause();
+}
+function askRestart() {
+  if (game.confirm || !(game.phase === 'dawn' || game.phase === 'result')) return;
+  ask({ title: 'Start the season again?', text: 'This season’s progress is erased and you begin at Dawn 1.', yes: 'Start again', no: 'Keep playing', run: () => { forget(); sameSeason(); } });
 }
 function closeConfirm() {
-  game.confirm = false;
+  game.confirm = null;
   $('confirm').classList.remove('show');
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  syncPause();
+}
+function answerYes() {
+  const run = game.confirm;
+  closeConfirm();
+  if (run) run();
+}
+
+// The game's clock stands still while a card or a question is up in the middle of a season.
+function syncPause() {
+  const on = (Boolean(game.card) || Boolean(game.confirm)) && inSeason();
+  if (on !== game.paused) { game.paused = on; audio.pause(on); }
+  document.body.classList.toggle('paused', game.paused);
+  // what cannot be done in the middle of a slide or a night is not offered then
+  document.body.classList.toggle('locked', inSeason() && !(game.phase === 'dawn' || game.phase === 'result'));
+}
+// pause and settings, how to play, credits: one at a time; `back` is the card to return to
+function showCard(id, back = null) {
+  const was = game.card;
+  if (!id && !was) return;
+  for (const c of ['pause', 'help', 'credits']) $(c).classList.toggle('show', c === id);
+  game.card = id;
+  game.cardBack = id ? back : null;
+  if (id === 'pause') {
+    $('pausetitle').textContent = inSeason() ? 'Paused' : 'Settings';
+    $('resume').firstChild.nodeValue = inSeason() ? 'Resume' : 'Done';
+    $('pseed').placeholder = String(seedOfTheDay());
+  }
+  audio.play('ui', id ? 'open' : 'close');
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  if (id && game.input === 'keys') $(id).querySelector('.primary').focus({ preventScroll: true });
+  syncPause();
+}
+function closeCard() {
+  const back = game.cardBack;
+  showCard(back && back !== game.card ? back : null);
 }
 
 // ---- input ----------------------------------------------------------------------------------------
@@ -1343,8 +1685,10 @@ canvas.addEventListener('pointerup', (e) => {
   const moved = Math.hypot(e.clientX - press.x, e.clientY - press.y);
   press = null;
   if (moved > 14) return;
-  if (game.phase === 'night') { hurry = 6; return; }
-  if (game.phase !== 'dawn' || game.confirm) return;
+  if (game.card) return; // (a tap beside a card puts it away: see below)
+  if (game.confirm) return;
+  if (game.phase === 'night') { hurry = 6; story.skip(); return; }
+  if (game.phase !== 'dawn') return;
   const mouse = e.pointerType === 'mouse';
   setInput(mouse ? 'mouse' : 'touch');
   // a press on the mountain ends a look ahead; a finger's tap then counts as a tap on today's board
@@ -1352,12 +1696,17 @@ canvas.addEventListener('pointerup', (e) => {
   if (viewing) setView('board');
   if (viewing && mouse) return;
   const i = cellAt(e.clientX, e.clientY);
+  if (i < 0 || i >= START_CELLS) hideNote(); // a tap off the slope puts the notebook away
   if (mouse) { game.hover = i >= 0 && i < START_CELLS && canFire(game.S.state, i) ? i : -1; fireAt(i); } else tapCell(i);
 });
 canvas.addEventListener('pointercancel', () => { press = null; });
+// a tap beside a card puts it away, wherever it lands
+document.addEventListener('pointerup', (e) => {
+  if (game.card && e.target && e.target.closest && !e.target.closest('.card') && !e.target.closest('#tools')) closeCard();
+});
 // a mouse previews what it points at
 canvas.addEventListener('pointermove', (e) => {
-  if (e.pointerType !== 'mouse' || game.phase !== 'dawn') return;
+  if (e.pointerType !== 'mouse' || game.phase !== 'dawn' || game.paused) return;
   const i = cellAt(e.clientX, e.clientY);
   const cell = i >= 0 && i < START_CELLS && canFire(game.S.state, i) ? i : -1;
   canvas.style.cursor = cell >= 0 && game.view === 'board' ? 'pointer' : 'default';
@@ -1375,15 +1724,16 @@ canvas.addEventListener('pointerleave', (e) => {
 });
 
 function toggleMute() {
-  const on = !audio.muted;
-  audio.setMuted(on);
-  $('mute').setAttribute('aria-pressed', String(on));
-  $('mute').setAttribute('aria-label', on ? 'Turn sound on' : 'Mute sound');
+  settings.muted = !settings.muted;
+  applySettings();
+  saveSettings();
 }
+const QUIET = new Set(['noon', 'mute', 'set-mute', 'menu', 'resume', 'closehelp', 'closecredits', 'openhelp', 'opensettings', 'opencredits', 'pausehelp', 'pausecredits', 'sumcredits']); // these make their own sound, or open a card that does
 const button = (id, fn) => $(id).addEventListener('click', (e) => {
   audio.unlock();
   // a button pressed with a pointer must not keep the keyboard's focus, or Enter would press it again
   if (e.detail > 0) e.currentTarget.blur();
+  if (!QUIET.has(id)) audio.play('ui', 'tap');
   fn();
 });
 button('noon', noon);
@@ -1393,14 +1743,44 @@ button('retrydawn', retryDawn);
 button('retry', retryDawn);
 button('next', goNext);
 button('mute', toggleMute);
+button('set-mute', toggleMute);
+button('set-story', () => { settings.story = !settings.story; if (!settings.story) { hideNote(); story.skip(); } applySettings(); saveSettings(); });
+button('menu', () => showCard(game.card ? null : 'pause'));
+button('resume', () => showCard(null));
 button('restart', askRestart);
+button('quit', quitToTitle);
+button('opensettings', () => showCard('pause'));
+button('openhelp', () => showCard('help'));
+button('opencredits', () => showCard('credits'));
+button('sumcredits', () => showCard('credits'));
+button('pausehelp', () => showCard('help', 'pause'));
+button('pausecredits', () => showCard('credits', 'pause'));
+button('closehelp', closeCard);
+button('closecredits', closeCard);
+$('pseedrow').addEventListener('submit', (e) => { e.preventDefault(); audio.unlock(); playSeed('pseed'); });
+// the two levels: a drag or a tap anywhere along the track, or the arrow keys
+for (const k of ['sound', 'music']) {
+  const el = $(`vol-${k}`);
+  const set = (v) => {
+    v = Math.round(clamp01(v) * 20) / 20;
+    if (v === settings[k]) return;
+    settings[k] = v;
+    applySettings();
+    saveSettings();
+    audio.play('ui', 'slide');
+  };
+  const drag = (e) => { const r = el.getBoundingClientRect(); set((e.clientX - r.left - 12) / (r.width - 24)); };
+  el.addEventListener('input', () => set(Number(el.value) / 100));
+  el.addEventListener('pointerdown', (e) => { audio.unlock(); e.preventDefault(); el.setPointerCapture(e.pointerId); drag(e); });
+  el.addEventListener('pointermove', (e) => { if (el.hasPointerCapture(e.pointerId)) drag(e); });
+}
 button('start', () => newSeason());
 button('continue', continueSeason);
 button('again', sameSeason);
 button('another', chooseWinter);
 button('replay', startPractice);
 $('seedrow').addEventListener('submit', (e) => { e.preventDefault(); audio.unlock(); playSeed(); });
-button('confirm-yes', () => { forget(); sameSeason(); });
+button('confirm-yes', answerYes);
 button('confirm-no', closeConfirm);
 
 // the keyboard does everything the pointer does
@@ -1408,7 +1788,10 @@ const MOVES = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowD
 window.addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   // typing a seed: the letters are for the field (Enter submits its form, Escape leaves it)
-  if (e.target && e.target.tagName === 'INPUT') { if (e.key === 'Escape') e.target.blur(); return; }
+  if (e.target && e.target.tagName === 'INPUT') {
+    if (e.key === 'Escape') { e.target.blur(); if (game.card) closeCard(); }
+    if (e.target.type !== 'range' || e.key.startsWith('Arrow') || e.key === 'Escape' || e.key === 'Tab') return;
+  }
   const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
   const go = key === 'Enter' || key === ' ';
   // a button that has the focus takes Enter and Space itself
@@ -1416,12 +1799,18 @@ window.addEventListener('keydown', (e) => {
   const done = () => { e.preventDefault(); audio.unlock(); };
   if (key === 'm') { done(); toggleMute(); return; }
   if (game.confirm) {
-    if (key === 'Escape' || key === 'n') { done(); closeConfirm(); } else if (go || key === 'y') { done(); forget(); sameSeason(); }
+    if (key === 'Escape' || key === 'n') { done(); closeConfirm(); } else if (go || key === 'y') { done(); answerYes(); }
     return;
   }
+  // a card is up: Escape puts it away (a focused button takes Enter itself)
+  if (game.card) { if (key === 'Escape' || (key === 'p' && game.card === 'pause')) { done(); closeCard(); } return; }
+  if (key === 'Escape' && note.open) { done(); hideNote(); return; } // Escape puts the notebook away first
+  if (key === 'p' && inSeason()) { done(); showCard('pause'); return; }
+  if (key === 'Escape' && !(game.phase === 'dawn' && (game.view !== 'board' || game.selected >= 0))) { done(); showCard('pause'); return; }
+  if (key === 'h' || key === '?') { done(); showCard('help'); return; }
   if (game.phase === 'intro') { if (go) { done(); if (!$('continue').hidden) continueSeason(); else newSeason(); } else if (key === 's') { done(); $('seed').focus(); $('seed').select(); } return; }
   if (game.phase === 'over') { if (go) { done(); sameSeason(); } else if (key === 'w') { done(); chooseWinter(); } else if (key === 'p' && game.worst) { done(); startPractice(); } return; }
-  if (game.phase === 'night') { if (go) { done(); hurry = 6; } return; }
+  if (game.phase === 'night') { if (go) { done(); hurry = 6; story.skip(); } return; }
   if (game.phase === 'result') {
     if (go) { done(); if ($('retry').classList.contains('primary')) retryDawn(); else goNext(); } else if (key === 'r') { done(); if (Season.canRetry(game.S)) retryDawn(); else askRestart(); } else if (key === 'n' && !e.repeat) { done(); goNext(); }
     return;
@@ -1439,18 +1828,42 @@ window.addEventListener('keydown', (e) => {
 // nothing on the page should zoom, scroll, select or open a menu
 // (the seed field is the one place where text is typed and selected)
 for (const type of ['gesturestart', 'gesturechange', 'dblclick', 'contextmenu', 'selectstart']) document.addEventListener(type, (e) => { if (!(e.target && e.target.tagName === 'INPUT')) e.preventDefault(); });
-document.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
+document.addEventListener('touchmove', (e) => { if (!(e.target && e.target.tagName === 'INPUT')) e.preventDefault(); }, { passive: false });
 window.addEventListener('resize', resize);
 window.addEventListener('orientationchange', resize);
+
+// Before a night of wind, snow is already streaming off the crest the way the wind blows:
+// a west wind carries it east, onto the slopes it will load.
+let driftDebt = 0;
+function spindrift(dt) {
+  if (game.phase === 'intro' || game.phase === 'over' || dt <= 0) return;
+  const kind = game.phase === 'night' ? world.sky.kind : Season.stormAfter(game.S);
+  const wind = kind.includes('WW') || kind === 'A' ? 1 : kind.includes('EW') ? -1 : 0;
+  if (!wind) return;
+  const rate = (game.phase === 'night' ? 46 : game.phase === 'dawn' || game.phase === 'busy' ? 16 + 4 * game.S.shots.length : 28) * fx.detail;
+  driftDebt += rate * dt;
+  while (driftDebt >= 1) {
+    driftDebt -= 1;
+    const u = -0.4 + rand() * (COLS + 0.8);
+    surf(u, -0.82 + rand() * 0.2, _p);
+    _p.y += 0.1 + rand() * 0.25;
+    _v.set(wind * (2.6 + rand() * 2.6), 0.5 + rand() * 0.9, 0.4 + rand() * 0.8);
+    spray.emit(_p, _v, { life: 1.2 + rand() * 1.3, size: 0.09 + rand() * 0.08, gravity: 0.9, drag: 0.35 });
+  }
+}
 
 // ---- the frame --------------------------------------------------------------------------------------
 const fpsLog = { recording: false, frames: [], gl: '', firstFrameMs: 0 };
 let slow = 0;
 let cool = 0;
+let shadowTick = 0;
 function frame(dt, realMs) {
-  dt *= hurry;
+  dt = game.paused ? 0 : dt * hurry;
   now += dt;
   runClock();
+  updateStory();
+  // the weather's share of the sun eases to where it should be
+  if (world.gloom !== gloomGoal) world.gloom = Math.abs(gloomGoal - world.gloom) < 0.004 ? gloomGoal : world.gloom + (gloomGoal - world.gloom) * Math.min(1, dt * 0.9);
   if (game.phase === 'dawn' || game.phase === 'busy') {
     // the sun climbs a little with every charge, and slowly by itself
     game.dawnTime += dt;
@@ -1460,13 +1873,16 @@ function frame(dt, realMs) {
   // the Tomorrow view is lit like the hour before that dawn
   world.setTimeOfDay(game.phase === 'dawn' && game.view === 'tomorrow' && !preview.shown ? 2.82 : game.tod);
   updateSlides(dt);
-  world.update(now, dt);
   preview.update(now);
-  storm.update(now, dt, world.dark);
   applyCamera(dt);
   camera.updateMatrixWorld();
+  storm.update(now, dt, world.dark, camera);
+  world.update(now, dt, camera);
+  spindrift(dt);
+  spray.update(dt);
   updateEngulf(dt);
   fx.updatePuffs(dt, camera);
+  if (!renderer.shadowMap.autoUpdate && (shadowTick = (shadowTick + 1) % 6) === 0) renderer.shadowMap.needsUpdate = true;
   renderer.render(scene, camera);
   if (!fpsLog.firstFrameMs) fpsLog.firstFrameMs = performance.now(); // the first screen is up and can be played
 
@@ -1480,8 +1896,11 @@ function frame(dt, realMs) {
         pixelRatio = Math.max(1, pixelRatio - 0.25);
         renderer.setPixelRatio(pixelRatio);
         renderer.setSize(window.innerWidth, window.innerHeight, false);
+        spray.resize(window.innerHeight * pixelRatio * 1.6);
       } else if (fx.detail > 0.5) {
         fx.detail = Math.max(0.5, fx.detail - 0.25); // and then less powder
+      } else if (renderer.shadowMap.autoUpdate) {
+        renderer.shadowMap.autoUpdate = false; // and last, the shadows are redrawn only now and then
       }
       cool = 90;
     }
@@ -1494,6 +1913,19 @@ world.lift.onClank = () => { if (liftLevel > 0.02 && game.phase !== 'intro') aud
   const saved = load();
   if (saved) game.S = saved;
 }
+loadSettings();
+applySettings();
+document.title = TITLE;
+$('introtitle').textContent = TITLE;
+$('introplace').textContent = PLACE.resort;
+$('introline').textContent = TAGLINE;
+$('creditlist').innerHTML = [
+  ['The game', `<b>${TITLE}</b>, an entry for OpenGame Game Jam #1. Design, code, pictures and sound by ${MAKER}.`],
+  ['The mountain', `Drawn with <b>three.js</b> r${THREE.REVISION} (MIT licence, © 2010–2026 three.js authors). Every shape and texture is made by the game’s own code: it ships no image files.`],
+  ['The lettering', '<b>Barlow Condensed</b> (© 2017 The Barlow Project Authors) and <b>Caveat</b> (© 2014 The Caveat Project Authors), both under the SIL Open Font License 1.1.'],
+  ['Sound and music', 'Synthesised in the browser as you play. No recordings.'],
+  ['The people', `${CAST.patroller}, ${CAST.mentor}, ${CAST.owner} and ${CAST.liftman} are invented, and so is the ${PLACE.resort}.`],
+].map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
 resize();
 // the first screen: the mountain as the season holds it, behind the card
 {
@@ -1509,6 +1941,8 @@ resize();
   audio.play('wind', 1, 0.4);
   audio.play('lift', 0, 1, 0.4);
 }
+// the numbers on the mountain are drawn in the page's own lettering once it has loaded
+if (document.fonts && document.fonts.load) document.fonts.load('800 54px "PK Sign"').then(() => preview.relabel()).catch(() => {});
 {
   const gl = renderer.getContext();
   const info = gl.getExtension('WEBGL_debug_renderer_info');
@@ -1541,7 +1975,11 @@ if (CAPTURE) {
 
 // What the tests look at and drive.
 window.__pk = {
-  game, world, fx, mass, storm, audio, fpsLog, runs, Season,
+  game, world, fx, mass, storm, spray, audio, fpsLog, runs, Season, story, settings,
+  settingsKey: SETTINGS_KEY,
+  title: TITLE,
+  paused: () => game.paused,
+  settled: () => cameraDriver === null,
   winters: WINTER_COUNT,
   capture: CAPTURE,
   saveKey: SAVE_KEY,

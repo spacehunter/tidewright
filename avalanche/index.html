@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#2b2f5e">
+<meta name="theme-color" content="#1c2146">
 <title>Powder Keg</title>
 <link rel="stylesheet" href="style.css">
 <script type="importmap">{ "imports": { "three": "../vendor/three/three.module.min.js" } }</script>
@@ -24,11 +24,6 @@
 </header>
 
 <div id="tools">
-  <button id="restart" type="button" aria-label="Start the season again" title="Start the season again (R)">
-    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M5 12a7 7 0 1 0 2.2-5.1"/><path d="M4.5 4.5v4h4"/>
-    </svg>
-  </button>
   <button id="mute" type="button" aria-label="Mute sound" aria-pressed="false" title="Sound (M)">
     <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
       <path d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z" fill="currentColor"/>
@@ -40,8 +35,15 @@
       </g>
     </svg>
   </button>
+  <button id="menu" type="button" aria-label="Pause and settings" title="Pause and settings (Esc)">
+    <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+      <path d="M5 7h14"/><path d="M5 12h14"/><path d="M5 17h14"/>
+    </svg>
+  </button>
 </div>
 
+<!-- the story, one line at a time: a page of the notebook at dawn, the evening's words at night -->
+<aside id="note" aria-live="polite"><b id="notewho"></b><p id="notetext"></p></aside>
 <p id="banner" aria-live="polite"></p>
 
 <div id="bar">
@@ -70,31 +72,50 @@
   </div>
 </section>
 
-<section id="intro" class="card" aria-labelledby="introtitle">
-  <h1 id="introtitle">Powder Keg</h1>
-  <p class="lead">You keep a ski resort safe from avalanches.</p>
-  <p>Each dawn you get <b>three charges</b>. A charge brings loaded snow down as a slide, and you see where it will run before you fire. At <b>noon</b> the red snow comes down by itself.</p>
-  <p>A slide that reaches a run closes it for the day. The lift: two days with no income. <b>The lodge: the season is over.</b></p>
-  <p id="saved" hidden></p>
-  <div class="buttons">
-    <button id="continue" type="button" class="primary" hidden>Continue</button>
-    <button id="start" type="button" class="primary">Start the season</button>
+<section id="intro" aria-labelledby="introtitle">
+  <div id="lockup">
+    <p id="introplace"></p>
+    <h1 id="introtitle"></h1>
+    <p id="introline" class="lead"></p>
   </div>
-  <p class="small">Twelve dawns. The first three teach and can be played again. Sound starts with your first tap.</p>
-  <form id="seedrow" autocomplete="off">
-    <label for="seed">Another winter, by its seed</label>
-    <input id="seed" name="seed" type="text" inputmode="numeric" maxlength="12" spellcheck="false" autocapitalize="off" aria-describedby="seednote">
-    <button id="playseed" type="submit">Play</button>
-  </form>
-  <p class="small" id="seednote"></p>
+  <div id="introbody">
+    <p id="saved" hidden></p>
+    <div class="buttons">
+      <button id="continue" type="button" class="primary" hidden>Continue</button>
+      <button id="start" type="button" class="primary">Start the season</button>
+    </div>
+    <form id="seedrow" autocomplete="off">
+      <label for="seed">Another winter, by its seed</label>
+      <input id="seed" name="seed" type="text" inputmode="numeric" maxlength="12" spellcheck="false" autocapitalize="off" aria-describedby="seednote">
+      <button id="playseed" type="submit">Play</button>
+    </form>
+    <p class="small" id="seednote"></p>
+    <div class="links">
+      <button id="openhelp" type="button">How to play</button>
+      <button id="opensettings" type="button">Settings</button>
+      <button id="opencredits" type="button">Credits</button>
+    </div>
+  </div>
 </section>
 
 <section id="summary" class="card" aria-labelledby="sumtitle">
-  <h1 id="sumtitle"></h1>
-  <p id="summedal"></p>
+  <div id="sumhead">
+    <div id="medal" aria-hidden="true"><i class="ribbon"></i><i class="disc"><svg viewBox="0 0 48 48"><path d="M6 36 L18 16 L24 25 L30 12 L42 36 Z" fill="currentColor"/><path d="M27.4 17.4 L30 12 L32.9 17.6 L30.6 16.2 L29.6 18.4 Z" fill="#fff" opacity="0.85"/></svg></i></div>
+    <div>
+      <h1 id="sumtitle"></h1>
+      <p id="summedal"></p>
+    </div>
+  </div>
   <p id="sumbank"></p>
-  <p id="sumnote"></p>
   <ol id="sumdays"></ol>
+  <div id="sumstory">
+    <p id="sumpage" class="page"><span id="sumpagetext"></span><span id="sign"></span></p>
+    <p id="sumowner"></p>
+  </div>
+  <div id="sumfoot">
+    <p id="sumnote"></p>
+    <button id="sumcredits" type="button" class="quiet">Credits</button>
+  </div>
   <p id="sumworst" hidden><span id="sumworsttext"></span> <button id="replay" type="button">Replay it</button></p>
   <div class="buttons">
     <button id="again" type="button" class="primary">Play again</button>
@@ -102,9 +123,66 @@
   </div>
 </section>
 
+<section id="pause" class="card" aria-labelledby="pausetitle">
+  <h2 id="pausetitle">Paused</h2>
+  <div class="sliders">
+    <label for="vol-sound">Sound</label>
+    <input id="vol-sound" type="range" min="0" max="100" step="5" value="80">
+    <output id="vol-sound-out">80</output>
+    <label for="vol-music">Music</label>
+    <input id="vol-music" type="range" min="0" max="100" step="5" value="60">
+    <output id="vol-music-out">60</output>
+  </div>
+  <div class="switches">
+    <button id="set-mute" type="button" class="switch" aria-pressed="false">Mute everything<kbd>M</kbd></button>
+    <button id="set-story" type="button" class="switch" aria-pressed="true">Story notes</button>
+  </div>
+  <form id="pseedrow" autocomplete="off">
+    <label for="pseed">A winter by its seed</label>
+    <input id="pseed" name="pseed" type="text" inputmode="numeric" maxlength="12" spellcheck="false" autocapitalize="off">
+    <button id="pplayseed" type="submit">Play</button>
+  </form>
+  <div class="buttons">
+    <button id="resume" type="button" class="primary">Resume<kbd>Esc</kbd></button>
+    <button id="restart" type="button">Restart season<kbd>R</kbd></button>
+  </div>
+  <div class="links">
+    <button id="pausehelp" type="button">How to play</button>
+    <button id="pausecredits" type="button">Credits</button>
+    <button id="quit" type="button">Title screen</button>
+  </div>
+</section>
+
+<section id="help" class="card" aria-labelledby="helptitle">
+  <h2 id="helptitle">How to play</h2>
+  <ul id="legend">
+    <li><i class="s0"></i><span><b>Settled</b> bare slope. A slide only crosses it.</span></li>
+    <li><i class="s1"></i><span><b>Loaded</b> amber, rippled. A charge brings it down.</span></li>
+    <li><i class="s2"></i><span><b>Primed</b> red, cracked. It goes at noon by itself, with any red beside it.</span></li>
+  </ul>
+  <p>A slide is as big as the cells in it. On the flat it loses 1 a cell, 1 more in the forest and 1 more for each layer of old debris. A run it reaches is shut today; the lift, two days with no income; <b>the lodge ends the season</b>.</p>
+  <table id="keytable">
+    <tr><th></th><th>Touch</th><th>Mouse</th><th>Keys</th></tr>
+    <tr><td>See a slide</td><td>tap a cell</td><td>point at it</td><td>arrows or WASD</td></tr>
+    <tr><td>Fire</td><td>tap it again</td><td>click</td><td>Enter or Space</td></tr>
+    <tr><td>Noon</td><td colspan="2">the Noon button</td><td>N</td></tr>
+    <tr><td>Look ahead</td><td colspan="2">Noon view, Tomorrow</td><td>V, T</td></tr>
+    <tr><td>Pause, sound</td><td colspan="2">buttons, top right</td><td>Esc, M</td></tr>
+    <tr><td>Retry, restart</td><td colspan="2">Retry; the pause menu</td><td>R</td></tr>
+  </table>
+  <div class="buttons"><button id="closehelp" type="button" class="primary">Back</button></div>
+</section>
+
+<section id="credits" class="card" aria-labelledby="creditstitle">
+  <h2 id="creditstitle">Credits</h2>
+  <dl id="creditlist"></dl>
+  <p class="small">Everything is in this page: no accounts, no tracking, no network. The season and your sound settings are kept in this browser only.</p>
+  <div class="buttons"><button id="closecredits" type="button" class="primary">Back</button></div>
+</section>
+
 <section id="confirm" class="card" aria-labelledby="confirmtitle">
   <h2 id="confirmtitle">Start the season again?</h2>
-  <p>This season&rsquo;s progress is erased and you begin at Dawn 1.</p>
+  <p id="confirmtext">This season&rsquo;s progress is erased and you begin at Dawn 1.</p>
   <div class="buttons">
     <button id="confirm-no" type="button">Keep playing</button>
     <button id="confirm-yes" type="button" class="primary">Start again</button>

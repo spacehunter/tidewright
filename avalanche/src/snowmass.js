@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { COLS, ROWS, STEEP, N } from '../../src/rules.js';
 import { surf, surfNormal, noise2 } from './terrain.js';
+import { lambert } from './kit.js';
 
 const PER = 8; // grid steps across one cell
 const V_END = ROWS + 1.75; // the valley below the board takes what runs off the bottom
@@ -59,7 +60,7 @@ export function createSnowMass(scene) {
   position.setUsage(THREE.DynamicDrawUsage);
   geo.setAttribute('position', position);
   geo.setIndex(index);
-  const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: 0xf6f9ff, flatShading: true }));
+  const mesh = new THREE.Mesh(geo, lambert({ color: 0xe9f0fb, flatShading: true }));
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   mesh.frustumCulled = false;

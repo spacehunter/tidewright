@@ -9,6 +9,7 @@ import { COLS, STEEP } from '../../src/rules.js';
 import { surf, surfNormal } from './terrain.js';
 import { BLOCKS_PER_CELL } from './slideplan.js';
 import { SNOW_LOOK } from './world.js';
+import { sharedPuff, lambert } from './kit.js';
 
 const MAX_BLOCKS = STEEP * COLS * BLOCKS_PER_CELL;
 export const MAX_PUFFS = 220; // free puffs
@@ -25,45 +26,6 @@ const _c = new THREE.Color();
 const _c2 = new THREE.Color();
 const _out = {};
 const HIDDEN = new THREE.Matrix4().makeScale(0, 0, 0);
-
-// A billow: several round lobes. The texture holds the surface normal (r, g),
-// the height (b) and the cover (a), so the shader can light it like a solid thing.
-function puffTexture() {
-  const S = 128;
-  const lobes = [[0.5, 0.5, 0.34], [0.31, 0.42, 0.22], [0.7, 0.4, 0.21], [0.4, 0.7, 0.22], [0.67, 0.66, 0.21], [0.27, 0.62, 0.15], [0.54, 0.26, 0.17], [0.8, 0.54, 0.13]];
-  const H = new Float32Array(S * S);
-  for (let y = 0; y < S; y++) {
-    for (let x = 0; x < S; x++) {
-      let h = 0;
-      for (const [cx, cy, r] of lobes) {
-        const d2 = ((x / S - cx) ** 2 + (y / S - cy) ** 2) / (r * r);
-        if (d2 < 1) h = Math.max(h, Math.sqrt(1 - d2) * (0.45 + 0.55 * (r / 0.34)));
-      }
-      H[y * S + x] = h;
-    }
-  }
-  const data = new Uint8Array(S * S * 4);
-  const at = (x, y) => H[Math.min(S - 1, Math.max(0, y)) * S + Math.min(S - 1, Math.max(0, x))];
-  for (let y = 0; y < S; y++) {
-    for (let x = 0; x < S; x++) {
-      const h = H[y * S + x];
-      const nx = (at(x - 2, y) - at(x + 2, y)) * 7;
-      const ny = (at(x, y - 2) - at(x, y + 2)) * 7;
-      const len = Math.hypot(nx, ny, 1);
-      const k = (y * S + x) * 4;
-      data[k] = Math.round((nx / len * 0.5 + 0.5) * 255);
-      data[k + 1] = Math.round((ny / len * 0.5 + 0.5) * 255);
-      data[k + 2] = Math.round(Math.min(1, h) * 255);
-      data[k + 3] = Math.round(Math.min(1, h / 0.4) * 255);
-    }
-  }
-  const tex = new THREE.DataTexture(data, S, S, THREE.RGBAFormat);
-  tex.magFilter = THREE.LinearFilter;
-  tex.minFilter = THREE.LinearMipmapLinearFilter;
-  tex.generateMipmaps = true;
-  tex.needsUpdate = true;
-  return tex;
-}
 
 // a clod of snow: a knocked-about ball, flat faces
 function clodGeometry() {
@@ -84,7 +46,7 @@ export function createSlideFx(scene, world, mass) {
   const fx = {};
 
   // ---- clods ---------------------------------------------------------------------
-  const mesh = new THREE.InstancedMesh(clodGeometry(), new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }), MAX_BLOCKS);
+  const mesh = new THREE.InstancedMesh(clodGeometry(), lambert({ color: 0xffffff, flatShading: true }), MAX_BLOCKS);
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   mesh.castShadow = true;
   mesh.receiveShadow = true;
@@ -238,7 +200,7 @@ export function createSlideFx(scene, world, mass) {
   quad.instanceCount = 0;
   const puffMat = new THREE.ShaderMaterial({
     uniforms: {
-      map: { value: puffTexture() },
+      map: { value: sharedPuff() },
       lit: { value: new THREE.Color(0xffffff) },
       shade: { value: new THREE.Color(0x8fa3cf) },
       sunView: { value: new THREE.Vector3(0, 1, 0) },
