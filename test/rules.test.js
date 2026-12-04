@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import {
   N, COLS, STEEP, MOUNTAIN, RULES, FULL_DAY, cellIndex as cell, cellName, cloneState, newState, stateFromRows,
   canFire, slide, fireCharge, previewSlide, noonStarts, openResort, night, stormMap, playDawn,
+  stateKey, runIncome, fullDay, placeExploder, exploderReady, canShoot, firstLight,
 } from '../src/rules.js';
 
 const names = (list) => list.map(cellName);
@@ -235,4 +236,81 @@ test(`${fixtures.cases.length} random dawns give the same slides, boards and inc
     assert.equal(s.lodgeHit ? 1 : 0, c.dead, `case ${n}, lodge`);
   });
   assert.ok(slides > 400, `compared ${slides} slides`);
+});
+
+// ---- the season extras: weather, race day, the exploder -----------------------------------
+
+test('a cold snap holds everything at noon; a thaw brings loaded snow down as well', () => {
+  const s = stateFromRows(['02000', '01000', '00010', '00010']);
+  assert.deepEqual(names(noonStarts(s, 'sun')), ['B1']);
+  assert.deepEqual(names(noonStarts(s, 'cold')), []);
+  assert.deepEqual(names(noonStarts(s, 'thaw')), ['B1', 'B2', 'D3', 'D4']);
+  const cold = playDawn(s, [], 'cold');
+  assert.equal(cold.noonLog, null);
+  assert.equal(cold.income, 9);
+  assert.deepEqual(cold.state.snow, s.snow, 'the red waits');
+  const thaw = playDawn(s, [], 'thaw');
+  assert.equal(thaw.noonLog.mass, 4);
+  assert.equal(thaw.state.snow.some(Boolean), false, 'everything left comes down');
+  assert.deepEqual(thaw.closed, ['b'], 'two cells down the Gully reach the Blue run');
+  // in a thaw one undercut is not enough: the pile has to be two layers deep
+  assert.equal(playDawn(s, [cell('D4')], 'thaw').income, 9, 'one cell left in the Gully dies on the pile');
+  const full = stateFromRows(['00010', '00010', '00010', '00010']);
+  assert.equal(playDawn(full, [cell('D4')], 'thaw').income, 6, 'three cells arrive on one layer and reach the run');
+  assert.equal(playDawn(full, [cell('D4'), cell('D3')], 'thaw').income, 9, 'two charges, bottom first: two cells die on two layers');
+});
+
+test('race day: the Black run pays double', () => {
+  assert.equal(RULES.raceFactor, 2);
+  assert.equal(runIncome('k', true), 8);
+  assert.equal(runIncome('k', false), 4);
+  assert.equal(runIncome('b', true), 3);
+  assert.equal(fullDay(false), 9);
+  assert.equal(fullDay(true), 13);
+  const s = stateFromRows(['00000', '00000', '00011', '00011']);
+  assert.equal(playDawn(s, [cell('E3')], 'sun', true).income, 5, 'Black buried on race day: $8k gone');
+  assert.equal(playDawn(s, [cell('D3')], 'sun', true).income, 10, 'Blue buried instead');
+  assert.equal(playDawn(s, [cell('E3')], 'sun', false).income, 5);
+  assert.equal(openResort(stateFromRows(['00000', '00000', '00000', '00000']), 'sun', [], true).income, 13);
+});
+
+test('the exploder as a free shot: its cell fires once a dawn without a charge', () => {
+  const s = stateFromRows(['00000', '01000', '01000', '01001']);
+  assert.equal(placeExploder(s, cell('B5')), false, 'only above a start cell');
+  assert.equal(placeExploder(s, cell('B4')), true);
+  assert.equal(placeExploder(s, cell('B3')), false, 'it is bolted once');
+  assert.equal(exploderReady(s), true);
+  assert.ok(fireCharge(s, cell('B4')));
+  assert.equal(s.charges, 3, 'no charge spent');
+  assert.equal(exploderReady(s), false);
+  for (const c of ['B3', 'B2', 'E4']) assert.ok(fireCharge(s, cell(c)));
+  assert.equal(s.charges, 0);
+  night(s, stormMap('LO'));
+  assert.equal(exploderReady(s), true, 'ready again each dawn');
+  s.charges = 0;
+  assert.equal(canShoot(s, cell('B4')), true, 'with no charges left the exploder still fires');
+  assert.equal(canShoot(s, cell('B3')), false);
+  assert.ok(fireCharge(s, cell('B4')));
+  assert.equal(fireCharge(s, cell('B3')), null);
+  assert.equal(firstLight(s), null, 'this form never fires by itself');
+});
+
+test('the exploder that fires by itself: at first light, before any charge', () => {
+  const s = stateFromRows(['00000', '00000', '00010', '00010']);
+  placeExploder(s, cell('D3'), true);
+  const log = firstLight(s);
+  assert.equal(log.mass, 2);
+  assert.deepEqual(log.buried, ['b'], 'two cells onto the Blue run');
+  assert.deepEqual(s.dawnBuried, ['b']);
+  assert.equal(s.charges, 3);
+  assert.equal(openResort(s).income, 6, 'what it buried at first light is closed today');
+  assert.equal(firstLight(s), null, 'once a dawn');
+  night(s, stormMap(''));
+  assert.deepEqual(s.dawnBuried, []);
+  assert.equal(firstLight(s), null, 'nothing on its cell: nothing goes');
+  assert.equal(canShoot(s, cell('D3')), false);
+  night(s, stormMap('LO'));
+  const t = cloneState(s);
+  assert.notEqual(stateKey(t), stateKey(stateFromRows(['00000', '00000', '11111', '11111'])), 'the exploder is part of the board');
+  assert.equal(firstLight(t).mass, 2);
 });
