@@ -23,27 +23,29 @@ export function legalShots(s) {
 export function enumerateDawn(s0, weather = 'sun', race = false) {
   const found = new Map(); // key -> { shots, s (before noon), buried }
   const seen = new Map();
+  const bit = { g: 1, b: 2, k: 4 };
   const walk = (s, shots, buried) => {
-    const key = `${stateKey(s)}|${[...buried].sort().join('')}`;
-    if (seen.has(key) && seen.get(key) <= shots.length) return;
+    const key = `${stateKey(s)}|${buried}`;
+    const known = seen.get(key);
+    if (known !== undefined && known <= shots.length) return;
     seen.set(key, shots.length);
     found.set(key, { shots: shots.slice(), s, buried });
     for (const i of legalShots(s)) {
       const t = cloneState(s);
       const log = fireCharge(t, i);
       if (t.lodgeHit) continue;
-      const b = new Set(buried);
-      for (const k of log.buried) b.add(k);
+      let b = buried;
+      for (const k of log.buried) b |= bit[k];
       shots.push(i);
       walk(t, shots, b);
       shots.pop();
     }
   };
-  walk(cloneState(s0), [], new Set());
+  walk(cloneState(s0), [], 0);
   const results = [];
   for (const v of found.values()) {
-    const state = cloneState(v.s);
-    const day = openResort(state, weather, [...v.buried], race);
+    const state = v.s; // each board was reached once and is not walked again
+    const day = openResort(state, weather, RUN_KEYS.filter((k) => v.buried & bit[k]), race);
     results.push({
       shots: v.shots, state, income: day.income, open: day.open,
       lodgeLost: state.lodgeHit, towerHit: state.towerDown === RULES.towerDownDays, noonLog: day.noonLog,

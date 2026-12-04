@@ -138,7 +138,13 @@ export function cloneState(s) {
 
 // Everything that decides how the rest of a dawn can go.
 export function stateKey(s) {
-  const key = `${s.snow.join('')}|${s.debris.join('')}|${s.forest.join('')}|${s.towerDown}|${s.charges}`;
+  // snow and debris as two base-3 numbers, the forest as bits: short, and quick to make
+  let snow = 0;
+  for (let i = 0; i < STEEP * COLS; i++) snow = snow * 3 + s.snow[i];
+  let debris = 0;
+  let forest = 0;
+  for (let i = STEEP * COLS; i < N; i++) { debris = debris * 3 + s.debris[i]; forest = forest * 2 + s.forest[i]; }
+  const key = `${snow}|${debris}|${forest}|${s.towerDown}|${s.charges}`;
   return s.exploder < 0 ? key : `${key}|x${s.exploder}${s.exploderAuto ? 'a' : ''}${s.exploderUsed ? 'u' : ''}${s.dawnBuried.join('')}`;
 }
 
@@ -181,13 +187,15 @@ export const canShoot = (s, i) => canFire(s, i) && (s.charges > 0 || exploderRea
 
 // One slide: a charge on one cell, or the noon release of many.
 // Changes `s` and returns what happened.
+const RELEASED = new Uint8Array(N); // scratch, reused by every slide
+const INC = new Int16Array(N);
 export function slide(s, starts) {
   const { fall, feat, neighbours } = MOUNTAIN;
-  const released = new Array(N).fill(false);
+  const released = RELEASED.fill(0);
   const stack = [];
   const release = (i) => {
     if (!released[i] && s.snow[i] >= RULES.loaded) {
-      released[i] = true;
+      released[i] = 1;
       stack.push(i);
     }
   };
@@ -201,10 +209,11 @@ export function slide(s, starts) {
   for (const i of starts) release(i);
   spread();
   // every loaded or primed cell the slide flows into joins it (repeat until nothing new)
+  const inc = INC;
   let changed = true;
   while (changed) {
     changed = false;
-    const inc = new Array(N).fill(0);
+    inc.fill(0);
     for (let i = 0; i < STEEP * COLS; i++) {
       let out = inc[i];
       if (inc[i] > 0 && !released[i] && s.snow[i] >= RULES.loaded) {
@@ -229,7 +238,7 @@ export function slide(s, starts) {
     mass: 0, // number of cells that let go
     offBottom: 0,
   };
-  const inc = new Array(N).fill(0);
+  inc.fill(0);
   for (let i = 0; i < N; i++) {
     if (rowOf(i) < STEEP) {
       let out = inc[i];

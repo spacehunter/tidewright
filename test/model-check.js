@@ -30,6 +30,7 @@ export const CONFIGS = {
   'exploder-auto': { spec: (seed) => generateSeason(seed, 0, { ...OFF, exploder: 'auto' }) },
   race: { spec: (seed) => generateSeason(seed, 0, { ...OFF, race: true }) },
   all: { spec: (seed) => generateSeason(seed, 0, DEFAULTS) },
+  kept: { spec: (seed) => generateSeason(seed, 0, { ...OFF, dump: true, thaw: true, race: true }) },
   coldlate: { spec: (seed) => generateSeason(seed, 0, { ...OFF, cold: 'late' }) },
   coldlate2: { spec: (seed) => generateSeason(seed, 0, { ...OFF, cold: 'late2' }) },
   coldstorm: { spec: (seed) => generateSeason(seed, 0, { ...OFF, cold: 'storm' }) },
