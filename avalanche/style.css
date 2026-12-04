@@ -324,6 +324,11 @@ body.cinema #bar button, body.intro #bar button, body.over #bar button { pointer
 #lesson .good { color: #b9f3c9; font-weight: 700; }
 #lesson .bad { color: #ffb4a8; font-weight: 700; }
 #resultrow { display: flex; align-items: center; gap: 0.6em; }
+/* a practice dawn has two long buttons: the total goes on a line of its own above them */
+#result.practice #resultrow { flex-wrap: wrap; }
+#result.practice #total { flex: 1 1 100%; }
+#result.practice #total span { display: inline; margin-left: 0.8em; }
+#result.practice button { flex: 1 1 0; }
 #total { flex: 1 1 auto; font-size: 0.92em; line-height: 1.2; }
 #total b { font-size: 1.6em; }
 #total span { display: block; opacity: 0.85; }

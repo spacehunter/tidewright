@@ -1011,8 +1011,17 @@ function showResult() {
     else if (day.income > best.income) par = `<span class="bad">More than the dawn can safely pay:</span> the careful best was ${money(best.income)}.`;
   }
   if (game.practice) {
-    const was = game.practice.S.log.find((d) => d.dawn === S.dawn);
-    par = `Practice: ${money(day.income)} this time, ${money(was.income)} in the season.${best ? ` The dawn’s best is ${money(best.income)}.` : ''}`;
+    // a practice dawn is scored the way it was picked: today, and what the mountain it leaves can pay tomorrow
+    const was = game.practice.worst;
+    let then = null;
+    if (Season.carriesOver(S) && !s.lodgeHit) {
+      const tm = Season.tomorrow(S); // noon has gone: only the night and its storm are left
+      const next = tm.lodge ? null : bestDay(tm.state, Season.weatherAt(S, S.dawn + 1), Season.raceAt(S, S.dawn + 1));
+      then = next ? next.income : 0;
+    }
+    par = then === null
+      ? `Practice: ${money(day.income)} this time. In the season: ${money(was.income)}.`
+      : `Practice: ${money(day.income)} today, and tomorrow could then pay ${money(then)}. In the season: ${money(was.income)}, then ${money(was.worth - was.income)}.`;
   }
   $('lesson').innerHTML = lesson ? (lesson.met ? `<span class="good">Goal met.</span> ${lesson.tomorrow || ''}` : `<span class="bad">Goal missed.</span> ${lesson.tomorrow || ''} ${lesson.hint}`) : par;
   $('total').innerHTML = `<b>${money(day.income)}</b> of ${money(Season.dayPossible(S))} today<span>${game.practice ? 'Nothing is banked' : `Bank ${money(S.bank + day.income)}`}</span>`;
@@ -1022,7 +1031,7 @@ function showResult() {
   const retryFirst = Boolean(lesson && !lesson.met);
   $('retry').classList.toggle('primary', retryFirst);
   $('next').classList.toggle('primary', !retryFirst);
-  $('result').className = `show ${good ? 'good' : 'bad'}`;
+  $('result').className = `show ${good ? 'good' : 'bad'}${game.practice ? ' practice' : ''}`;
   refresh();
   showForecast();
   // lift the mountain clear of the card, so what happened can still be seen
@@ -1197,7 +1206,9 @@ function showSummary() {
     if (!worst) return;
     $('sumworsttext').innerHTML = worst.lodgeLost
       ? `<b>Dawn ${worst.dawn}</b> cost the lodge. It could still be kept that morning.`
-      : `<b>Dawn ${worst.dawn}</b> is where you were furthest from the best: your day and the next were worth ${money(worst.worth)}, the best line ${money(worst.best)}.`;
+      : worst.worth === worst.income && worst.best === worst.bestToday
+        ? `<b>Dawn ${worst.dawn}</b> is where you were furthest from the best: you banked ${money(worst.income)}, the best line ${money(worst.best)}.`
+        : `<b>Dawn ${worst.dawn}</b> is where you were furthest from the best: your day and the next were worth ${money(worst.worth)}, the best line ${money(worst.best)}.`;
     $('replay').textContent = `Replay Dawn ${worst.dawn}`;
   }, 60);
   $('again').textContent = S.spec.id ? `Play seed ${S.spec.id} again` : 'Play again';
@@ -1277,7 +1288,7 @@ function startPractice() {
   if (game.phase !== 'over' || !game.worst) return;
   const R = Season.replayDawn(game.S, game.worst.dawn);
   if (!R) return;
-  game.practice = { S: game.S };
+  game.practice = { S: game.S, worst: game.worst };
   game.S = R;
   $('summary').classList.remove('show');
   enterDawn();

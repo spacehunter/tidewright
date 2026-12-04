@@ -1,15 +1,17 @@
-// Plays whole seasons of Powder Keg through the real page in headless Chromium:
-// a planning bot and a greedy bot, by taps at 390x844 and by mouse and by
-// keyboard at 1280x720, from the first screen to the season summary, with a
-// teaching dawn played again, a reload in mid-season, mute, a lost lodge and
-// Play again. After every charge, Noon and night the page is compared with the
-// season module run alongside it: the whole saved season, every slide's size in
-// every cell, and what is drawn (slabs, debris, trees, lift, lodge, closed runs).
-// It also checks the layout at 360x640, 430x932, 1920x1080 and 3440x1440, a
-// live resize in mid-slide, that the console stays clean, and it measures the
-// frame rate through the biggest noon slide and the time to the first frame.
+// Plays whole seasons of Powder Keg through the real page in headless Chromium: the first
+// season and two winters picked by their seed, each by taps at 390x844 and by mouse and by
+// keyboard at 1280x720, from the first screen to the season summary. Along the way: a
+// teaching dawn played again, a reload in mid-season, mute, a seed typed in, race day, the
+// dump and the thaw as they are shown, the solver's best line (gold, a perfect season), a
+// lost lodge (no medal), the replay of the dawn furthest from the best, Play again and
+// Another winter. After every charge, Noon and night the page is compared with the season
+// module run alongside it: the whole saved season, every slide's size in every cell, and
+// what is drawn (slabs, debris, trees, lift, lodge, closed runs, race gates, thaw cracks).
+// It also checks the layout at 360x640, 430x932, 1920x1080 and 3440x1440, a live resize in
+// mid-slide, that the console stays clean, and it measures the frame rate through the
+// biggest noon slide and the time to the first frame.
 //   node test/e2e/season.mjs [--out <dir>] [--file <standalone.html>] [--url <address>] [--software]
-//                            [--only seasons,one,lodge,layout,resize,fps] [--sizes <names for fps>] [--speed <n>]
+//                            [--only first,winters,grades,layout,resize,fps,one] [--sizes <names for fps>] [--speed <n>]
 // (`one` is the first of the seasons: the planner by taps, with every side trip)
 // Needs Playwright: set HARNESS_PLAYWRIGHT to its folder, or install `playwright`.
 
@@ -20,8 +22,12 @@ import { createRequire } from 'node:module';
 import { dirname, extname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
-import { COLS, STEEP, N, MOUNTAIN, RUN_KEYS, cellIndex, cellName } from '../../src/rules.js';
+import { readFileSync } from 'node:fs';
+import { COLS, STEEP, N, MOUNTAIN, RUN_KEYS, cellIndex, cellName, previewNoon } from '../../src/rules.js';
+import { FIRST_SEASON } from '../../src/content.js';
 import * as Season from '../../src/season.js';
+import { grade, furthestDawn, dayBest } from '../../src/score.js';
+import { winter, WINTER_COUNT, seedOfTheDay } from '../../src/winters.js';
 import { shotsFor } from '../helpers/players.js';
 
 const require = createRequire(import.meta.url);
@@ -39,6 +45,14 @@ const TOWER = MOUNTAIN.feat.indexOf('W');
 const LODGE = MOUNTAIN.feat.indexOf('L');
 const FOREST = MOUNTAIN.feat.map((f, i) => (f === 'T' ? i : -1)).filter((i) => i >= 0);
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
+// the solver's best line of each season (tools/verify-winters.js): line[dawn - 1] is that dawn's shots
+const FIXTURE = JSON.parse(readFileSync(join(root, 'test/fixtures/winters.json'), 'utf8'));
+const bestLine = (spec) => (spec.id === 0 ? FIXTURE.first.line : FIXTURE.winters.find((w) => w.seed === spec.id).line);
+const specFor = (id) => (id === 0 ? FIRST_SEASON : winter(id));
+// this dawn's shots for a named player: a bot, or 'best' for the solver's line
+const shotsOf = (bot, S) => (bot === 'best' ? bestLine(S.spec)[S.dawn - 1] : shotsFor(bot, S));
+const money = (k) => `$${k}k`;
+const SEEDS = [2, 13]; // the two winters played through the page
 const SIZES = {
   'phone-390x844': { width: 390, height: 844, touch: true },
   'small-phone-360x640': { width: 360, height: 640, touch: true },
@@ -81,15 +95,15 @@ const fpsOf = (frames) => {
 };
 
 // a season saved at the start of a dawn (or after its Noon), as a named bot would have reached it
-function savedAt(dawn, bot, { noon = false, shots = [] } = {}) {
-  const S = Season.newSeason();
+function savedAt(dawn, bot, { noon = false, shots = [], spec = FIRST_SEASON } = {}) {
+  const S = Season.newSeason(spec);
   while (S.dawn < dawn && S.phase !== 'over') {
-    for (const i of shotsFor(bot, S)) if (S.phase === 'dawn') Season.fire(S, i);
+    for (const i of shotsOf(bot, S)) if (S.phase === 'dawn') Season.fire(S, i);
     if (S.phase === 'dawn') Season.pressNoon(S);
     Season.next(S);
   }
   for (const name of shots) Season.fire(S, cellIndex(name));
-  if (noon) { for (const i of shotsFor(bot, S)) if (S.phase === 'dawn') Season.fire(S, i); if (S.phase === 'dawn') Season.pressNoon(S); }
+  if (noon) { for (const i of shotsOf(bot, S)) if (S.phase === 'dawn') Season.fire(S, i); if (S.phase === 'dawn') Season.pressNoon(S); }
   return S;
 }
 
@@ -149,7 +163,7 @@ async function openPage(browser, address, sizeName, { speed = 1, save = null } =
       // shown: laid out, and neither it nor anything round it is hidden or faded out
       const seen = (el) => { for (let e = el; e && e !== document.documentElement; e = e.parentElement) { const st = getComputedStyle(e); if (e.hidden || st.display === 'none' || st.visibility === 'hidden' || Number(st.opacity) < 0.5) return false; } return true; };
       const box = (id) => { const el = document.getElementById(id); const r = el.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height, shown: r.width > 0 && seen(el) }; };
-      const ids = ['top', 'titlerow', 'goal', 'status', 'mute', 'restart', 'bar', 'forecast', 'noonview', 'tomorrow', 'charges', 'retrydawn', 'noon', 'keys', 'result', 'retry', 'next', 'intro', 'start', 'continue', 'summary', 'again', 'confirm', 'confirm-yes', 'confirm-no', 'banner', 'view'];
+      const ids = ['top', 'titlerow', 'daytag', 'goal', 'status', 'mute', 'restart', 'bar', 'forecast', 'noonview', 'tomorrow', 'charges', 'retrydawn', 'noon', 'keys', 'result', 'retry', 'next', 'intro', 'start', 'continue', 'seedrow', 'seed', 'playseed', 'summary', 'summedal', 'again', 'another', 'replay', 'confirm', 'confirm-yes', 'confirm-no', 'banner', 'view'];
       const boxes = {};
       for (const id of ids) boxes[id] = box(id);
       const cells = [];
@@ -173,7 +187,9 @@ async function openPage(browser, address, sizeName, { speed = 1, save = null } =
     assert.equal(info.scale, 1, `${where}: no zoom`);
     assert.equal(info.selection, '', `${where}: nothing selected`);
     assert.ok(Math.abs(info.boxes.view.w - info.w) < 1 && Math.abs(info.boxes.view.h - info.h) < 1, `${where}: the canvas fills the window`);
-    for (const id of ['mute', 'restart', 'noon', 'noonview', 'tomorrow', 'retrydawn', 'retry', 'next', 'start', 'continue', 'again', 'confirm-yes', 'confirm-no']) {
+    // the day's tag sits clear of the buttons in the corner
+    if (info.boxes.daytag.shown) for (const id of ['mute', 'restart']) { const a = info.boxes.daytag; const b = info.boxes[id]; if (b.shown) assert.ok(a.r <= b.l + 0.5 || a.l >= b.r - 0.5 || a.b <= b.t + 0.5 || a.t >= b.b - 0.5, `${where}: the day's tag is clear of #${id}`); }
+    for (const id of ['mute', 'restart', 'noon', 'noonview', 'tomorrow', 'retrydawn', 'retry', 'next', 'start', 'continue', 'seed', 'playseed', 'again', 'another', 'replay', 'confirm-yes', 'confirm-no']) {
       const b = info.boxes[id];
       if (b.shown) assert.ok(b.w >= 44 && b.h >= 44, `${where}: #${id} is finger sized (${Math.round(b.w)} x ${Math.round(b.h)})`);
     }
@@ -203,7 +219,8 @@ async function openPage(browser, address, sizeName, { speed = 1, save = null } =
 }
 
 // ---- a bot playing a season on a page, with the season module run alongside -----------------------------
-function player(p, M, log) {
+// `kept`: while M is a dawn played again for practice, the finished season that stays saved
+function player(p, M, log, kept = null) {
   const { page, pk } = p;
   const ok = (label) => log.push(label);
   const where = () => `${p.sizeName} ${p.input} Dawn ${M.dawn}`;
@@ -217,7 +234,7 @@ function player(p, M, log) {
       return { season, saved: localStorage.getItem(window.__pk.saveKey), keys: Object.keys(localStorage) };
     });
     assert.equal(got.season, Season.serialize(M), `${where()} ${label}: the page's season is the rules' season`);
-    assert.equal(got.saved, got.season, `${where()} ${label}: saved as it stands`);
+    if (kept) { if (await pk(() => window.__pk.canSave())) assert.equal(got.saved, Season.serialize(kept), `${where()} ${label}: a practice dawn is not saved; the finished season is`); } else assert.equal(got.saved, got.season, `${where()} ${label}: saved as it stands`);
     assert.deepEqual(got.keys, ['powder-keg-season'], `${where()} ${label}: nothing else is stored`);
   };
 
@@ -240,7 +257,8 @@ function player(p, M, log) {
     const w = `${where()} ${label}`;
     assert.equal(got.moving, 0, `${w}: nothing still moving`);
     got.slabs.forEach((visible, i) => assert.equal(visible, s.snow[i] > 0, `${w}: slab on ${cellName(i)}`));
-    got.cracks.forEach((visible, i) => assert.equal(visible, s.snow[i] === 2, `${w}: crack on ${cellName(i)}`));
+    const thaw = Season.weatherAt(M) === 'thaw';
+    got.cracks.forEach((visible, i) => assert.equal(visible, s.snow[i] === 2 || (thaw && s.snow[i] === 1), `${w}: crack on ${cellName(i)}`));
     assert.equal(got.liftDown, s.towerDown > 0, `${w}: the lift on screen`);
     assert.equal(got.lodgeWrecked, s.lodgeHit, `${w}: the lodge on screen`);
     FOREST.forEach((cell, k) => assert.equal(got.treesDown[k], !s.forest[cell], `${w}: the trees of ${cellName(cell)}`));
@@ -273,10 +291,51 @@ function player(p, M, log) {
   const api = { slides };
 
   api.start = async (how = 'start') => {
-    if (p.input === 'keys') await page.keyboard.press('Enter'); else await p.press(how);
+    if (how === 'seed') {
+      // type the winter's seed the way this input does it, then Play
+      const typed = String(M.spec.id);
+      if (p.input === 'keys') {
+        await page.keyboard.press('s');
+        assert.equal(await pk(() => document.activeElement.id), 'seed', 'S puts the cursor in the seed field');
+        await page.keyboard.type(typed);
+        await page.keyboard.press('Enter');
+      } else {
+        await p.press('seed');
+        await page.keyboard.press('Control+A');
+        await page.keyboard.type(typed); // a phone's own keyboard types into the field the same way
+        assert.equal(await pk(() => document.getElementById('seed').value), typed);
+        await p.press('playseed');
+      }
+    } else if (p.input === 'keys') await page.keyboard.press('Enter'); else await p.press(how);
     await p.waitPhase(['dawn', 'result']);
     await page.waitForTimeout(450);
     slides.length = 0;
+  };
+
+  // what the season puts on the page today: the day's tag, the forecast, the thaw's snow, the race course
+  api.marks = async () => {
+    const got = await pk(() => ({
+      tag: document.getElementById('daytag').hidden ? '' : document.getElementById('daytag').textContent,
+      forecast: document.getElementById('forecast').textContent, goal: document.getElementById('goal').textContent,
+      title: document.getElementById('dawnno').textContent, noon: document.querySelector('#noon span').textContent,
+      thaw: window.__pk.world.thaw, race: window.__pk.world.race,
+    }));
+    const w = where();
+    const thaw = Season.weatherAt(M) === 'thaw';
+    const race = Season.raceIn(M);
+    assert.equal(got.tag, thaw ? 'THAW' : race === 0 ? 'RACE DAY' : '', `${w}: the day's tag`);
+    assert.equal(got.thaw, thaw, `${w}: the thaw on the mountain`);
+    assert.equal(got.race, race === 0 ? 2 : race > 0 ? 1 : 0, `${w}: the race course on the Black run`);
+    assert.equal(got.noon, thaw ? 'red and amber let go' : 'the red lets go', `${w}: what the Noon button says`);
+    assert.ok(got.title.includes(`Dawn ${M.dawn}`) && got.title.includes(M.spec.id ? `seed ${M.spec.id}` : 'of 12'), `${w}: the title (${got.title})`);
+    const storm = Season.stormAfter(M);
+    if (storm === 'A') assert.match(got.forecast, /the dump/, `${w}: the dump is on the forecast`);
+    if (storm) assert.match(got.forecast, /Tonight/, `${w}: tonight's storm is on the forecast`);
+    if (Season.carriesOver(M) && Season.weatherAt(M, M.dawn + 1) === 'thaw') assert.match(got.forecast, /Tomorrow: the thaw/, `${w}: the thaw is forecast the day before`);
+    if (race > 0) assert.match(got.forecast, race === 1 ? /Race day tomorrow/ : /Race day in 2 dawns/, `${w}: race day is on the notice board`);
+    if (thaw) assert.match(got.goal, /The thaw\./, `${w}: the coach says what a thaw is`);
+    if (race === 0) assert.match(got.goal, /Race day\./, `${w}: the coach says what race day is`);
+    return got;
   };
 
   // preview a cell the way this input does it, check the preview, then fire
@@ -323,7 +382,8 @@ function player(p, M, log) {
     await same('after Noon');
     await drawn('after Noon', slides);
     const total = await p.text('total');
-    assert.ok(total.includes(`$${M.day.income}k of $9k today`) && total.includes(`Bank $${M.bank + M.day.income}k`), `${where()}: the result card says $${M.day.income}k (${total})`);
+    assert.ok(total.includes(`$${M.day.income}k of $${Season.dayPossible(M)}k today`) && total.includes(M.practice ? 'Nothing is banked' : `Bank $${M.bank + M.day.income}k`), `${where()}: the result card says $${M.day.income}k (${total})`);
+    if (Season.raceAt(M) && M.day.open.includes('k')) assert.match(await pk(() => document.querySelector('#runs li.k').textContent), /\$8k/, `${where()}: Black pays double on race day`);
     assert.equal(await pk(() => document.querySelectorAll('#runs li:not(.shut)').length), M.day.open.length, `${where()}: runs shown open`);
     return noon;
   };
@@ -386,15 +446,18 @@ function player(p, M, log) {
   return api;
 }
 
-// A whole season by one bot through one input. `extras` adds the side trips.
-async function playSeason(browser, address, { sizeName, input, bot, extras = {} }, results) {
-  const out = { part: `${bot} by ${input} at ${sizeName}`, checks: [] };
+// A whole season by one player through one input. `spec` is the season (the first one, or a
+// winter, whose seed is then typed in on the first screen); `extras` adds the side trips.
+async function playSeason(browser, address, { sizeName, input, bot, spec = FIRST_SEASON, extras = {} }, results) {
+  const name = spec.id ? `seed ${spec.id}` : 'the first season';
+  const out = { part: `${name}: ${bot} by ${input} at ${sizeName}`, checks: [] };
   const p = await openPage(browser, address, sizeName, { speed: SPEED });
   p.input = input;
   const { page, pk } = p;
-  const M = Season.newSeason();
+  const M = Season.newSeason(spec);
   const play = player(p, M, out.checks);
-  const tag = `${bot}-${input}`;
+  const tag = `${spec.id ? `seed${spec.id}` : 'first'}-${bot}-${input}`;
+  const first1 = spec.id === 0; // the coached season
 
   // ---- the first screen ---------------------------------------------------------------------------------
   assert.equal(await p.phase(), 'intro');
@@ -406,14 +469,20 @@ async function playSeason(browser, address, { sizeName, input, bot, extras = {} 
     play.ok('this page may not store anything (a sandboxed frame): the first screen says so; the season is kept in memory and the reloads are left out');
   }
   assert.equal(await pk(() => window.__pk.audio.ctx), null, 'no sound before the first input');
+  assert.match(await p.text('seednote'), new RegExp(`Seeds 1 to ${WINTER_COUNT}`));
+  assert.equal(await pk(() => document.getElementById('seed').placeholder), String(seedOfTheDay()), 'the field offers the seed of the day');
   await p.layout('first screen');
   if (extras.shots) await p.shot(`${tag}-01-first-screen`);
-  await play.start();
+  await play.start(spec.id ? 'seed' : 'start');
   assert.equal(await pk(() => window.__pk.audio.ctx && window.__pk.audio.ctx.state), 'running', 'sound starts with the first input');
   const first = await p.layout('Dawn 1');
   out.cell = `${first.cellW} x ${first.cellH}`;
   await play.same('at the start');
   await play.drawn('at the start', []);
+  if (spec.id) {
+    assert.equal(await pk(() => document.getElementById('retrydawn').hidden), true, 'a winter has no dawn to play again');
+    play.ok(`seed ${spec.id} typed on the first screen by ${input}: Dawn 1 of that winter, the seed in the title, no coaching`);
+  }
   play.ok(`first screen and Dawn 1: everything inside the window, 20 start cells ${out.cell} px, sound only after the first input`);
 
   // ---- a teaching dawn played wrong and again ----------------------------------------------------------------
@@ -427,11 +496,18 @@ async function playSeason(browser, address, { sizeName, input, bot, extras = {} 
     play.ok('Dawn 1: top first buries Blue, the coach says Retry, Retry gives the dawn back');
   }
 
-  const saw = { tomorrow: false, noonView: false, mute: false, reload: false, confirm: false, liftOut: false, lodge: false };
+  const saw = { tomorrow: false, noonView: false, mute: false, reload: false, confirm: false, liftOut: false, lodge: false, race: false, dump: false, thaw: false, par: 0 };
   while (M.phase !== 'over') {
     const dawn = M.dawn;
+    const thaw = Season.weatherAt(M) === 'thaw';
+    const race = Season.raceIn(M);
+    await play.marks();
+    if (race === 0) saw.race = true;
+    if (thaw) saw.thaw = true;
+    if (Season.stormAfter(M) === 'A') saw.dump = true;
+    if (extras.shots && (race === 2 || race === 0 || Season.stormAfter(M) === 'A' || thaw)) await p.shot(`${tag}-dawn${dawn}-${thaw ? 'thaw' : race === 0 ? 'race-day' : race === 2 ? 'race-notice' : 'dump-forecast'}`);
     // Dawn 2 once the careless way: straight to Noon, into the lift, then Retry from the result
-    if (dawn === 2 && extras.retry && !saw.dawn2) {
+    if (first1 && dawn === 2 && extras.retry && !saw.dawn2) {
       saw.dawn2 = true;
       await play.noon();
       assert.equal(await p.text('headline'), 'The lift is down.');
@@ -443,7 +519,7 @@ async function playSeason(browser, address, { sizeName, input, bot, extras = {} 
       assert.equal(await pk(() => window.__pk.world.lift.down), false, 'the lift stands again');
       play.ok('Dawn 2: Noon untouched takes the lift out, Retry on the result card gives the dawn back');
     }
-    if (dawn === 1 && extras.shots) {
+    if (first1 && dawn === 1 && extras.shots) {
       const pt = await p.cellPoint(cellIndex('D3'));
       if (input === 'touch') await p.tapAt(pt.x, pt.y); else if (input === 'mouse') await page.mouse.move(pt.x, pt.y); else await page.keyboard.press('ArrowRight');
       await page.waitForTimeout(350);
@@ -451,7 +527,7 @@ async function playSeason(browser, address, { sizeName, input, bot, extras = {} 
       if (input === 'touch') await p.tapAt(p.size.width * 0.5, (await p.cellPoint(TOWER)).y); // tap off the slope: the preview goes
     }
     // the views: what noon does as the board stands, and the dawn that would follow
-    if (dawn === 2 && !saw.noonView) {
+    if (first1 && dawn === 2 && !saw.noonView) {
       saw.noonView = true;
       await play.view('noon');
       assert.match(await p.text('status'), /At noon 4 cells let go: it hits the lift\. Today would pay \$0k/);
@@ -462,20 +538,37 @@ async function playSeason(browser, address, { sizeName, input, bot, extras = {} 
       assert.equal(await pk(() => window.__pk.game.view), 'board');
       await play.same('after the Noon view');
     }
-    if (Season.carriesOver(M, dawn) && (dawn === 3 || dawn === 8)) {
+    if (thaw) {
+      // in a thaw the Noon view shows the loaded snow coming down with the red
+      const log = previewNoon(M.state, 'thaw');
+      await play.view('noon');
+      const text = await p.text('status');
+      if (log) assert.ok(text.includes(`At noon, in the thaw, ${log.mass} cell${log.mass === 1 ? '' : 's'} let`), `${p.sizeName} Dawn ${dawn}: the Noon view counts the thaw's release (${text})`);
+      await p.layout('Noon view in the thaw');
+      if (extras.shots) await p.shot(`${tag}-dawn${dawn}-thaw-noon-view`);
+      await play.view('noon');
+    }
+    const thawNext = Season.carriesOver(M, dawn) && Season.weatherAt(M, dawn + 1) === 'thaw';
+    if (Season.carriesOver(M, dawn) && (dawn === 3 || dawn === 8 || thawNext)) {
       const tm = Season.tomorrow(M);
       await play.view('tomorrow');
       assert.equal(await pk(() => window.__pk.game.view), 'tomorrow');
       if (!tm.lodge) {
-        const shown = await pk(() => ({ slabs: window.__pk.world.slabs.map((s) => s.state), text: document.getElementById('status').textContent }));
+        const shown = await pk(() => ({ slabs: window.__pk.world.slabs.map((s) => s.state), cracks: window.__pk.world.slabs.map((s) => s.crack.visible), text: document.getElementById('status').textContent, thaw: window.__pk.world.thaw }));
         assert.deepEqual(shown.slabs, tm.state.snow.slice(0, START), `Dawn ${dawn}: the Tomorrow view shows tomorrow's snow`);
         assert.ok(shown.text.includes(`today pays $${tm.income}k`), shown.text);
+        assert.equal(shown.thaw, thawNext, `Dawn ${dawn}: the Tomorrow view shows tomorrow's weather`);
+        if (thawNext) {
+          assert.match(shown.text, /in the thaw|for the thaw/, `Dawn ${dawn}: the Tomorrow view says tomorrow is a thaw`);
+          shown.cracks.forEach((c, i) => assert.equal(c, tm.state.snow[i] > 0, `Dawn ${dawn}: in tomorrow's thaw every slab is cracked (${cellName(i)})`));
+        }
       } else {
         assert.match(await p.text('status'), /no tomorrow/i);
       }
       await p.layout('Tomorrow view');
       if (extras.shots) await p.shot(`${tag}-06-dawn${dawn}-tomorrow`);
       await play.view('tomorrow');
+      assert.equal(await pk(() => window.__pk.world.thaw), thaw, 'back to today\'s weather');
       await play.same('after the Tomorrow view'); // looking ahead changed nothing
       await play.drawn('after the Tomorrow view', []);
       saw.tomorrow = true;
@@ -509,7 +602,7 @@ async function playSeason(browser, address, { sizeName, input, bot, extras = {} 
       play.ok('restart asks first; Keep playing changes nothing');
     }
 
-    const shots = shotsFor(bot, M);
+    const shots = shotsOf(bot, M);
     for (let k = 0; k < shots.length; k++) {
       if (M.phase !== 'dawn') break;
       await play.fire(shots[k]);
@@ -518,7 +611,7 @@ async function playSeason(browser, address, { sizeName, input, bot, extras = {} 
         saw.reload = true;
         await p.reload();
         assert.equal(await p.phase(), 'intro');
-        assert.match(await p.text('saved'), new RegExp(`Dawn ${dawn} of 12, \\$${M.bank}k banked`));
+        assert.match(await p.text('saved'), new RegExp(`${spec.id ? `seed ${spec.id}` : 'the first season'}, Dawn ${dawn} of 12, \\$${M.bank}k banked`));
         await p.layout('first screen with a saved season');
         if (extras.shots) await p.shot(`${tag}-08-continue`);
         await play.start('continue');
@@ -526,6 +619,7 @@ async function playSeason(browser, address, { sizeName, input, bot, extras = {} 
         // the mountain is drawn again from the saved season: the piles are the rules' piles now
         await play.same('after reload and Continue');
         await play.drawn('after reload and Continue', []);
+        await play.marks();
         assert.equal(await pk(() => window.__pk.game.S.shots.length), 1);
         play.ok(`reload after the first charge of Dawn ${dawn}: Continue brings back the same season and mountain`);
       }
@@ -540,40 +634,115 @@ async function playSeason(browser, address, { sizeName, input, bot, extras = {} 
       saw.lodge = true;
     }
     if (M.state.towerDown > 0) saw.liftOut = true;
+    // the card scores the day against the most the dawn could pay with the lodge safe tomorrow
+    if (!(first1 && dawn <= 3) && !M.state.lodgeHit) {
+      const best = dayBest(M);
+      const lesson = await p.text('lesson');
+      if (best && !best.doomed && M.day.income < best.income) { assert.ok(lesson.includes(`could pay ${money(best.income)}`), `${p.sizeName} Dawn ${dawn}: the card names the dawn's best (${lesson})`); saw.par += 1; }
+      else if (best && !best.doomed && M.day.income === best.income && best.income < Season.dayPossible(M)) assert.ok(lesson.includes(`${money(best.income)} is the most this dawn could pay`), `${p.sizeName} Dawn ${dawn}: the card says the day was the dawn's best (${lesson})`);
+    }
     await p.layout(`Dawn ${dawn} result`);
-    if (extras.shots && (dawn === 3 || dawn === 8 || M.state.lodgeHit)) await p.shot(`${tag}-09-dawn${dawn}-result`);
+    if (extras.shots && (dawn === 3 || dawn === 8 || race === 0 || thaw || M.state.lodgeHit)) await p.shot(`${tag}-09-dawn${dawn}-result`);
     // a reload on the result card: the day stands
     if (dawn === extras.reloadResultAt) {
       await p.reload();
       await play.start('continue');
       assert.equal(await p.phase(), 'result');
       await play.same('after reload on the result');
-      assert.ok((await p.text('total')).includes(`$${M.day.income}k of $9k today`));
+      assert.ok((await p.text('total')).includes(`$${M.day.income}k of $${Season.dayPossible(M)}k today`));
       play.ok(`reload on Dawn ${dawn}'s result card: Continue shows the same result`);
     }
     const step = await play.next();
-    if (!step.over && extras.shots && (dawn === 3 || dawn === 7)) await p.shot(`${tag}-10-dawn${M.dawn}-first-light`);
+    if (!step.over && extras.shots && (dawn === 3 || dawn === 7 || Season.stormAfter(M, dawn) === 'A')) await p.shot(`${tag}-10-dawn${M.dawn}-first-light`);
   }
 
-  // ---- the season's end -------------------------------------------------------------------------------------
+  // ---- the season's end: the bank against the solver's best, the medal ---------------------------------------
   const sum = Season.summary(M);
+  const mark = grade(sum);
   assert.equal(await p.phase(), 'over');
-  assert.match(await p.text('sumbank'), new RegExp(`Banked \\$${sum.bank}k of \\$108k possible`));
+  assert.match(await p.text('sumbank'), new RegExp(`Banked \\$${sum.bank}k of the \\$${spec.best}k the best line banks`));
   assert.match(await p.text('sumtitle'), sum.lodgeStands ? /The lodge stands/ : new RegExp(`lost at Dawn ${sum.lostAt}`));
+  const medalWords = { gold: 'Gold medal', silver: 'Silver medal', bronze: 'Bronze medal', none: 'No medal' };
+  assert.equal(await p.text('summedal'), mark.perfect ? 'Gold medal · a perfect season' : medalWords[mark.medal], `${out.part}: the medal`);
+  assert.equal(await pk(() => document.getElementById('summedal').className), mark.medal);
+  if (spec.id) assert.match(await p.text('sumnote'), new RegExp(`seed ${spec.id}\\.`), 'the summary shows the seed');
   assert.equal(await pk(() => document.querySelectorAll('#sumdays li').length), 12);
   assert.equal(await pk(() => document.querySelectorAll('#sumdays li.unplayed').length), 12 - sum.played);
+  assert.equal(await pk(() => document.querySelectorAll('#sumdays li.race').length), 1, 'race day is marked among the days');
+  // the dawn furthest from the solver's best, found a moment after the card is up
+  await page.waitForFunction(() => window.__pk.game.worst !== undefined, null, { timeout: 30000 });
+  const worst = furthestDawn(M);
+  assert.equal(await pk(() => (window.__pk.game.worst ? window.__pk.game.worst.dawn : 0)), worst ? worst.dawn : 0, `${out.part}: the dawn furthest from the best`);
+  assert.equal(await pk(() => document.getElementById('sumworst').hidden), !worst);
+  if (worst) assert.match(await p.text('sumworst'), new RegExp(`Dawn ${worst.dawn}.*Replay Dawn ${worst.dawn}`));
   await p.layout('season summary');
   await p.shot(`${tag}-11-summary`);
+  await play.same('at the summary');
   out.bank = sum.bank;
+  out.best = spec.best;
+  out.medal = mark.perfect ? 'gold, perfect' : mark.medal;
   out.lodge = sum.lodgeStands ? 'stands' : `lost at Dawn ${sum.lostAt}`;
   out.days = sum.days.map((d) => (d.lodgeLost ? 'L' : d.income)).join(' ');
-  play.ok(`season played to the summary: banked $${sum.bank}k of $108k, lodge ${out.lodge} (${out.days})`);
-  if (extras.expect) assert.deepEqual([sum.bank, sum.lodgeStands], extras.expect, `${out.part}: the season's result`);
-  assert.equal(saw.tomorrow, true);
+  play.ok(`season played to the summary: banked $${sum.bank}k of the best $${spec.best}k, ${out.medal === 'none' ? 'no medal' : out.medal}, lodge ${out.lodge} (${out.days}); race day, the dump${saw.thaw ? ' and the thaw' : ''} shown on their dawns${saw.par ? `; ${saw.par} result cards named a better day` : ''}`);
+  if (extras.expect) assert.deepEqual([sum.bank, sum.lodgeStands, out.medal], extras.expect, `${out.part}: the season's result`);
+  if (sum.lodgeStands) assert.deepEqual([saw.tomorrow, saw.race, saw.dump, saw.thaw], [true, true, true, true], `${out.part}: every idea of the season came up`);
 
-  // ---- Play again --------------------------------------------------------------------------------------------
-  if (extras.again) {
-    const fresh = Season.newSeason();
+  // ---- the dawn furthest from the best, played again for practice ---------------------------------------------
+  if (extras.practice && worst) {
+    if (input === 'keys') await page.keyboard.press('p'); else await p.press('replay');
+    await p.waitPhase('dawn');
+    await page.waitForTimeout(500);
+    const R = Season.replayDawn(M, worst.dawn);
+    const again = player(p, R, out.checks, M);
+    await again.same('at the practice dawn');
+    await again.drawn('at the practice dawn', []);
+    assert.equal(await p.text('daytag'), 'PRACTICE');
+    assert.equal(await p.text('bank'), 'practice');
+    assert.match(await p.text('goal'), /Practice/);
+    await p.layout('practice dawn');
+    if (extras.shots) await p.shot(`${tag}-12-practice-dawn${worst.dawn}`);
+    // play it the planner's way this time, and once more to try Retry
+    const line = shotsFor('planner2', R);
+    if (line.length) { await again.fire(line[0]); await again.retry(input === 'keys' ? undefined : 'retrydawn'); }
+    for (const i of shotsFor('planner2', R)) if (R.phase === 'dawn') await again.fire(i);
+    if (R.phase === 'dawn') await again.noon(); else await p.waitPhase('result');
+    assert.match(await p.text('lesson'), new RegExp(`Practice: \\$${R.day.income}k (this time|today).*In the season: \\$${worst.income}k`));
+    assert.equal(await p.text('next'), 'Back to the season');
+    await p.layout('practice result');
+    if (extras.shots) await p.shot(`${tag}-13-practice-result`);
+    if (input === 'keys') await page.keyboard.press('Enter'); else await p.press('next');
+    await p.waitPhase('over');
+    await page.waitForTimeout(500);
+    await play.same('back at the summary');
+    assert.match(await p.text('sumbank'), new RegExp(`Banked \\$${sum.bank}k`), 'the practice banked nothing');
+    out.practice = { dawn: worst.dawn, was: worst.income, now: R.day.income };
+    play.ok(`Replay Dawn ${worst.dawn}: the dawn again for practice ($${worst.income}k in the season, $${R.day.income}k this time), Retry works, nothing banked or saved, back to the summary`);
+    await page.waitForFunction(() => window.__pk.game.worst !== undefined, null, { timeout: 30000 });
+  }
+
+  // ---- Another winter: the first screen again with a seed in the field ---------------------------------------
+  if (extras.another) {
+    if (input === 'keys') await page.keyboard.press('w'); else await p.press('another');
+    await p.waitPhase('intro');
+    await page.waitForTimeout(450);
+    const offered = Number(await pk(() => document.getElementById('seed').value));
+    assert.ok(offered >= 1 && offered <= WINTER_COUNT && offered !== spec.id, `Another winter offers a seed that is not this one (${offered})`);
+    assert.match(await p.text('saved'), new RegExp(`your last: \\$${sum.bank}k banked`));
+    await p.layout('first screen after a season');
+    if (extras.shots) await p.shot(`${tag}-14-another-winter`);
+    const next = Season.newSeason(winter(offered));
+    const other = player(p, next, out.checks);
+    if (input === 'keys') { await page.keyboard.press('s'); await page.keyboard.press('Enter'); } else await p.press('playseed');
+    await p.waitPhase('dawn');
+    await page.waitForTimeout(500);
+    await other.same('after Another winter');
+    await other.drawn('after Another winter', []);
+    await other.marks();
+    await p.layout('Dawn 1 of another winter');
+    play.ok(`Another winter: the first screen again with seed ${offered} in the field; Play starts that winter at Dawn 1`);
+  } else if (extras.again) {
+    // ---- Play again: the same season from Dawn 1 ------------------------------------------------------------
+    const fresh = Season.newSeason(spec);
     if (input === 'keys') await page.keyboard.press('Enter'); else await p.press('again');
     await p.waitPhase('dawn');
     await page.waitForTimeout(500);
@@ -583,19 +752,18 @@ async function playSeason(browser, address, { sizeName, input, bot, extras = {} 
     await p.layout('Dawn 1 after Play again');
     assert.equal(await p.text('bank'), '$0k');
     // and the restart button, this time for real: a charge, then start again
-    await again.fire(cellIndex('E4'));
-    if (input === 'keys') {
+    await again.fire(shotsFor('planner2', fresh)[0]);
+    if (input === 'keys' && first1) {
       // on a teaching dawn R is Retry
       await again.retry();
     } else {
-      await p.press('restart');
-      await page.waitForTimeout(450);
-      await p.press('confirm-yes');
+      // by keys: R asks, and Y says yes (Enter would press Keep playing, which has the focus)
+      if (input === 'keys') { await page.keyboard.press('r'); await page.waitForTimeout(450); await page.keyboard.press('y'); } else { await p.press('restart'); await page.waitForTimeout(450); await p.press('confirm-yes'); }
       await p.waitPhase('dawn');
       await page.waitForTimeout(500);
-      await player(p, Season.newSeason(), out.checks).same('after Start again');
+      await player(p, Season.newSeason(spec), out.checks).same('after Start again');
     }
-    play.ok('Play again starts a new season at Dawn 1; Start again does too');
+    play.ok(`Play again starts ${name} again at Dawn 1; Start again does too`);
   }
 
   out.loadMs = p.loadMs;
@@ -609,7 +777,7 @@ async function playSeason(browser, address, { sizeName, input, bot, extras = {} 
   else assert.ok(p.requests.every((r) => new URL(r).origin === origin), `${out.part}: no request leaves the page's own folder`);
   await p.close();
   results.push(out);
-  console.log(`${out.part}: ok  $${out.bank}k, lodge ${out.lodge}  [${out.days}]`);
+  console.log(`${out.part}: ok  $${out.bank}k of $${out.best}k, ${out.medal}, lodge ${out.lodge}  [${out.days}]`);
 }
 
 // ---- the layout at the other sizes, a live resize in mid-slide ------------------------------------------------
@@ -651,6 +819,19 @@ async function layoutAt(browser, address, sizeName, results) {
   await play.view('noon');
   out.problems.push(...p.problems);
   await p.close();
+  // race day with the dump on the forecast, then the thaw: the day's tag, the gates, the cracked amber
+  for (const [dawn, label, shot] of [[10, 'race day', '07-dawn10-race-day'], [12, 'the thaw', '08-dawn12-thaw']]) {
+    M = savedAt(dawn, 'planner2');
+    p = await openPage(browser, address, sizeName, { speed: SPEED, save: M });
+    play = player(p, M, out.checks);
+    await play.start('continue');
+    await play.marks();
+    await p.layout(`Dawn ${dawn}, ${label}`);
+    await p.shot(shot);
+    if (dawn === 12) { await play.view('noon'); await p.layout('Noon view in the thaw'); await p.shot('09-dawn12-thaw-noon-view'); await play.view('noon'); }
+    out.problems.push(...p.problems);
+    await p.close();
+  }
   M = savedAt(12, 'planner2', { noon: true });
   p = await openPage(browser, address, sizeName, { speed: SPEED, save: M });
   play = player(p, M, out.checks);
@@ -658,22 +839,41 @@ async function layoutAt(browser, address, sizeName, results) {
   assert.equal(await p.phase(), 'result');
   await p.page.waitForTimeout(700);
   await p.layout('Dawn 12 result');
-  await p.shot('07-dawn12-result');
+  await p.shot('10-dawn12-result');
   await play.next();
+  await p.page.waitForFunction(() => window.__pk.game.worst !== undefined, null, { timeout: 30000 });
   await p.layout('season summary');
-  await p.shot('08-summary');
+  await p.shot('11-summary');
+  out.problems.push(...p.problems);
+  await p.close();
+  // a winter by its seed: its last result, its summary with the replay line, the first screen after it
+  M = savedAt(12, 'greedy', { noon: true, spec: winter(SEEDS[0]) });
+  p = await openPage(browser, address, sizeName, { speed: SPEED, save: M });
+  play = player(p, M, out.checks);
+  await play.start('continue');
+  await p.page.waitForTimeout(700);
+  await p.layout('the last result of a winter');
+  await play.next();
+  await p.page.waitForFunction(() => window.__pk.game.worst !== undefined, null, { timeout: 30000 });
+  await p.layout('the summary of a winter');
+  await p.shot('12-winter-summary');
+  await p.press('another');
+  await p.waitPhase('intro');
+  await p.page.waitForTimeout(450);
+  await p.layout('first screen after a winter');
+  await p.shot('13-first-screen-after-a-winter');
   out.problems.push(...p.problems);
   await p.close();
   out.cell = `${first.cellW} x ${first.cellH}`;
   assert.deepEqual(out.problems, [], `${out.part}: the console is clean`);
-  out.checks.push(`first screen, Dawn 1, result, night, Dawn 8 with both views, last result and summary: all inside the window; start cells ${out.cell} px`);
+  out.checks.push(`first screen with the seed field, Dawn 1, result, night, Dawn 8 with both views, race day, the thaw and its Noon view, last result, summary with the medal, the summary of a winter and Another winter: all inside the window; start cells ${out.cell} px`);
   results.push(out);
   console.log(`${out.part}: ok  cells ${out.cell} px`);
 }
 
 async function resizeMidSlide(browser, address, results) {
   const out = { part: 'live resize in mid-slide at 1280x720', checks: [] };
-  const M = savedAt(6, 'idle'); // the idle player's Dawn 6: 14 cells at noon
+  const M = savedAt(7, 'idle'); // the idle player's Dawn 7: 12 cells at noon, into the lift
   const p = await openPage(browser, address, 'desktop-1280x720', { save: M });
   const play = player(p, M, out.checks);
   await play.start('continue');
@@ -695,7 +895,7 @@ async function resizeMidSlide(browser, address, results) {
   await play.drawn('after the resized noon', [{ kind: 'noon', starts: noon.starts, log: noon.noonLog }]);
   await p.layout('result after the resizes');
   assert.deepEqual(p.problems, [], 'live resize: the console is clean');
-  out.checks.push(`resized to ${sizes.map((s) => s.join('x')).join(', ')} while 14 cells came down: the picture follows the window, the slide ends as the rules say`);
+  out.checks.push(`resized to ${sizes.map((s) => s.join('x')).join(', ')} while ${noon.noonLog.mass} cells came down: the picture follows the window, the slide ends as the rules say`);
   await p.close();
   results.push(out);
   console.log(`${out.part}: ok`);
@@ -703,12 +903,14 @@ async function resizeMidSlide(browser, address, results) {
 
 // ---- frame rate through the biggest noon slide of the season, at real speed ----------------------------------------
 async function frameRate(browser, address, sizeName, results) {
-  const M = savedAt(6, 'idle'); // 14 cells let go at noon and take the lift out: the most snow any of the bots' seasons moves
+  // The planner's last dawn with no charge fired: the thaw brings down all 16 cells left on the
+  // mountain, through the forest and into the lodge. No slide of the season moves more snow.
+  const M = savedAt(12, 'planner2');
   const p = await openPage(browser, address, sizeName, { save: M });
   const play = player(p, M, []);
   await play.start('continue');
   const noon = Season.pressNoon(M);
-  assert.equal(noon.noonLog.mass, 14);
+  assert.equal(noon.noonLog.mass, 16);
   await p.press('noon');
   await p.waitPhase('result', 180000);
   const fps = fpsOf(await p.pk(() => window.__pk.fpsLog.frames));
@@ -726,17 +928,23 @@ const server = file || url ? null : await serve();
 const address = url || (file ? pathToFileURL(resolve(file)).href : `http://127.0.0.1:${server.address().port}/avalanche/index.html`);
 const browser = await chromium.launch({ args: ['--mute-audio', ...(software ? [] : ['--use-angle=gl', '--enable-gpu', '--ignore-gpu-blocklist'])] });
 const results = [];
+const PLAYS = [['phone-390x844', 'touch'], ['desktop-1280x720', 'mouse'], ['desktop-1280x720', 'keys']];
+const season = (names, sizeName, input, bot, spec, extras) => [names, () => playSeason(browser, address, { sizeName, input, bot, spec, extras }, results)];
 const PARTS = [
-  ['seasons one', () => playSeason(browser, address, { sizeName: 'phone-390x844', input: 'touch', bot: 'planner2', extras: { shots: true, retry: true, mute: true, confirm: true, reloadAt: 6, again: true, expect: [101, true] } }, results)],
-  ['seasons', () => playSeason(browser, address, { sizeName: 'phone-390x844', input: 'touch', bot: 'greedy', extras: { expect: [65, true] } }, results)],
-  ['seasons', () => playSeason(browser, address, { sizeName: 'desktop-1280x720', input: 'mouse', bot: 'planner2', extras: { shots: true, retry: true, mute: true, confirm: true, reloadResultAt: 5, again: true, expect: [101, true] } }, results)],
-  ['seasons', () => playSeason(browser, address, { sizeName: 'desktop-1280x720', input: 'mouse', bot: 'greedy', extras: { expect: [65, true] } }, results)],
-  ['seasons', () => playSeason(browser, address, { sizeName: 'desktop-1280x720', input: 'keys', bot: 'planner2', extras: { shots: true, retry: true, mute: true, confirm: true, reloadAt: 9, again: true, expect: [101, true] } }, results)],
-  ['seasons', () => playSeason(browser, address, { sizeName: 'desktop-1280x720', input: 'keys', bot: 'greedy', extras: { expect: [65, true] } }, results)],
-  // the players that lose the lodge: solving only today (by taps), firing nothing (by keys), always the top (by mouse)
-  ['lodge', () => playSeason(browser, address, { sizeName: 'phone-390x844', input: 'touch', bot: 'planner', extras: { shots: true, again: true, expect: [65, false] } }, results)],
-  ['lodge', () => playSeason(browser, address, { sizeName: 'desktop-1280x720', input: 'keys', bot: 'idle', extras: { shots: true, expect: [24, false] } }, results)],
-  ['lodge', () => playSeason(browser, address, { sizeName: 'desktop-1280x720', input: 'mouse', bot: 'topdown', extras: { expect: [27, false] } }, results)],
+  // the first season by the planner, through each way to play, with every side trip
+  season('first one', 'phone-390x844', 'touch', 'planner2', FIRST_SEASON, { shots: true, retry: true, mute: true, confirm: true, reloadAt: 6, again: true, expect: [105, true, 'gold'] }),
+  season('first', 'desktop-1280x720', 'mouse', 'planner2', FIRST_SEASON, { shots: true, retry: true, mute: true, confirm: true, reloadResultAt: 10, again: true, expect: [105, true, 'gold'] }),
+  season('first', 'desktop-1280x720', 'keys', 'planner2', FIRST_SEASON, { shots: true, retry: true, mute: true, confirm: true, reloadAt: 11, again: true, expect: [105, true, 'gold'] }),
+  // two winters by their seed, typed in, through each way to play
+  ...SEEDS.flatMap((seed, k) => PLAYS.map(([sizeName, input], j) => season('winters', sizeName, input, 'planner2', winter(seed), { shots: j === 0, mute: k === 0 && j === 0, reloadAt: [5, 0, 9][j], reloadResultAt: j === 1 ? 12 : 0, practice: true, again: (k + j) % 2 === 0, another: (k + j) % 2 === 1 }))),
+  // the grades: the solver's best line (gold, a perfect season), the player who looks at today
+  // only (bronze, and a dawn to replay), and the players who lose the lodge (no medal)
+  season('grades', 'desktop-1280x720', 'mouse', 'best', FIRST_SEASON, { shots: true, expect: [FIRST_SEASON.best, true, 'gold, perfect'], another: true }),
+  season('grades', 'phone-390x844', 'touch', 'best', winter(SEEDS[1]), { shots: true, expect: [winter(SEEDS[1]).best, true, 'gold, perfect'], again: true }),
+  season('grades', 'phone-390x844', 'touch', 'greedy', FIRST_SEASON, { shots: true, practice: true, another: true, expect: [68, true, 'bronze'] }),
+  season('grades', 'desktop-1280x720', 'keys', 'idle', FIRST_SEASON, { shots: true, practice: true, again: true, expect: [29, false, 'none'] }),
+  season('grades', 'desktop-1280x720', 'mouse', 'undercut', FIRST_SEASON, { practice: true, expect: [48, false, 'none'] }),
+  season('grades', 'phone-390x844', 'touch', 'idle', winter(SEEDS[0]), { shots: true, practice: true }),
   ['layout', () => layoutAt(browser, address, 'small-phone-360x640', results)],
   ['layout', () => layoutAt(browser, address, 'large-phone-430x932', results)],
   ['layout', () => layoutAt(browser, address, 'desktop-1920x1080', results)],
