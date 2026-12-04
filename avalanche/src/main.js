@@ -102,7 +102,7 @@ const game = {
   message: '', // a line that stays until the next thing happens
   sawTomorrow: false,
   slides: [], // what was shown this dawn, for the tests: { kind, starts, log }
-  noonLog: null, // this dawn's noon slide, once it has run
+  noonLog: null, // this dawn's noon slide once it has run: null if nothing let go, undefined if not known (a season loaded after its Noon)
   dawnTime: 0,
   tod: 0,
   confirm: false,
@@ -944,7 +944,7 @@ function showResult() {
     };
     near(TOWER, 'lift');
     near(LODGE, 'lodge');
-    if (!noonLog) detail.push('Nothing came down at noon.');
+    if (noonLog === null) detail.push('Nothing came down at noon.');
     if (day.closed.length && day.open.length) detail.push(`${list(day.closed.map((k) => RUNS[k].name))} ${day.closed.length > 1 ? 'are' : 'is'} buried and stay${day.closed.length > 1 ? '' : 's'} shut today.`);
   }
   const lost = FOREST.filter((i) => S.start.forest[i] && !s.forest[i]);
@@ -997,7 +997,7 @@ function enterDawn() {
   game.sawTomorrow = false;
   game.lastTip = '';
   game.slides = [];
-  game.noonLog = null;
+  game.noonLog = S.phase === 'dawn' ? null : undefined;
   game.staged = false;
   game.dawnTime = 0;
   game.tod = S.phase === 'dawn' ? Math.min(0.6, 0.16 * S.shots.length) : DAY.noon;
