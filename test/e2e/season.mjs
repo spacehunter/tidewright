@@ -660,7 +660,7 @@ async function layoutAt(browser, address, sizeName, results) {
 
 async function resizeMidSlide(browser, address, results) {
   const out = { part: 'live resize in mid-slide at 1280x720', checks: [] };
-  const M = savedAt(8, 'idle'); // the idle player's Dawn 8: 14 cells at noon
+  const M = savedAt(6, 'idle'); // the idle player's Dawn 6: 14 cells at noon
   const p = await openPage(browser, address, 'desktop-1280x720', { save: M });
   const play = player(p, M, out.checks);
   await play.start('continue');
@@ -690,7 +690,7 @@ async function resizeMidSlide(browser, address, results) {
 
 // ---- frame rate through the biggest noon slide of the season, at real speed ----------------------------------------
 async function frameRate(browser, address, sizeName, results) {
-  const M = savedAt(8, 'idle'); // 14 cells let go at noon and reach the lodge: the most snow any of the bots' seasons moves
+  const M = savedAt(6, 'idle'); // 14 cells let go at noon and take the lift out: the most snow any of the bots' seasons moves
   const p = await openPage(browser, address, sizeName, { save: M });
   const play = player(p, M, []);
   await play.start('continue');

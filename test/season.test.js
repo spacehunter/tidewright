@@ -83,7 +83,7 @@ test('every slide of every player\'s season can be drawn as the rules decided it
     });
   }
   assert.ok(slides > 150, `${slides} slides`);
-  assert.equal(biggest, 14, 'the biggest noon slide of these seasons: 14 cells, into the lodge');
+  assert.equal(biggest, 14, 'the biggest noon slide of these seasons: 14 cells, on the idle player\'s Dawn 6');
 });
 
 test('the fixed dawns start from their boards whatever was left; from Dawn 3 the mountain carries over', () => {

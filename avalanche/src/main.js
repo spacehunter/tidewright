@@ -95,7 +95,7 @@ const game = {
   S: Season.newSeason(), // the season: all that is saved
   phase: 'intro', // intro | dawn | busy | noon | result | night | over
   view: 'board', // board | noon | tomorrow: what the mountain is showing during a dawn
-  input: 'touch', // touch | mouse | keys: the last way the player reached for the board
+  input: window.matchMedia('(pointer: fine)').matches ? 'mouse' : 'touch', // touch | mouse | keys: the last way the player reached for the board
   selected: -1, // the cell a tap has pinned
   hover: -1, // the cell under the mouse
   cursor: 12, // the cell under the keyboard's cursor

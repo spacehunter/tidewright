@@ -125,6 +125,7 @@ body.keys kbd { display: inline-block; }
   background: rgba(22, 24, 58, 0.6);
   color: #fff;
 }
+#tools svg { width: 1.55em; height: 1.55em; }
 #mute[aria-pressed="false"] #mute-off { display: none; }
 #mute[aria-pressed="true"] #mute-on { display: none; }
 #mute[aria-pressed="true"] { color: #ffc9c0; }
