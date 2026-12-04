@@ -521,7 +521,7 @@ async function settingsTrip(p, play, shots) {
   await p.layout('pause menu');
   if (shots) await p.shot(`${shots}-pause`);
   // the music level: all the way down, then back up to where it was
-  const level = (k) => pk((key) => ({ set: window.__pk.settings[key], heard: window.__pk.audio.levels[key], kept: JSON.parse(localStorage.getItem(window.__pk.settingsKey) || '{}')[key], shown: document.getElementById(`vol-${key}-out`).textContent }), k);
+  const level = (k) => pk((key) => ({ set: window.__pk.settings[key], heard: window.__pk.audio.levels[key], kept: window.__pk.canSave() ? JSON.parse(localStorage.getItem(window.__pk.settingsKey) || '{}')[key] : undefined, shown: document.getElementById(`vol-${key}-out`).textContent }), k);
   const canKeep = await pk(() => window.__pk.canSave());
   const before = await level('music');
   const slide = async (k, to) => {

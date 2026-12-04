@@ -78,7 +78,7 @@ await page.evaluate((touch) => {
   dot.id = 'tapdot';
   dot.style.cssText = touch
     ? 'position:fixed;width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:50%;border:3px solid #fff;background:rgba(255,255,255,0.35);box-shadow:0 0 0 2px rgba(0,0,30,0.5);pointer-events:none;opacity:0;z-index:99'
-    : 'position:fixed;width:0;height:0;border-left:13px solid #fff;border-top:9px solid transparent;border-bottom:9px solid transparent;transform:rotate(55deg);transform-origin:0 0;filter:drop-shadow(0 0 2px #000) drop-shadow(0 0 1px #000);pointer-events:none;opacity:1;z-index:99;left:60%;top:60%';
+    : 'position:fixed;width:0;height:0;border-left:24px solid #fff;border-top:15px solid transparent;border-bottom:15px solid transparent;transform:rotate(55deg);transform-origin:0 0;filter:drop-shadow(0 0 2px #000) drop-shadow(0 0 1px #000);pointer-events:none;opacity:1;z-index:99;left:60%;top:60%';
   document.body.appendChild(dot);
   const curtain = document.createElement('div');
   curtain.id = 'curtain';
