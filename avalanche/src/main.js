@@ -1513,6 +1513,8 @@ function playSeed(id = 'seed') {
   const spec = winter(seed);
   if (!spec) return;
   field.value = String(seed);
+  // leave nothing selected in the field as the first screen fades
+  try { field.setSelectionRange(0, 0); } catch { /* not a text field */ }
   field.blur();
   // from the pause menu, in the middle of a season: ask first
   if (inSeason() && !game.practice && (game.S.log.length || game.S.shots.length)) {
