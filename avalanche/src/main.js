@@ -1860,6 +1860,7 @@ const fpsLog = { recording: false, frames: [], gl: '', firstFrameMs: 0 };
 let slow = 0;
 let cool = 0;
 let shadowTick = 0;
+let thinned = false;
 function frame(dt, realMs) {
   dt = game.paused ? 0 : dt * hurry;
   now += dt;
@@ -1890,7 +1891,7 @@ function frame(dt, realMs) {
   if (!fpsLog.firstFrameMs) fpsLog.firstFrameMs = performance.now(); // the first screen is up and can be played
 
   if (fpsLog.recording && realMs) fpsLog.frames.push(realMs);
-  // if the device cannot keep up, draw fewer pixels (there are no settings to ask)
+  // if the device cannot keep up, draw less, a step at a time: fewer pixels first
   if (!CAPTURE && realMs) {
     slow = slow * 0.95 + realMs * 0.05;
     cool -= 1;
@@ -1900,10 +1901,13 @@ function frame(dt, realMs) {
         renderer.setPixelRatio(pixelRatio);
         renderer.setSize(window.innerWidth, window.innerHeight, false);
         spray.resize(window.innerHeight * pixelRatio * 1.6);
-      } else if (fx.detail > 0.5) {
-        fx.detail = Math.max(0.5, fx.detail - 0.25); // and then less powder
       } else if (renderer.shadowMap.autoUpdate) {
-        renderer.shadowMap.autoUpdate = false; // and last, the shadows are redrawn only now and then
+        renderer.shadowMap.autoUpdate = false; // then the shadows are redrawn only now and then
+      } else if (fx.detail > 0.5) {
+        fx.detail = Math.max(0.5, fx.detail - 0.25); // then less powder
+      } else if (!thinned) {
+        thinned = true;
+        world.woods.count = Math.ceil(world.woods.count / 2); // and last, half of the scenery's trees
       }
       cool = 90;
     }

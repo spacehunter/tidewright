@@ -74,23 +74,22 @@ function patchSun(shader) {
   shader.uniforms.uSunSoft = SUN.soft;
   shader.uniforms.uSunTilt = SUN.tilt;
   shader.uniforms.uSunShade = SUN.shade;
+  // where a point stands against the edge is worked out per corner, so a pixel costs one smoothstep
   shader.vertexShader = shader.vertexShader
-    .replace('#include <common>', '#include <common>\nvarying vec3 vSunPos;')
+    .replace('#include <common>', '#include <common>\nvarying float vSunEdge;\nuniform float uSunTilt;')
     .replace('#include <project_vertex>', `#include <project_vertex>
       {
         vec4 sunP = vec4(transformed, 1.0);
         #ifdef USE_INSTANCING
           sunP = instanceMatrix * sunP;
         #endif
-        vSunPos = (modelMatrix * sunP).xyz;
+        sunP = modelMatrix * sunP;
+        vSunEdge = sunP.y - uSunTilt * sunP.x + 0.7 * sin(sunP.x * 0.37 + 1.7) + 0.35 * sin(sunP.x * 0.93 + sunP.z * 0.4);
       }`);
   shader.fragmentShader = shader.fragmentShader
-    .replace('#include <common>', '#include <common>\nvarying vec3 vSunPos;\nuniform float uSunLine;\nuniform float uSunSoft;\nuniform float uSunTilt;\nuniform float uSunShade;')
+    .replace('#include <common>', '#include <common>\nvarying float vSunEdge;\nuniform float uSunLine;\nuniform float uSunSoft;\nuniform float uSunShade;')
     .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-      {
-        float sunEdge = vSunPos.y - uSunTilt * vSunPos.x + 0.7 * sin(vSunPos.x * 0.37 + 1.7) + 0.35 * sin(vSunPos.x * 0.93 + vSunPos.z * 0.4);
-        reflectedLight.directDiffuse *= mix(uSunShade, 1.0, smoothstep(uSunLine - uSunSoft, uSunLine + uSunSoft, sunEdge));
-      }`);
+      reflectedLight.directDiffuse *= mix(uSunShade, 1.0, smoothstep(uSunLine - uSunSoft, uSunLine + uSunSoft, vSunEdge));`);
 }
 // make a lit material take part in it
 export function sunlit(material) {

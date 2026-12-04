@@ -521,7 +521,6 @@ export function createWorld(scene) {
       world.runs[key] = { sign, cross, cells, colour: PISTE[key].color, c, v0, v1 };
     }
     const poleMesh = new THREE.Mesh(mergeParts(poles), lambert({ vertexColors: true }));
-    poleMesh.castShadow = true;
     scene.add(poleMesh);
   }
   world.setRunClosed = (key, closed) => { world.runs[key].cross.visible = closed; };
@@ -600,7 +599,7 @@ export function createWorld(scene) {
     // scenery: woods on the gentler ground beside the board and down the valley
     const sr = rng(91);
     const spots = [];
-    for (let tries = 0; tries < 2600 && spots.length < 340; tries++) {
+    for (let tries = 0; tries < 2600 && spots.length < 250; tries++) {
       const u = -9 + sr() * (COLS + 18);
       const v = 3.4 + sr() * 9.2;
       const out = u < 0 ? -u : u > COLS ? u - COLS : 0;
@@ -616,15 +615,22 @@ export function createWorld(scene) {
       if (Math.abs(u - lineU) < 0.5 && v < ROWS + 0.9) continue;
       spots.push({ pos: surf(u, v, V3()), h: 0.75 + sr() * 0.85, turn: sr() * 6, shade: 0.78 + sr() * 0.34 });
     }
-    const woods = new THREE.InstancedMesh(treeGeo, lambert({ vertexColors: true }), spots.length);
+    // (a lighter tree than the forest's: no trunk, no undersides; there are hundreds of them)
+    const tierLite = (r, h, y, color) => ({ geo: new THREE.ConeGeometry(r, h, 5, 1, true), matrix: place(0, y + h / 2, 0), color });
+    const liteGeo = mergeParts([
+      tierLite(0.36, 0.62, 0.1, 0x1f4a36),
+      tierLite(0.3, 0.3, 0.46, 0xe6f1f2),
+      tierLite(0.25, 0.6, 0.6, 0x2a6044),
+      tierLite(0.18, 0.36, 0.92, 0xf2f9f9),
+    ]);
+    const woods = new THREE.InstancedMesh(liteGeo, lambert({ vertexColors: true }), spots.length);
     spots.forEach((sp, k) => {
       _q.setFromAxisAngle(UP, sp.turn);
       _m.compose(sp.pos, _q, _s.setScalar(sp.h));
       woods.setMatrixAt(k, _m);
       woods.setColorAt(k, cA.setRGB(sp.shade, sp.shade, sp.shade));
     });
-    woods.castShadow = true;
-    woods.receiveShadow = true;
+    woods.receiveShadow = true; // (they throw none: most stand outside the sun's shadow map, and it is the dearest thing to draw twice)
     woods.frustumCulled = false;
     scene.add(woods);
     world.woods = woods;

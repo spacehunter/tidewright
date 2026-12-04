@@ -178,7 +178,7 @@ export function createResort(scene, world) {
     }
     resort.patrolHut = hutAt;
     const huts = new THREE.Mesh(mergeParts(parts), lambert({ vertexColors: true }));
-    huts.castShadow = true; huts.receiveShadow = true;
+    huts.receiveShadow = true;
     scene.add(huts);
     scene.add(new THREE.Mesh(mergeParts(win), litMat));
 
