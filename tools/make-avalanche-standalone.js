@@ -1,4 +1,4 @@
-// Writes dist/powder-keg-avalanche.html: the avalanche demo in one file
+// Writes dist/powder-keg-avalanche.html: the game in one file
 // (three.js, the rules, the page's scripts and styles all inlined, no requests),
 // so it plays from a single link. The page itself needs no build step.
 //   node tools/make-avalanche-standalone.js [output path]
