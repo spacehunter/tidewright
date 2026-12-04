@@ -135,9 +135,9 @@ Two things were wrong in a sandboxed frame besides saving, and are fixed: the fo
 | Frame rate | 60 fps through the title, a dawn, the biggest slide and the night, no late frame, at full quality (2x, 1702x1440 drawn). First frame 483 ms (612 ms in phase 3). |
 | Console | Clean from the reload to the end. |
 
-Nothing needed fixing on the Pixel: phase 3's page already had the viewport, touch and overscroll rules that these checks exercise. The tap run was made on the build one commit before the last (the last adds only the guard for a slide that ended during a long frame); the phone had locked itself by the time of the final build.
+Nothing needed fixing on the Pixel: phase 3's page already had the viewport, touch and overscroll rules that these checks exercise. The tap run was made again on the final build, after the guard for a slide that ended during a long frame: all 11 checks pass.
 
-**The iPad** (an iPad 8th generation on iPadOS 26.5) was not reached. It is on USB, paired and in developer mode, but its developer connection to the Mac stayed at "connecting" for the whole of this work, so Safari on it could not be opened, driven or recorded. Nothing in this phase has run on an iPad or an iPhone.
+**The iPad** (an iPad 8th generation on iPadOS 26.5) was not reached. It is on USB, paired and in developer mode, but its developer connection to the Mac stayed at "connecting" for the whole of this work, and Safari's Remote Automation switch (Settings, Apps, Safari, Advanced) is off, so Safari on it could not be opened, driven or recorded. Joe chose to finish the phase without it. Nothing in this phase has run on an iPad or an iPhone; with that switch on, Safari can be driven over USB without the developer connection.
 
 What was changed for phones and tablets without a device to prove it on, from how iOS Safari is documented to behave: the sound engine is made in `pointerup` and `touchend` (iOS wants the end of a touch, not its start); any later press wakes an engine the system has put to sleep ("suspended", or "interrupted" after a call or another app); `pagehide` and `pageshow` suspend and resume it as well as `visibilitychange`; and the audio session is asked for `playback`, as phase 3 already did, so that the ring switch does not silence the game.
 
