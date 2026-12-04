@@ -106,6 +106,7 @@ const game = {
   dawnTime: 0,
   tod: 0,
   confirm: false,
+  staged: false, // a charge's slide is being watched from the valley
 };
 
 function save() {
@@ -185,7 +186,7 @@ function refresh() {
   document.body.classList.toggle('intro', game.phase === 'intro');
   document.body.classList.toggle('over', game.phase === 'over');
   document.body.classList.toggle('busy', game.phase === 'busy');
-  document.body.classList.toggle('cinema', ['noon', 'result', 'night'].includes(game.phase));
+  document.body.classList.toggle('cinema', game.staged || ['noon', 'result', 'night'].includes(game.phase));
   document.body.classList.toggle('keys', game.input === 'keys');
 
   $('dawnno').innerHTML = `Dawn ${S.dawn} <small>of ${Season.DAWNS}</small>`;
@@ -247,7 +248,7 @@ function showBoard(state) {
 function showForecast() {
   const S = game.S;
   const kind = Season.stormAfter(S.dawn);
-  if (game.phase !== 'dawn' && game.phase !== 'busy') return storm.showForecast(null);
+  if (game.staged || (game.phase !== 'dawn' && game.phase !== 'busy')) return storm.showForecast(null);
   if (game.view === 'tomorrow') {
     const tm = Season.tomorrow(S);
     if (tm.lodge) return storm.showForecast(null);
@@ -518,10 +519,17 @@ async function fire(i) {
   detonate(i, before);
   const plan = planSlide(before, log, [i]);
   const target = log.lodge ? 'lodge' : log.tower && before.towerDown === 0 ? 'tower' : null;
-  if (target) await wait(0.12);
+  if (target) {
+    // a charge that brings it down on the lift or the lodge is watched from the valley, like a noon
+    game.staged = true;
+    refresh();
+    showForecast();
+    await wait(0.12);
+  }
   const run = startSlide(plan);
   if (target) await stageSlide(plan, run, target, { noon: false });
   else await run.finished;
+  game.staged = false;
   game.message = `Charge ${S.shots.length}: ${plural(log.mass, 'cell')}, ${verdict(what)}.`;
   if (S.phase === 'result') { showResult(); return; } // the lodge: the season ends here
   game.phase = 'dawn';
@@ -990,6 +998,7 @@ function enterDawn() {
   game.lastTip = '';
   game.slides = [];
   game.noonLog = null;
+  game.staged = false;
   game.dawnTime = 0;
   game.tod = S.phase === 'dawn' ? Math.min(0.6, 0.16 * S.shots.length) : DAY.noon;
   runs.length = 0;
