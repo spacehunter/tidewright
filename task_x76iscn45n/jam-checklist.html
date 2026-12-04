@@ -1,0 +1,533 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Powder Keg: OpenGame Game Jam #1 checklist</title><style>
+:root { color-scheme: light dark; --bg:#fbfbfa; --fg:#1d2330; --dim:#5d6678; --line:#d9dde5; --head:#eef1f6; --pass:#0b6b43; --joe:#8a5a00; }
+@media (prefers-color-scheme: dark) { :root { --bg:#14171d; --fg:#e8ebf1; --dim:#9aa3b4; --line:#2c323d; --head:#1d222b; --pass:#6fd3a3; --joe:#e6b450; } }
+body { margin:0; padding:28px 20px 60px; background:var(--bg); color:var(--fg); font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+main { max-width:1180px; margin:0 auto; } h1 { font-size:1.5em; } h2 { font-size:1.15em; margin-top:2em; }
+p, li { max-width:86ch; } a { color:inherit; }
+table { border-collapse:collapse; width:100%; font-size:14px; margin:10px 0; display:block; overflow-x:auto; }
+th, td { padding:7px 10px; text-align:left; vertical-align:top; border-bottom:1px solid var(--line); }
+th { background:var(--head); white-space:nowrap; }
+td:nth-child(1) { color:var(--dim); } td:nth-child(2) { min-width:240px; font-weight:600; } td:nth-child(3) { color:var(--dim); min-width:110px; }
+td.pass { color:var(--pass); font-weight:700; } td.joe { color:var(--joe); font-weight:700; }
+code { font:13px/1.4 ui-monospace,Menlo,Consolas,monospace; background:var(--head); padding:1px 4px; border-radius:4px; }
+pre { background:var(--head); padding:12px 14px; border-radius:8px; overflow-x:auto; } pre code { background:none; padding:0; white-space:pre-wrap; }
+</style><main><h1>Powder Keg: OpenGame Game Jam #1 checklist</h1>
+<p>Every requirement of the jam, one to a line, checked against the folder that will be uploaded: <code>dist/jam/</code>, made by <code>npm run build</code>. Read on Dec 3 and 4, 2026 from the <a href="https://opengame.io/jam">jam page</a>, the <a href="https://opengame.io/rules">official rules</a> (last updated Nov 16, 2026), and the docs: <a href="https://docs.opengame.io/reference/limits">limits</a>, <a href="https://docs.opengame.io/guides/packaging.md">packaging</a>, <a href="https://docs.opengame.io/reference/runtimes.md">runtimes</a>, <a href="https://docs.opengame.io/guides/jams.md">jams</a>, the <a href="https://docs.opengame.io/reference/cli.md">CLI reference</a> and the three.js and SDK pages. Where the jam page and the rules disagree the rules apply.</p>
+<p>Entries close Dec 18, 2026, 11:59 pm PT. Nothing here has been uploaded: no sign-in, account, deploy or entry was made. That is phase 5 and it is Joe's step.</p>
+<p><strong>Result: every line that can be checked before an upload passes. No line fails.</strong> Six lines can only be settled by the jam's own review or by Joe; they are marked "at review" or "Joe" and listed again at the end.</p>
+<p>How to repeat the checks:</p>
+<pre><code>npm run build                                     # dist/jam/, dist/powder-keg-jam.zip, dist/powder-keg-avalanche.html
+npm test                                          # 97 unit tests
+node test/e2e/jam.mjs --browser chrome            # the reviewer's path; also --browser webkit
+node test/e2e/season.mjs --build dist/jam --browser chrome     # whole seasons by touch, mouse and keys; also --browser webkit
+node test/e2e/android.mjs                         # a phone on adb, by real taps
+node tools/perf.mjs --root dist/jam --size 1920x1080           # load and frame times
+</code></pre>
+<p>"jam test" below is <code>test/e2e/jam.mjs</code>, "season test" is <code>test/e2e/season.mjs</code>, both run on the built folder served as static files, in Google Chrome 158 and in Playwright's WebKit (the engine Safari uses), headless, on the Mac.</p>
+<h2>The build folder</h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Requirement</th>
+<th>Source</th>
+<th>Result</th>
+<th>How it was checked</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Static files only; no server code</td>
+<td>rules §06, jam rule 02</td>
+<td class="pass">pass</td>
+<td>The folder is four files: <code>index.html</code>, <code>game.js</code>, <code>style.css</code>, <code>LICENSES.txt</code>. The jam test serves them from a plain static server.</td>
+</tr>
+<tr>
+<td>2</td>
+<td><code>index.html</code> at the root of the build folder, in that letter case</td>
+<td>rules, limits</td>
+<td class="pass">pass</td>
+<td><code>tools/build.mjs</code> writes it there and stops if anything else is in the folder; <code>opengame check</code> reports <code>entryPoint: index.html</code>, no <code>no-entry</code> or <code>root-stripped</code>.</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Archive at most 4.0 GB</td>
+<td>rules</td>
+<td class="pass">pass</td>
+<td><code>dist/powder-keg-jam.zip</code> is 292 kB.</td>
+</tr>
+<tr>
+<td>4</td>
+<td>At most 5.0 GB unpacked</td>
+<td>rules</td>
+<td class="pass">pass</td>
+<td>884 kB.</td>
+</tr>
+<tr>
+<td>5</td>
+<td>At most 25,000 files</td>
+<td>rules</td>
+<td class="pass">pass</td>
+<td>4.</td>
+</tr>
+<tr>
+<td>6</td>
+<td>No file over 1 GiB</td>
+<td>limits</td>
+<td class="pass">pass</td>
+<td>The largest is <code>game.js</code>, 760 kB.</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Compression ratio at most 200:1</td>
+<td>rules</td>
+<td class="pass">pass</td>
+<td>3:1.</td>
+</tr>
+<tr>
+<td>8</td>
+<td>No absolute paths, no <code>../</code>, no symlinks</td>
+<td>rules, packaging</td>
+<td class="pass">pass</td>
+<td>The build stops if a built file contains <code>../</code>; the ZIP holds four plain names; <code>opengame check</code> finds nothing.</td>
+</tr>
+<tr>
+<td>9</td>
+<td>No forbidden file types (programs, installers, <code>.apk</code>, <code>.ipa</code>, scripts for a shell...) and no file that starts like a program</td>
+<td>limits</td>
+<td class="pass">pass</td>
+<td>Only <code>.html</code>, <code>.js</code>, <code>.css</code>, <code>.txt</code>.</td>
+</tr>
+<tr>
+<td>10</td>
+<td>No image formats that fail packaging (<code>.heic</code>, <code>.jxl</code>, <code>.psd</code>, KTX1 in ETC or PVRTC)</td>
+<td>limits</td>
+<td class="pass">pass</td>
+<td>The game ships no image files at all.</td>
+</tr>
+<tr>
+<td>11</td>
+<td>No source maps, <code>node_modules</code>, <code>.git</code>, <code>.env</code>, editor or agent folders, <code>.DS_Store</code></td>
+<td>packaging</td>
+<td class="pass">pass</td>
+<td>The build writes only the four files and stops on a <code>sourceMappingURL</code> or a stray file.</td>
+</tr>
+<tr>
+<td>12</td>
+<td>No nested archive, no encrypted game pack</td>
+<td>packaging, jam FAQ</td>
+<td class="pass">pass</td>
+<td>None in the folder.</td>
+</tr>
+<tr>
+<td>13</td>
+<td>Paths match letter case; no names that collide by case or Unicode form; no control characters</td>
+<td>packaging</td>
+<td class="pass">pass</td>
+<td>Four lower-case ASCII names and <code>LICENSES.txt</code>; <code>opengame check</code> reports no <code>case-*</code>, <code>unicode-collision</code> or <code>name-*</code> finding.</td>
+</tr>
+<tr>
+<td>14</td>
+<td>Every file the page refers to exists; no bare imports; relative paths</td>
+<td>packaging, three.js page</td>
+<td class="pass">pass</td>
+<td>One classic script, bundled: no <code>import</code> is left in it and there is no import map. The jam test's server log shows three requests (<code>index.html</code>, <code>style.css</code>, <code>game.js</code>), all found.</td>
+</tr>
+<tr>
+<td>15</td>
+<td>No API key or credential in the build</td>
+<td>jam FAQ</td>
+<td class="pass">pass</td>
+<td>The game calls no service and has none to hold. <code>grep -iE "api[_-]?key\|secret\|token\|bearer" dist/jam/*.{html,js,css}</code> matches nothing.</td>
+</tr>
+<tr>
+<td>16</td>
+<td><code>opengame check</code> finds no blocker</td>
+<td>packaging</td>
+<td class="pass">pass</td>
+<td>See the output below: <code>No blockers in 4 files</code>, no findings.</td>
+</tr>
+</tbody>
+</table>
+<h2>Runs in the browser, with nothing behind it</h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Requirement</th>
+<th>Source</th>
+<th>Result</th>
+<th>How it was checked</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>17</td>
+<td>Runs in the browser with nothing to install, download or unzip</td>
+<td>rules §06</td>
+<td class="pass">pass</td>
+<td>It is a page.</td>
+</tr>
+<tr>
+<td>18</td>
+<td>Any engine with a web export; the declared engine matches what the bundle loads</td>
+<td>rules, "What we check"</td>
+<td class="pass">pass</td>
+<td>three.js r184, WebGL2. <code>opengame check</code> detects "Three.js r184, from window.<strong>THREE</strong> registration in game.js".</td>
+</tr>
+<tr>
+<td>19</td>
+<td>The first frame draws with no server and no network ("we review it offline"; "the review sandbox does not reach the internet")</td>
+<td>jam rule 04, packaging</td>
+<td class="pass">pass</td>
+<td>Jam test, <code>offline</code>: with every other host unreachable the page asks for its three files and nothing else; and opened straight from the disk with the network switched off (Chrome) it draws, starts a season and fires a charge, in its own lettering, with a clean console.</td>
+</tr>
+<tr>
+<td>20</td>
+<td>Makes no request to a blocked service, and none over <code>http://</code> or <code>ws://</code></td>
+<td>limits, packaging</td>
+<td class="pass">pass</td>
+<td>It makes no request at all after its three files: the built script contains no <code>fetch(</code>, <code>XMLHttpRequest</code>, <code>WebSocket</code>, <code>EventSource</code>, <code>sendBeacon</code>, worker or <code>eval</code>. The only addresses in the folder are two XML namespace names and a paper cited inside a three.js shader; none is requested. <code>opengame check</code> reports no <code>outbound-origin</code>, <code>blocked-service</code>, <code>external-hosts</code> or <code>ice-server</code>.</td>
+</tr>
+<tr>
+<td>21</td>
+<td>Renders something within 30 seconds of loading (the one hard limit)</td>
+<td>rules, limits</td>
+<td class="pass">pass</td>
+<td>First frame, cold, on the built folder: 0.2 s in Chrome and WebKit on the Mac, 0.5 s on the Pixel, 3.4 s on software GL with no graphics card at all.</td>
+</tr>
+<tr>
+<td>22</td>
+<td>Time to playable under 10 s, counting the time to get past the menu</td>
+<td>rules, limits</td>
+<td class="pass">pass</td>
+<td>First frame 0.2 s; Enter or a click on Start is in Dawn 1 0.4 s later; the 20-second bot below fires its first charge 4.0 s after its first key.</td>
+</tr>
+<tr>
+<td>23</td>
+<td>Download before the first playable frame under 50 MB</td>
+<td>rules</td>
+<td class="pass">pass</td>
+<td>873 kB (289 kB gzipped): all of it. Nothing is fetched afterwards.</td>
+</tr>
+<tr>
+<td>24</td>
+<td>Peak memory under 1.2 GB over a three-minute run</td>
+<td>rules</td>
+<td class="pass">pass</td>
+<td>The JS heap peaked at 20 MB (31 MB reserved) over a 206-second run in Chrome at 1920x1080 that played seven dawns of the first season; the game holds no image, audio or model data beyond a 1024-pixel shadow map and a few small canvases. The jam measures this itself: at review.</td>
+</tr>
+<tr>
+<td>25</td>
+<td>Median frame rate at 1080p 45 fps or better</td>
+<td>rules</td>
+<td class="pass">pass</td>
+<td>60 fps median at 1920x1080 through the title, a dawn, the biggest noon slide and the night storm in Chrome, in WebKit, and in Chrome slowed four times; see <a href="PHASE4_RESULTS.md">the results</a>. The jam's "known GPU" is not named, so its number is theirs to measure: at review.</td>
+</tr>
+<tr>
+<td>26</td>
+<td>Runs under the runtime contract's headers (content security policy, no cross-origin isolation, <code>frame-src 'none'</code>, <code>form-action 'none'</code>)</td>
+<td>runtimes</td>
+<td class="pass">pass</td>
+<td>The folder was played under <code>opengame dev</code> (contract 2027-03, the one new uploads get), on its own and inside a sandboxed frame from another origin: first frame 0.2 s, a season started, sound running, the game's lettering in use, no console message and no policy refusal.</td>
+</tr>
+<tr>
+<td>27</td>
+<td>Works in a sandboxed frame on its own origin</td>
+<td>packaging</td>
+<td class="pass">pass</td>
+<td>Jam test, <code>storage</code>: inside <code>&lt;iframe sandbox="allow-scripts"&gt;</code>, where the page has no origin and <code>localStorage</code> throws, it plays, keeps the season in memory, says once that this page cannot save, and plays a winter by its seed from the field (the seed rows are not forms, which such a frame never submits).</td>
+</tr>
+<tr>
+<td>28</td>
+<td>No <code>alert</code>, <code>confirm</code> or <code>prompt</code> (the frame blocks them)</td>
+<td>SDK page</td>
+<td class="pass">pass</td>
+<td>None in the source (<code>grep -n "alert(\|confirm(\|prompt(" avalanche/src src</code>); the game's own confirm card is a <code>div</code>.</td>
+</tr>
+<tr>
+<td>29</td>
+<td>Does not put another site in an iframe, post a form, or open a popup</td>
+<td>packaging</td>
+<td class="pass">pass</td>
+<td>No <code>&lt;iframe&gt;</code>, <code>&lt;form&gt;</code>, <code>&lt;a&gt;</code>, <code>window.open</code> or change of <code>location</code> in the built page or script.</td>
+</tr>
+<tr>
+<td>30</td>
+<td>Saves in <code>localStorage</code> on the game's origin</td>
+<td>SDK page</td>
+<td class="pass">pass</td>
+<td>Jam test, <code>storage</code>: outside a frame a charge survives a reload and the first screen offers Continue; where storage is refused or throws on write, the game finds out at the start and plays on.</td>
+</tr>
+<tr>
+<td>31</td>
+<td>The pause menu does not depend on Escape alone (Escape leaves fullscreen)</td>
+<td>SDK page</td>
+<td class="pass">pass</td>
+<td>P and the menu button also pause; the season test opens the menu by the button and by the keys. The game does not ask for fullscreen.</td>
+</tr>
+<tr>
+<td>32</td>
+<td>No threads, no service worker, no WebGPU-only path to declare</td>
+<td>runtimes</td>
+<td class="pass">pass</td>
+<td>None used: one script on the main thread, WebGL2.</td>
+</tr>
+</tbody>
+</table>
+<h2>A desktop game for mouse and keyboard</h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Requirement</th>
+<th>Source</th>
+<th>Result</th>
+<th>How it was checked</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>33</td>
+<td>Fully playable with mouse and keyboard, in a desktop browser</td>
+<td>jam rule 05, rules §06</td>
+<td class="pass">pass</td>
+<td>Season test: the whole first season and two seeded winters from the first screen to the summary by mouse alone and by keyboard alone at 1280x720, in Chrome and in WebKit, both endings, the page compared with the rules module after every charge, Noon and night. Jam test, <code>inputs</code>: the same by mouse, by keys, and alternating the two.</td>
+</tr>
+<tr>
+<td>34</td>
+<td>Not touchscreen-only</td>
+<td>rules §06, packaging</td>
+<td class="pass">pass</td>
+<td>As above. Touch is a third way to play, not the only one; <code>opengame check</code> reports no <code>platform-desktop</code> finding.</td>
+</tr>
+<tr>
+<td>35</td>
+<td>Responds to the window being resized</td>
+<td>jam rule 05</td>
+<td class="pass">pass</td>
+<td>Jam test, <code>sizes</code>: one page resized 63 times, on the first screen, at dawn, while a charge slides, in mid-slide at noon watched from the valley, on the result, in the night and at the next dawn, to sizes from 200x200 to 3840x480 and 480x1600: the picture follows every time and the season ends as the rules say.</td>
+</tr>
+<tr>
+<td>36</td>
+<td>Fills 1920x1080, 1366x768, 2560x1440, 3440x1440 and 1024x640 "instead of letterboxing itself into a corner", loaded at each and resized without a reload</td>
+<td>rules, limits</td>
+<td class="pass">pass</td>
+<td>Jam test, <code>sizes</code>: loaded at each of the five (and at 800x600 and 640x480) the canvas is the window's size, nothing scrolls, and Start, the menus, Noon and all twenty start cells are inside the window and take a click. Season test, <code>layout</code>: no text or control overlaps or is cut off at each.</td>
+</tr>
+<tr>
+<td>37</td>
+<td>No portrait lock; not made for an upright phone</td>
+<td>packaging</td>
+<td class="pass">pass</td>
+<td>No <code>screen.orientation.lock</code>; the page is laid out for a wide window first.</td>
+</tr>
+<tr>
+<td>38</td>
+<td>Controller support is optional</td>
+<td>jam rule 05</td>
+<td class="pass">pass</td>
+<td>None, by choice.</td>
+</tr>
+<tr>
+<td>39</td>
+<td>A bot "gets past your menu and plays with the controls" in 20 seconds</td>
+<td>limits</td>
+<td class="pass">pass</td>
+<td>Jam test, <code>bot</code>: pressing only Enter, Space and the arrow keys from the first screen it is in Dawn 1 after 0.4 s and has fired a charge after 4.0 s. A click on Start does the same. A right click, a middle click and the wheel open nothing, scroll nothing and fire nothing; a click beside the canvas does not take the keyboard away.</td>
+</tr>
+<tr>
+<td>40</td>
+<td>Browser zoom from 80% to 150%</td>
+<td>(the brief)</td>
+<td class="pass">pass</td>
+<td>Jam test, <code>zoom</code>: a 1920x1080 window at 80, 90, 100, 110, 125 and 150%: the picture fills it at the screen's own pixels and every control and start cell is inside.</td>
+</tr>
+<tr>
+<td>41</td>
+<td>A hidden tab</td>
+<td>(the brief)</td>
+<td class="pass">pass</td>
+<td>Jam test, <code>hidden</code>: the sound engine is suspended while the page is hidden and runs again when it is shown; the game's clock does not jump; the gap is not taken for a slow machine.</td>
+</tr>
+<tr>
+<td>42</td>
+<td>Sound only after the first input</td>
+<td>(the brief; browsers' autoplay rules)</td>
+<td class="pass">pass</td>
+<td>Jam test, <code>sound</code>: no sound engine exists before the first key or click, and moving the mouse does not make one; it starts with either and M mutes it.</td>
+</tr>
+</tbody>
+</table>
+<h2>What may and may not be in a game</h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Requirement</th>
+<th>Source</th>
+<th>Result</th>
+<th>How it was checked</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>43</td>
+<td>No account, sign-in, email, key or invite code</td>
+<td>jam rule 03, rules §06</td>
+<td class="pass">pass</td>
+<td>None. The only text field takes a winter's seed; <code>opengame check</code> raises no <code>review-signal</code>.</td>
+</tr>
+<tr>
+<td>44</td>
+<td>Free: no payments, tips, donations, card details, or links to a page with them</td>
+<td>rules §06</td>
+<td class="pass">pass</td>
+<td>None; the game has no outside link.</td>
+</tr>
+<tr>
+<td>45</td>
+<td>No crypto: wallets, tokens, NFTs, chains, mining</td>
+<td>rules §06</td>
+<td class="pass">pass</td>
+<td>None.</td>
+</tr>
+<tr>
+<td>46</td>
+<td>No ads, no portal SDK, no ad pixels, no session recording</td>
+<td>rules §06</td>
+<td class="pass">pass</td>
+<td>None; the game makes no network request.</td>
+</tr>
+<tr>
+<td>47</td>
+<td>Tell players if the game sends their IP address to a server</td>
+<td>rules §07</td>
+<td class="pass">pass</td>
+<td>It sends nothing to anyone, so there is nothing to tell.</td>
+</tr>
+<tr>
+<td>48</td>
+<td>Everything shipped is owned or licensed: art, audio, models, fonts, code</td>
+<td>jam rule 07, rules §06</td>
+<td class="pass">pass</td>
+<td><a href="LICENSES.md">LICENSES.md</a>: three.js (MIT), Barlow Condensed and Caveat (SIL OFL 1.1); everything else is made by the game's own code.</td>
+</tr>
+<tr>
+<td>49</td>
+<td>Third-party work credited "the way its license asks, in the game or on its page"</td>
+<td>jam FAQ</td>
+<td class="pass">pass</td>
+<td><code>LICENSES.txt</code> in the folder carries the three licence texts in full; the game's Credits card (first screen, pause menu, summary) names the works, authors and licences; the MIT notice is also named at the top of <code>game.js</code>. The season test opens the card.</td>
+</tr>
+<tr>
+<td>50</td>
+<td>AI tools used only within their own terms</td>
+<td>rules §07</td>
+<td class="joe">Joe</td>
+<td>No image or audio model made anything that ships. The code was written with coding agents; the jam's entry form asks which models made the game, and that answer is Joe's.</td>
+</tr>
+<tr>
+<td>51</td>
+<td>No malware, mining or attack code; passes a malware scan</td>
+<td>rules §07, "What we check"</td>
+<td class="pass">pass</td>
+<td>Four small text files, all readable; the scan itself is theirs: at review.</td>
+</tr>
+<tr>
+<td>52</td>
+<td>No sexual content, hate speech, harassment, or violence against real people or groups</td>
+<td>rules §07</td>
+<td class="pass">pass</td>
+<td>A ski patroller sets off avalanches on an invented mountain; four invented people speak in single lines. The slur check in <code>opengame check</code> passes on the title.</td>
+</tr>
+<tr>
+<td>53</td>
+<td>A complete game, not a prototype or tech demo: "cohesive and polished, with a clear objective or a replayable gameplay loop"</td>
+<td>jam rule 09</td>
+<td class="pass">pass</td>
+<td>A twelve-dawn season with a taught start, scoring against a solved best, medals, two endings, and 80 more winters by seed. The agent playtest's judgment is theirs: at review.</td>
+</tr>
+<tr>
+<td>54</td>
+<td>Kind is <code>game</code> (not a decomp or a mod)</td>
+<td>packaging</td>
+<td class="pass">pass</td>
+<td>An original game.</td>
+</tr>
+</tbody>
+</table>
+<h2>For Joe at entry (not something a build can pass or fail)</h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Requirement</th>
+<th>Source</th>
+<th>Result</th>
+<th>Note</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>55</td>
+<td>Created during the jam (after Nov 17, 2026, 9:00 pm PT); no pre-existing game-specific levels or systems</td>
+<td>jam rule 01</td>
+<td class="joe">Joe</td>
+<td>The repository's history is the record; the jam may ask for it.</td>
+</tr>
+<tr>
+<td>56</td>
+<td>An individual, 18 or over, one account, not in an excluded place; at most two entries</td>
+<td>jam rule 08, rules</td>
+<td class="joe">Joe</td>
+<td></td>
+</tr>
+<tr>
+<td>57</td>
+<td>One genre track picked; the models the game was made with listed; a description</td>
+<td>jams guide</td>
+<td class="joe">Joe</td>
+<td>Suggested genre: Puzzle &amp; casual (<code>puzzle-casual</code>). Title 3 to 40 characters, tagline up to 140, description 40 to 500.</td>
+</tr>
+<tr>
+<td>58</td>
+<td>The deploy begins before the close and is confirmed within a day after it</td>
+<td>rules, jams guide</td>
+<td class="joe">Joe</td>
+<td>Limits to plan round: 5 deploys in any 24 hours, 5 reviews a UTC day, a preview lives one day.</td>
+</tr>
+<tr>
+<td>59</td>
+<td>If it wins, the game stays on OpenGame for a year</td>
+<td>jam FAQ</td>
+<td class="joe">Joe</td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<h2>The OpenGame CLI's local check</h2>
+<p><code>@opengamehq/cli</code> 0.13.14 (Apache-2.0) was installed into a scratch folder outside the repository with <code>npm install --ignore-scripts</code>, and only its local commands were run: <code>init</code> (writes <code>opengame.json</code> beside a copy of the build), <code>check</code> and <code>dev</code>. They ran signed out; <code>login</code>, <code>setup</code>, <code>deploy</code>, <code>publish</code> and <code>submit</code> were not run, and no account exists. <code>init</code> and <code>check</code> ask the server once whether OpenGame is open; they send no file.</p>
+<pre><code>$ opengame init proj --title &quot;Powder Keg&quot; --output jam --genre puzzle-casual --players single
+$ opengame check proj --json
+</code></pre>
+<pre><code>Browser compatibility needs a playtest. Built with Three.js r184, from window.__THREE__ registration in game.js. Static browser exports from any engine, or none, go to review, where a playtest checks that this one runs. Every game must pass the same runtime and safety checks before publication.
+OpenGame account integration is optional. Players can keep local progress without an OpenGame account. Integrate the SDK for account-backed scores, sign-in and optional public profiles. Confirm these features in a hosted playtest before describing them to players.
+Checked 4 files (884 KiB)
+No blockers in 4 files. Server packaging checks still run before a preview.
+Next: opengame dev proj to play it locally, then opengame deploy proj for a private preview.
+
+$ opengame whoami --json
+{ &quot;type&quot;: &quot;error&quot;, &quot;code&quot;: &quot;not_signed_in&quot;, &quot;message&quot;: &quot;Run opengame login, or supply OPENGAME_TOKEN.&quot;, &quot;exitCode&quot;: 3 }
+</code></pre>
+<p>As JSON the same check returns <code>"ok": true</code>, <code>"findings": []</code>, <code>"files": 4</code>, <code>"bytes": 905661</code>, and the two notices <code>platform-engine</code> and <code>platform-account</code>. The manifest <code>init</code> wrote, which phase 5 can reuse, was: title "Powder Keg", genre <code>puzzle-casual</code>, kind <code>game</code>, players <code>single</code>, <code>build.output</code> the build folder, the rest left to <code>auto</code>.</p>
+<p>The two notices are information, not problems: the first says a playtest decides whether a three.js game runs (it does: lines 19 to 27), the second that the SDK is optional.</p>
+<p><code>opengame dev proj</code> then served the folder under the 2027-03 contract's headers for line 26.</p>
+<h2>What only the jam's review can settle</h2>
+<ul>
+<li>Line 24 and 25: the jam measures memory and frame rate on its own GPU, which it does not name.</li>
+<li>Line 22: without the SDK's <code>og.ready()</code> call the jam estimates time to playable "from when the frame stops changing". The first screen is a live view of the mountain (snow in the air, the lift turning), so the estimate may come later than the 0.6 s it really takes. Adding the SDK is optional and was not part of this phase; if the first review warns on time to playable, calling <code>og.ready()</code> after the first frame is the fix.</li>
+<li>Line 51 to 53: the malware scan, and the bot's and the agent's playtests.</li>
+<li>Lines 55 to 59 are Joe's.</li>
+</ul></main></html>
