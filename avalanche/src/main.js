@@ -944,6 +944,10 @@ async function stageSlide(plan, run, target, { noon: isNoon }) {
   const SWOOP = 1.3;
   let settled = 0;
   const stage = { reveal: false, t: 0 };
+  // no tree of the scenery may stand between the camera and what it watches, from below or from the side
+  world.clearSight(low.pos, low.look);
+  world.clearSight(side.pos, side.look);
+  tween(0.5, (k) => world.duckWoods(k));
   cameraDriver = (dt) => {
     if (stage.reveal) {
       // the quiet after: a slow push in
@@ -1048,6 +1052,7 @@ async function stageSlide(plan, run, target, { noon: isNoon }) {
   await tween(1.7, (k) => { mixPose(back, overview, k); cameraNear = 1 - k; });
   cameraNear = 0;
   cameraDriver = null;
+  tween(0.7, (k) => world.duckWoods(1 - k, k >= 1)); // the trees come back
   if (!isNoon) setLift(world.lift.down ? 0 : 0.55, world.lift.down ? 0.05 : 1, 0.6);
   audio.play('wind', 1, 1.5);
 }
@@ -1255,6 +1260,7 @@ function enterDawn() {
   mass.setDebris(S.state.debris);
   storm.stop();
   spray.clear();
+  world.duckWoods(0, true);
   showCraters(S.phase === 'over' ? [] : S.shots);
   world.resort.clearPeople();
   hideNote();

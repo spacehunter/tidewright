@@ -634,6 +634,33 @@ export function createWorld(scene) {
     woods.frustumCulled = false;
     scene.add(woods);
     world.woods = woods;
+    // When the camera goes down into the valley to watch a slide, the trees that would stand
+    // between it and what it is watching step out of the way (`amount` 1: gone, 0: back).
+    const ducked = [];
+    const seg = V3();
+    const rel = V3();
+    world.clearSight = (from, to) => {
+      seg.subVectors(to, from);
+      const len2 = seg.lengthSq();
+      spots.forEach((sp, k) => {
+        if (ducked.includes(k)) return;
+        rel.subVectors(sp.pos, from);
+        const t = Math.max(0, Math.min(1, rel.dot(seg) / len2));
+        const dx = rel.x - seg.x * t;
+        const dz = rel.z - seg.z * t;
+        if (Math.hypot(dx, dz) < 3.6 || Math.hypot(rel.x, rel.z) < 9.5) ducked.push(k);
+      });
+    };
+    world.duckWoods = (amount, done = false) => {
+      for (const k of ducked) {
+        const sp = spots[k];
+        _q.setFromAxisAngle(UP, sp.turn);
+        _m.compose(sp.pos, _q, _s.setScalar(Math.max(0.0001, sp.h * (1 - amount))));
+        woods.setMatrixAt(k, _m);
+      }
+      if (ducked.length) woods.instanceMatrix.needsUpdate = true;
+      if (done) ducked.length = 0; // they are all back
+    };
   }
 
   // ---- the lift ----------------------------------------------------------------------------
