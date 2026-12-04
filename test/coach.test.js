@@ -103,8 +103,31 @@ test('Dawn 3: the coach opens Tomorrow first; the goal needs a clean tomorrow as
   assert.equal(coach(S, ui()), null);
 });
 
-test('every dawn has a line that says what it asks', () => {
-  for (let d = 1; d <= Season.DAWNS; d++) assert.ok(dawnGoal(d, Season.DAWNS).length > 10);
-  assert.match(dawnGoal(4, 12), /Noon stands/);
-  assert.match(dawnGoal(12, 12), /last dawn/);
+test('every dawn has a line that says what it asks, and each idea is said on the dawn it arrives', () => {
+  const first = Season.newSeason();
+  for (let d = 1; d <= Season.DAWNS; d++) assert.ok(dawnGoal({ ...first, dawn: d }).length > 10);
+  assert.match(dawnGoal({ ...first, dawn: 1 }), /all three loaded cells/);
+  assert.match(dawnGoal({ ...first, dawn: 4 }), /Noon stands/);
+  const spec = {
+    id: 7, boards: [['00000', '00000', '00011', '00011']], retry: 0,
+    storms: ['', 'WW', 'RG', 'LO', 'WW+CF', 'EW+LO', 'CF', 'WW', 'RG', 'LO', 'A', 'WW', ''],
+    weather: ['', ...new Array(11).fill('sun'), 'thaw'], race: 8, best: 0,
+  };
+  const S = Season.newSeason(spec);
+  const at = (d) => dawnGoal({ ...S, dawn: d });
+  assert.match(at(1), /carries over from the first dawn/);
+  assert.match(at(2), /Three charges/);
+  assert.match(at(4), /Two storms at once tonight/);
+  assert.doesNotMatch(at(5), /Two storms/, 'said once');
+  assert.match(at(6), /Race day in two dawns/);
+  assert.match(at(7), /Race day tomorrow/);
+  assert.match(at(8), /Race day\./);
+  assert.match(at(10), /The dump tonight/);
+  assert.match(at(11), /Tomorrow the thaw/);
+  assert.match(at(12), /The thaw\./);
+  assert.match(dawnGoal({ ...S, dawn: 5, practice: 5 }), /Practice/);
+  // the dump on the eve of the thaw is said in one line
+  const eve = Season.newSeason({ ...spec, storms: spec.storms.map((k, d) => (d === 11 ? 'A' : d === 10 ? 'LO' : k)) });
+  assert.match(dawnGoal({ ...eve, dawn: 11 }), /The dump tonight<\/b>, and the thaw tomorrow/);
+  for (let d = 1; d <= 12; d++) assert.ok(at(d).replace(/<[^>]+>/g, '').length <= 230, `Dawn ${d}: short enough to read at a glance`);
 });
