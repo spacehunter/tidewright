@@ -926,7 +926,8 @@ export function createAudio(clock, { silent = false } = {}) {
 
   // Called from the first tap: phones only let sound start inside one.
   audio.unlock = () => {
-    if (audio.unlocked) { if (audio.ctx && audio.ctx.state === 'suspended' && !document.hidden) audio.ctx.resume(); return; }
+    // later presses wake it if the system put it to sleep ("suspended", or "interrupted" on an iPhone after a call or another app)
+    if (audio.unlocked) { if (audio.ctx && audio.ctx.state !== 'running' && audio.ctx.state !== 'closed' && !document.hidden) audio.ctx.resume().catch(() => {}); return; }
     audio.unlocked = true;
     audio.log.push({ t: clock(), name: 'unlock', args: [] });
     if (silent) return;
@@ -949,7 +950,7 @@ export function createAudio(clock, { silent = false } = {}) {
       synth.run(now + AHEAD);
       timer = setInterval(tick, 150);
       audio.ctx.addEventListener('statechange', sync);
-      audio.ctx.resume();
+      audio.ctx.resume().catch(() => {});
     } catch (err) {
       synth = null;
     }
@@ -985,10 +986,15 @@ export function createAudio(clock, { silent = false } = {}) {
   };
 
   // nothing may keep sounding in a tab that is not being looked at
-  document.addEventListener('visibilitychange', () => {
-    if (!audio.ctx) return;
-    if (document.hidden) audio.ctx.suspend(); else audio.ctx.resume();
-  });
+  const away = (gone) => {
+    if (!audio.ctx || audio.ctx.state === 'closed') return;
+    // (a resume the system refuses, as an iPhone may until the next tap, is tried again by that tap)
+    if (gone) audio.ctx.suspend().catch(() => {}); else audio.ctx.resume().catch(() => {});
+  };
+  document.addEventListener('visibilitychange', () => away(document.hidden));
+  // a page put away whole (the back button, an app switch on a phone) and brought back
+  window.addEventListener('pagehide', () => away(true));
+  window.addEventListener('pageshow', () => away(document.hidden));
   // how loud the output is right now, in dBFS (null before the first tap)
   audio.level = () => {
     if (!meter) return null;

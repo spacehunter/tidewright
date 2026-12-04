@@ -168,7 +168,7 @@ export function createSky(scene) {
     },
     vertexShader: `
       attribute vec3 iPos;
-      attribute vec4 iData; // size, cover, turn, how dark
+      attribute vec4 iData; // size, cover, twist, how dark
       varying vec2 vUv;
       varying float vCover;
       varying float vDark;
@@ -229,7 +229,7 @@ export function createSky(scene) {
     up: Math.pow(random(), 1.4),
     depth: random(),
     size: 0.75 + random() * 0.6,
-    turn: (random() - 0.5) * 0.5,
+    twist: (random() - 0.5) * 0.5,
     drift: random() * 6.28,
   })));
   const wisps = Array.from({ length: WISPS }, (_, k) => ({
@@ -237,7 +237,7 @@ export function createSky(scene) {
     dist: 150 + random() * 45,
     y: 20 + random() * 26,
     size: 24 + random() * 20,
-    turn: (random() - 0.5) * 0.3,
+    twist: (random() - 0.5) * 0.3,
     speed: 0.004 + random() * 0.004,
   }));
   let fronts = [];
@@ -249,6 +249,7 @@ export function createSky(scene) {
 
   // Tonight's storm and how near it is: 0 nothing, about 0.3 at first light, 0.6 by the
   // afternoon, 1 when it is overhead and snowing.
+  sky.detail = 1; // 1: every billow of a bank is drawn; less: every other one
   sky.setStorm = (kind, amount, now = false) => {
     if (kind !== sky.kind) { sky.kind = kind || ''; fronts = frontsOf(kind); if (!fronts.length) amount = 0; }
     sky.storm = fronts.length ? clamp01(amount) : 0;
@@ -279,6 +280,7 @@ export function createSky(scene) {
     fair += ((s > 0.55 ? 0 : 1) - fair) * Math.min(1, dt * 0.4);
 
     order.length = 0;
+    const thin = sky.detail < 1;
     fronts.forEach((f, b) => {
       // It stands behind the rim of the cirque and comes over it: nearer, higher, darker.
       // A low storm stays down in the valley and creeps up the runs as fog.
@@ -287,18 +289,21 @@ export function createSky(scene) {
       const base = f.low ? lerp(-3, 0.5, near) : lerp(5.5, 11.5, near);
       const tall = (f.low ? 4 : 8.5) * f.tall * (0.5 + 0.75 * s);
       const span = f.wide * (0.75 + 0.45 * s);
-      for (const p of banks[b]) {
+      for (let k = 0; k < BANK; k++) {
+        // drawn in less detail, a bank is every other billow, each a little larger
+        if (thin && k % 2) continue;
+        const p = banks[b][k];
         const a = f.at + p.along * span;
         const d = dist + p.depth * 12 - 4;
         const centre = 1 - 0.6 * p.along * p.along; // tallest in its middle
-        const size = (7 + 9 * s) * p.size * (f.low ? 0.9 : 1);
+        const size = (7 + 9 * s) * p.size * (f.low ? 0.9 : 1) * (thin ? 1.3 : 1);
         order.push({
           x: Math.cos(a) * d,
           y: base + p.up * tall * centre + Math.sin(t * 0.21 + p.drift) * 0.25,
           z: Math.sin(a) * d * (f.low ? 1 : 0.8) + (f.low ? 6 : 0),
           size,
           cover: clamp01(s * 3.2) * 0.96,
-          turn: p.turn + Math.sin(t * 0.05 + p.drift) * 0.12,
+          twist: p.twist + Math.sin(t * 0.05 + p.drift) * 0.12,
           dark: clamp01(0.2 + 0.75 * s) * (0.5 + 0.5 * (1 - p.up)),
         });
       }
@@ -306,7 +311,7 @@ export function createSky(scene) {
     if (fair > 0.02) {
       for (const w of wisps) {
         const a = w.at + t * w.speed * 0.02;
-        order.push({ x: Math.cos(a) * w.dist, y: w.y, z: Math.sin(a) * w.dist, size: w.size, cover: 0.62 * fair * (1 - 0.75 * (sky.dark || 0)), turn: w.turn, dark: 0.1 });
+        order.push({ x: Math.cos(a) * w.dist, y: w.y, z: Math.sin(a) * w.dist, size: w.size, cover: 0.62 * fair * (1 - 0.75 * (sky.dark || 0)), twist: w.twist, dark: 0.1 });
       }
     }
     camera.getWorldPosition(_eye);
@@ -316,7 +321,7 @@ export function createSky(scene) {
     let n = 0;
     for (const o of order) {
       iPos.setXYZ(n, o.x, o.y, o.z);
-      iData.setXYZW(n, o.size, o.cover, o.turn, o.dark);
+      iData.setXYZW(n, o.size, o.cover, o.twist, o.dark);
       n += 1;
     }
     quad.instanceCount = n;
