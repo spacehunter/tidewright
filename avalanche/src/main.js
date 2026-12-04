@@ -1,32 +1,48 @@
-// Powder Keg, one dawn (Dawn 3), as an avalanche you can see and hear.
-// The rules module decides everything that happens; this file is the page:
-// taps, the three charges, noon, the result, and the staging of the slide.
+// Powder Keg: the season, as a mountain you can see and hear.
+// The rules (src/rules.js) decide every slide and the season module
+// (src/season.js) every step from dawn to dawn; this file is the page: input by
+// touch, mouse and keys, the three charges, noon, the result, the night and its
+// storm, saving, and the staging of it all.
 
 import * as THREE from 'three';
 import {
   COLS, ROWS, STEEP, MOUNTAIN, RUNS, RUN_KEYS, FULL_DAY, RULES,
-  cloneState, canFire, fireCharge, previewSlide, noonStarts, openResort,
+  canFire, previewSlide, previewNoon, stormMap,
 } from '../../src/rules.js';
-import { TEACHING, teachingState } from '../../src/content.js';
-import { surf, surfLift, rayToBoard, smooth } from './terrain.js';
-import { createWorld, rng, SNOW_LOOK } from './world.js';
+import { stormShort, stormWords } from '../../src/content.js';
+import * as Season from '../../src/season.js';
+import { coach, dawnGoal, teachingResult } from '../../src/coach.js';
+import { bestDay } from '../../src/solver.js';
+import { surf, surfLift, rayToBoard } from './terrain.js';
+import { createWorld, rng, SNOW_LOOK, DAY } from './world.js';
 import { planSlide } from './slideplan.js';
+import { createSnowMass } from './snowmass.js';
 import { createSlideFx } from './slidefx.js';
 import { createPreview } from './preview.js';
+import { createStorm } from './storm.js';
 import { createAudio } from './audio.js';
 
-const DAWN = TEACHING[2]; // Dawn 3, unchanged
 const params = new URLSearchParams(location.search);
 const CAPTURE = params.has('capture'); // a test drives the clock frame by frame; no live sound
+const SPEED = Math.min(12, Math.max(0.25, Number(params.get('speed')) || 1)); // the clock runs faster (tests)
+const SAVE_KEY = 'powder-keg-season';
 const TOWER = MOUNTAIN.feat.indexOf('W');
-const ABOVE_TOWER = TOWER - COLS;
-const SLOW = 0.55; // how far time stretches for the last cells above the tower
+const LODGE = MOUNTAIN.feat.indexOf('L');
+const FOREST = MOUNTAIN.feat.map((f, i) => (f === 'T' ? i : -1)).filter((i) => i >= 0); // upper, then lower
+const START_CELLS = STEEP * COLS;
+const SLOW = 0.55; // how far time stretches for the last cells above the lift or the lodge
 
 const $ = (id) => document.getElementById(id);
 const lerp = (a, b, t) => a + (b - a) * t;
 const clamp01 = (t) => (t < 0 ? 0 : t > 1 ? 1 : t);
 const ease = (t) => { t = clamp01(t); return t * t * (3 - 2 * t); };
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const rowOf = (i) => Math.floor(i / COLS);
+const colOf = (i) => i % COLS;
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const list = (items) => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`);
+const money = (k) => `$${k}k`;
+const capital = (text) => text[0].toUpperCase() + text.slice(1);
 
 // ---- renderer, scene ---------------------------------------------------------------
 const canvas = $('view');
@@ -46,14 +62,17 @@ renderer.shadowMap.type = THREE.PCFShadowMap;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(34, 1, 0.3, 500);
 const world = createWorld(scene);
-const fx = createSlideFx(scene, world);
+const mass = createSnowMass(scene);
+const fx = createSlideFx(scene, world, mass);
 const preview = createPreview(scene, world);
+const rand = rng(5);
+const storm = createStorm(scene, rng(9));
 world.onLight = () => fx.setLight(world.sunColor, world.horizon);
 fx.setLight(world.sunColor, world.horizon);
 
 let now = 0; // the game's clock, in seconds
+let hurry = 1; // the night can be hurried along
 const audio = createAudio(() => now, { silent: CAPTURE });
-const rand = rng(5);
 
 // ---- small timing tools: everything runs on the game clock ----------------------------
 const waiting = [];
@@ -69,82 +88,255 @@ function runClock() {
   }
   for (let k = waiting.length - 1; k >= 0; k--) if (now >= waiting[k].at) waiting.splice(k, 1)[0].done();
 }
+const after = (seconds, fn) => { wait(seconds).then(fn); };
 
 // ---- the game ---------------------------------------------------------------------------
 const game = {
-  state: teachingState(DAWN),
-  phase: 'dawn', // dawn | busy | noon | result
-  selected: -1,
-  hover: -1,
-  shots: [],
-  buried: [],
-  day: null,
-  slides: [], // what was shown, for the tests: { kind, starts, log }
+  S: Season.newSeason(), // the season: all that is saved
+  phase: 'intro', // intro | dawn | busy | noon | result | night | over
+  view: 'board', // board | noon | tomorrow: what the mountain is showing during a dawn
+  input: 'touch', // touch | mouse | keys: the last way the player reached for the board
+  selected: -1, // the cell a tap has pinned
+  hover: -1, // the cell under the mouse
+  cursor: 12, // the cell under the keyboard's cursor
+  message: '', // a line that stays until the next thing happens
+  sawTomorrow: false,
+  slides: [], // what was shown this dawn, for the tests: { kind, starts, log }
+  noonLog: null, // this dawn's noon slide, once it has run
   dawnTime: 0,
   tod: 0,
+  confirm: false,
 };
 
+function save() {
+  try { localStorage.setItem(SAVE_KEY, Season.serialize(game.S)); } catch { /* storage is off: the season lasts as long as the page */ }
+}
+function load() {
+  try { return Season.deserialize(localStorage.getItem(SAVE_KEY)); } catch { return null; }
+}
+function forget() {
+  try { localStorage.removeItem(SAVE_KEY); } catch { /* nothing kept, nothing to forget */ }
+}
+
 const status = (html) => { $('status').innerHTML = html; };
-const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 // one sentence for what a slide does, straight from the rules' log
-function describe(log) {
+function describe(log, before) {
   if (log.lodge) return { text: 'it reaches the lodge', bad: true };
-  if (log.tower) return { text: 'it hits the lift', bad: true };
-  if (log.buried.length) return { text: `it buries the ${log.buried.map((k) => RUNS[k].name).join(' and ')} run`, bad: true };
-  if (log.stops.includes(ABOVE_TOWER)) return { text: 'it stops one cell above the lift', bad: false };
+  const bad = [];
+  if (log.tower) bad.push(before.towerDown ? 'runs over the lift again' : 'hits the lift');
+  for (const i of log.forestLost) bad.push(i === FOREST[0] ? 'flattens the upper forest' : 'flattens the last trees above the lodge');
+  if (!log.tower && log.buried.length) bad.push(`buries the ${list(log.buried.map((k) => RUNS[k].name))} run${log.buried.length > 1 ? 's' : ''}`);
+  if (bad.length) return { text: `it ${list(bad)}`, bad: true };
+  if (log.stops.includes(TOWER - COLS)) return { text: 'it stops one cell above the lift', bad: false };
+  if (log.stops.includes(LODGE - COLS)) return { text: before.forest[LODGE - COLS] ? 'it stops in the last trees above the lodge' : 'it stops one cell above the lodge', bad: false };
   return { text: 'it stops short', bad: false };
 }
+const verdict = (what) => `<span class="${what.bad ? 'bad' : 'good'}">${what.text}</span>`;
 
-function refreshHud() {
-  const left = game.state.charges;
-  const pips = $('charges').querySelectorAll('i');
-  pips.forEach((p, k) => p.classList.toggle('used', k >= left));
-  $('charges').setAttribute('aria-label', `${plural(left, 'charge')} left`);
-  $('noon').classList.toggle('ready', game.phase === 'dawn' && left === 0);
+// the cell whose slide is being previewed, or -1
+function shownCell() {
+  if (game.phase !== 'dawn' || game.view !== 'board') return -1;
+  const s = game.S.state;
+  if (game.input === 'keys') return canFire(s, game.cursor) ? game.cursor : -1;
+  if (game.selected >= 0) return game.selected;
+  return game.hover;
+}
+
+function statusText() {
+  const S = game.S;
+  const s = S.state;
+  if (game.phase !== 'dawn') return game.message;
+  if (game.view === 'noon') {
+    const log = previewNoon(s);
+    const pay = ` Today would pay ${money(Season.tomorrow(S).income)}.`;
+    if (!log) return `<b>At noon</b> nothing lets go: nothing is primed.${pay}`;
+    return `<b>At noon</b> ${plural(log.mass, 'cell')} let${log.mass === 1 ? 's' : ''} go: ${verdict(describe(log, s))}.${log.lodge ? '' : pay}`;
+  }
+  if (game.view === 'tomorrow') {
+    const tm = Season.tomorrow(S);
+    if (tm.lodge) return '<b>There is no tomorrow:</b> <span class="bad">noon reaches the lodge</span> as the mountain stands.';
+    const red = tm.state.snow.filter((v) => v >= RULES.primed).length;
+    const amber = tm.state.snow.filter((v) => v === RULES.loaded).length;
+    return `<b>If you press Noon now</b> today pays ${money(tm.income)}, and you wake to this: ${red ? `<span class="bad">${red} primed</span>` : '<span class="good">nothing primed</span>'}, ${amber} loaded.${tm.state.towerDown ? ' The lift is still out.' : ''}`;
+  }
+  const shown = shownCell();
+  if (shown >= 0) {
+    const log = previewSlide(s, [shown]);
+    const fireWord = s.charges === 0 ? ' No charges left.' : game.input === 'mouse' ? ' Click to fire.' : game.input === 'keys' ? ' Enter fires.' : ' Tap again to fire.';
+    return `${plural(log.mass, 'cell')} would slide: ${verdict(describe(log, s))}.${fireWord}`;
+  }
+  if (game.message) return game.message;
+  if (s.charges === 0) return 'No charges left. <b>Press Noon.</b>';
+  if (s.towerDown && S.shots.length === 0) return '<span class="bad">The lift is out today: no income.</span> The charges still decide what the mountain does tomorrow.';
+  if (S.shots.length === 0) {
+    if (game.input === 'mouse') return 'Point at coloured snow to see its slide. Click to fire a charge.';
+    if (game.input === 'keys') return 'Arrows move over the slope. Enter fires a charge on the framed cell.';
+    return 'Tap coloured snow to see its slide. Tap it again to fire a charge.';
+  }
+  return `${plural(s.charges, 'charge')} left.`;
+}
+
+// Everything on the page that follows from the game: called after every change.
+function refresh() {
+  const S = game.S;
+  const s = S.state;
+  const dawn = game.phase === 'dawn';
+  document.body.classList.toggle('intro', game.phase === 'intro');
+  document.body.classList.toggle('over', game.phase === 'over');
   document.body.classList.toggle('busy', game.phase === 'busy');
-  document.body.classList.toggle('cinema', game.phase === 'noon' || game.phase === 'result');
+  document.body.classList.toggle('cinema', ['noon', 'result', 'night'].includes(game.phase));
+  document.body.classList.toggle('keys', game.input === 'keys');
+
+  $('dawnno').innerHTML = `Dawn ${S.dawn} <small>of ${Season.DAWNS}</small>`;
+  $('bank').textContent = money(S.bank);
+  const tip = coach(S, { input: game.input, shown: shownCell(), view: game.view, sawTomorrow: game.sawTomorrow });
+  if (dawn || game.phase === 'busy') {
+    if (tip) game.lastTip = tip.text;
+    // while a coached charge runs, the coach's last line stays up
+    $('goal').innerHTML = tip ? tip.text : (game.phase === 'busy' && Season.isTeaching(S.dawn) && S.dawn < 3 && game.lastTip) || dawnGoal(S.dawn, Season.DAWNS);
+  }
+  status(statusText());
+
+  const left = s.charges;
+  $('charges').querySelectorAll('i').forEach((p, k) => p.classList.toggle('used', k >= left));
+  $('charges').setAttribute('aria-label', `${plural(left, 'charge')} left`);
+  $('noon').classList.toggle('ready', dawn && (left === 0 || Boolean(tip && tip.button === 'noon')));
+  $('noonview').hidden = S.dawn < 2;
+  $('tomorrow').hidden = !Season.carriesOver(S.dawn);
+  $('noonview').setAttribute('aria-pressed', String(game.view === 'noon'));
+  $('tomorrow').setAttribute('aria-pressed', String(game.view === 'tomorrow'));
+  for (const id of ['noonview', 'tomorrow', 'retrydawn']) $(id).classList.toggle('pulse', Boolean(dawn && tip && tip.button === id));
+  $('retrydawn').hidden = !(Season.canRetry(S) && S.shots.length > 0);
+  const kind = Season.stormAfter(S.dawn);
+  const viewing = dawn ? game.view : 'board';
+  $('forecast').className = viewing === 'board' ? '' : viewing;
+  $('forecast').innerHTML = viewing === 'noon' ? '<b>NOON VIEW</b> what noon does as the mountain stands'
+    : viewing === 'tomorrow' ? (Season.tomorrow(S).lodge ? '<b>NO TOMORROW</b> noon reaches the lodge' : '<b>TOMORROW’S DAWN</b> if you press Noon now')
+      : kind ? `❄ Tonight: <b>${stormShort(kind)}</b>` : S.dawn === Season.DAWNS ? 'The last day: no storm to plan for.' : '';
+  $('keys').textContent = `Arrows move · Enter fires · N noon${S.dawn < 2 ? '' : ' · V noon view'}${Season.carriesOver(S.dawn) ? ' · T tomorrow' : ''} · M sound · R ${Season.canRetry(S) ? 'retry' : 'restart'}`;
+
+  // on the mountain: the preview, the frames, the forecast
+  const view = dawn ? game.view : 'board';
+  const shown = shownCell();
+  if (view === 'noon') {
+    const log = previewNoon(s);
+    if (log) preview.show(log, -1, s); else preview.clear();
+  } else if (view === 'tomorrow') {
+    const tm = Season.tomorrow(S);
+    if (tm.lodge) preview.show(tm.noonLog, -1, s); else preview.clear();
+  } else if (shown >= 0) {
+    preview.show(previewSlide(s, [shown]), s.charges > 0 ? shown : -1, s);
+  } else {
+    preview.clear();
+  }
+  preview.setCursor(dawn && view === 'board' && game.input === 'keys' ? game.cursor : -1, s);
+  preview.setMark(dawn && tip && tip.cell !== undefined && view !== 'tomorrow' ? tip.cell : -1, s);
+  // the night says what it brings
+  $('banner').textContent = game.nightText || '';
+  $('banner').className = game.phase === 'night' ? 'show' : '';
 }
 
-function idleStatus() {
-  const left = game.state.charges;
-  if (game.shots.length === 0) return status('Tap coloured snow to see its slide. Tap it again to fire a charge.');
-  if (left === 0) return status('No charges left. <b>Press Noon.</b>');
-  return status(`${plural(left, 'charge')} left. Tap the red to see what noon will do.`);
+// ---- what the mountain shows ------------------------------------------------------------------
+function showBoard(state) {
+  world.setSnow(state.snow);
+  world.resetTrees(state.forest);
+  if (state.towerDown > 0) { if (!world.lift.down || !world.lift.falling) world.lift.setDown(); } else if (world.lift.down) world.lift.reset();
+  world.lodge.set(state.lodgeHit);
+}
+function showForecast() {
+  const S = game.S;
+  const kind = Season.stormAfter(S.dawn);
+  if (game.phase !== 'dawn' && game.phase !== 'busy') return storm.showForecast(null);
+  if (game.view === 'tomorrow') {
+    const tm = Season.tomorrow(S);
+    if (tm.lodge) return storm.showForecast(null);
+    const steps = new Array(START_CELLS).fill(0);
+    for (const i of tm.lifted) steps[i] = 1;
+    return storm.showForecast(steps, tm.state.snow, true);
+  }
+  return storm.showForecast(kind ? stormMap(kind) : null, S.state.snow);
 }
 
-function showPreview(i, pinned) {
-  const log = previewSlide(game.state, [i]);
-  preview.show(log, pinned ? i : -1, game.state);
-  const what = describe(log);
-  const primed = game.state.snow[i] >= RULES.primed;
-  const lead = primed ? `At noon ${plural(log.mass, 'cell')} let${log.mass === 1 ? 's' : ''} go` : `${plural(log.mass, 'cell')} would slide`;
-  const body = `: <span class="${what.bad ? 'bad' : 'good'}">${what.text}</span>.`;
-  const tail = !pinned || game.state.charges === 0 ? '' : primed ? ' Tap again to fire it now.' : ' Tap again to fire.';
-  status(lead + body + tail);
+// the Noon view and the Tomorrow view: another board on the mountain for a moment
+function setView(view) {
+  if (game.phase !== 'dawn') return;
+  const S = game.S;
+  if (view === 'noon' && S.dawn < 2) return;
+  if (view === 'tomorrow' && !Season.carriesOver(S.dawn)) return;
+  if (game.view === view) view = 'board';
+  const was = game.view;
+  game.view = view;
+  game.selected = -1;
+  game.message = '';
+  if (view === 'tomorrow') {
+    game.sawTomorrow = true;
+    const tm = Season.tomorrow(S);
+    if (!tm.lodge) {
+      showBoard(tm.state);
+      mass.peek(tm.state.debris);
+      fx.clods.visible = false;
+      for (const k of RUN_KEYS) world.setRunClosed(k, false);
+    }
+  } else if (was === 'tomorrow') {
+    showBoard(S.state);
+    mass.peek(null);
+    fx.clods.visible = true;
+    for (const k of RUN_KEYS) world.setRunClosed(k, S.buried.includes(k));
+  }
+  audio.play('tick', view === 'board' ? 0.9 : 1.25);
+  showForecast();
+  refresh();
 }
 
 function select(i) {
   game.selected = i;
-  if (i < 0) { preview.clear(); idleStatus(); return; }
-  showPreview(i, true);
+  game.message = '';
+  refresh();
 }
 
+// a finger: the first tap on a cell shows its slide, the second fires
 function tapCell(i) {
   if (game.phase !== 'dawn') return;
-  if (i < 0 || i >= STEEP * COLS) { select(-1); return; }
-  if (!canFire(game.state, i)) {
-    select(-1);
-    status('Settled snow: nothing there to set off.');
+  const s = game.S.state;
+  if (i < 0 || i >= START_CELLS) { select(-1); return; }
+  if (!canFire(s, i)) {
+    game.selected = -1;
+    game.message = 'Settled snow: nothing there to set off.';
+    refresh();
     return;
   }
   if (game.selected === i) {
-    if (game.state.charges > 0) { fire(i); return; }
-    status('No charges left. <b>Press Noon.</b>');
+    if (s.charges > 0) { fire(i); return; }
+    game.message = 'No charges left. <b>Press Noon.</b>';
+    game.selected = -1;
+    refresh();
     return;
   }
-  audio.play('tick', game.state.snow[i] >= RULES.primed ? 0.8 : 1);
+  audio.play('tick', s.snow[i] >= RULES.primed ? 0.8 : 1);
   select(i);
+}
+
+// a mouse or the keyboard: the preview is already up, so one press fires
+function fireAt(i) {
+  if (game.phase !== 'dawn') return;
+  const s = game.S.state;
+  if (i < 0 || i >= START_CELLS) return;
+  if (!canFire(s, i)) { game.message = 'Settled snow: nothing there to set off.'; refresh(); return; }
+  if (s.charges === 0) { game.message = 'No charges left. <b>Press Noon.</b>'; refresh(); return; }
+  fire(i);
+}
+
+function moveCursor(dc, dr) {
+  if (game.phase !== 'dawn') return;
+  if (game.view !== 'board') setView('board');
+  const c = Math.min(COLS - 1, Math.max(0, colOf(game.cursor) + dc));
+  const r = Math.min(STEEP - 1, Math.max(0, rowOf(game.cursor) + dr));
+  game.cursor = r * COLS + c;
+  game.selected = -1;
+  game.message = canFire(game.S.state, game.cursor) ? '' : 'Settled snow: nothing there to set off.';
+  audio.play('tick', 1.1);
+  refresh();
 }
 
 // ---- slides on screen ------------------------------------------------------------------------
@@ -160,19 +352,18 @@ function burst(u, v, n, o = {}) {
     _v.x += (rand() - 0.5) * (o.side ?? 1.2);
     _v.y += o.up ?? 0.6;
     _p.y += 0.3 + rand() * 0.4;
-    fx.puff(_p, _v, { life: (o.life ?? 1.8) * (0.7 + rand() * 0.6), size0: o.size0 ?? 0.6, size1: (o.size1 ?? 2.4) * (0.75 + rand() * 0.5), alpha: o.alpha ?? 0.55, soot: o.soot ?? 0, drag: o.drag ?? 1.4, rise: o.rise ?? 0.4 });
+    fx.puff(_p, _v, { life: (o.life ?? 1.8) * (0.7 + rand() * 0.6), size0: o.size0 ?? 0.6, size1: (o.size1 ?? 2.4) * (0.75 + rand() * 0.5), alpha: o.alpha ?? 0.85, soot: o.soot ?? 0, drag: o.drag ?? 1.4, rise: o.rise ?? 0.4, deep: rand() * 0.5 });
   }
 }
 
-function startSlide(plan, opts = {}) {
+function startSlide(plan) {
   const run = fx.begin(plan, (cell) => {
     world.hideSlab(cell);
-    burst((cell % COLS) + 0.5, Math.floor(cell / COLS) + 0.5, 7, { speed: 1.4, size0: 0.8, size1: 2.8, alpha: 0.6, up: 0.9 });
+    burst(colOf(cell) + 0.5, rowOf(cell) + 0.5, 6, { speed: 1.4, size0: 0.7, size1: 2.3, up: 0.9 });
   });
   run.time = 0;
   run.scale = 1;
   run.next = 0;
-  run.opts = opts;
   run.finished = new Promise((done) => { run.resolve = done; });
   runs.push(run);
   return run;
@@ -183,20 +374,23 @@ let liftLevel = 0.55; // how loud the lift is in the mix right now
 function setLift(level, rate = 1, slew = 0.25) { liftLevel = level; audio.play('lift', level, rate, slew); }
 
 function slideEvent(run, e) {
-  const u = (e.cell % COLS) + 0.5;
-  const v = Math.floor(e.cell / COLS) + 0.5;
+  const u = colOf(e.cell) + 0.5;
+  const v = rowOf(e.cell) + 0.5;
   if (e.type === 'release') {
     if (e.pickup || e.spread) { audio.play('crack', e.pickup ? 0.45 : 0.6); shake += 0.12; }
   } else if (e.type === 'enter') {
-    burst(u, v - 0.3, 2 + e.size, { speed: 1.6, size1: 2.6 });
+    burst(u, v - 0.3, 2 + e.size, { speed: 1.6, size1: 2.4 });
   } else if (e.type === 'trees') {
     world.shakeTrees(e.cell, 1);
     if (e.flatten) world.flattenTrees(e.cell);
-    for (let k = 0; k < 4; k++) audio.play('clack', 0.3, 900 + rand() * 900);
-    burst(u, v, 6, { speed: 0.5, up: 1.1, size1: 1.8, alpha: 0.6 });
+    for (let k = 0; k < (e.flatten ? 7 : 4); k++) audio.play('clack', e.flatten ? 0.4 : 0.3, 900 + rand() * 900);
+    if (e.flatten) after(0.1, () => audio.play('snap', 0.5));
+    burst(u, v, 6, { speed: 0.5, up: 1.1, size1: 1.8 });
   } else if (e.type === 'bury') {
     world.setRunClosed(e.run, true);
   } else if (e.type === 'tower') {
+    burst(u, v, 10, { speed: 2.5, size1: 3.2, up: 1.2 });
+    if (world.lift.down) return; // it already lies in the snow
     world.lift.hit();
     shake += 1.5;
     audio.play('duck', 0.3, 2.6);
@@ -206,52 +400,63 @@ function slideEvent(run, e) {
     after(0.12, () => audio.play('groan', 1.3, 1));
     after(1.9, () => setLift(0, 0.05, 0.3));
     if (navigator.vibrate) navigator.vibrate([60, 40, 120]);
-    burst(u, v, 10, { speed: 2.5, size1: 3.2, alpha: 0.65, up: 1.2 });
+    if (!run.staged) after(1.3, () => { audio.play('snap', 0.9); world.lift.fall(); after(1.0, () => { audio.play('thud', 1); shake += 1; }); });
   } else if (e.type === 'lodge') {
-    shake += 1.5;
+    world.lodge.hit();
+    shake += 1.8;
+    audio.play('duck', 0.3, 2.2);
     audio.play('impact', 1);
-    burst(u, v, 12, { speed: 2, size1: 3.4, alpha: 0.7, up: 1.3 });
+    audio.play('snap', 1);
+    after(0.15, () => audio.play('groan', 1.4, 0.9));
+    for (let k = 0; k < 6; k++) after(0.05 + k * 0.07, () => audio.play('clack', 0.35, 500 + rand() * 700));
+    if (navigator.vibrate) navigator.vibrate([80, 40, 160]);
+    burst(u, v, 14, { speed: 2, size1: 3.4, up: 1.3 });
   } else if (e.type === 'stop') {
     // the dense snow stops; the powder rolls on a little and hangs
-    burst(u, v + 0.3, 5 + e.size * 3, { speed: 1.6 + e.size * 0.5, size1: 3.0 + e.size * 0.4, alpha: 0.55, life: 2.6, drag: 1.1, up: 0.5 });
+    burst(u, v + 0.3, 5 + e.size * 3, { speed: 1.6 + e.size * 0.5, size1: 2.8 + e.size * 0.4, life: 2.6, drag: 1.1, up: 0.5 });
     audio.play('settle', 0.05 + 0.03 * Math.min(4, run.plan.log.mass), 2.4);
   }
 }
-const after = (seconds, fn) => { wait(seconds).then(fn); };
 
 let rumbleSent = -1;
 let rumbleTick = 0;
 function updateSlides(dt) {
-  let mass = 0;
   let moving = 0;
+  let snow = 0;
+  mass.beginFrame();
+  for (const run of runs) {
+    run.time += dt * run.scale;
+    fx.update(run, run.time);
+  }
+  mass.commit(now);
   for (let k = runs.length - 1; k >= 0; k--) {
     const run = runs[k];
-    run.time += dt * run.scale;
-    fx.update(run, run.time, dt * run.scale);
+    fx.place(run);
     const events = run.plan.events;
     while (run.next < events.length && events[run.next].t <= run.time) slideEvent(run, events[run.next++]);
     fx.emitFromRun(run, run.time, dt * run.scale, rand);
     fx.updateCloud(run, run.time, rand);
     // the roar holds while the front is still running, and dies when it stops
     run.peak = Math.max(run.peak || 0, run.mass);
-    mass += Math.max(run.mass, run.frontSpeed > 0.3 ? run.peak * 0.85 : 0);
+    snow += Math.max(run.mass, run.frontSpeed > 0.3 ? run.peak * 0.85 : 0);
     moving += run.moving;
     if (run.marks) for (let m = run.marks.length - 1; m >= 0; m--) if (run.done || run.time >= run.marks[m].t) run.marks.splice(m, 1)[0].done();
-    if (run.done) { fx.finish(run); runs.splice(k, 1); run.resolve(); }
+    if (run.done) { fx.finish(run); fx.place(run); runs.splice(k, 1); run.resolve(); }
   }
-  // the rumble follows the snow in motion; blocks knock as they tumble
+  // the rumble follows the snow in motion; clods knock as they tumble
   rumbleTick += dt;
   if (rumbleTick > 0.03) {
-    const level = Math.round(mass * 20) / 20;
+    const level = Math.round(snow * 20) / 20;
     if (level !== rumbleSent) { audio.play('rumble', level, Math.min(1, level / 2)); rumbleSent = level; }
     if (moving > 0) {
       const knocks = Math.min(0.7, rumbleTick * (3 + moving * 0.22));
-      if (rand() < knocks) audio.play('clack', 0.1 + 0.2 * rand() * Math.min(1, mass / 2 + 0.4), 320 + rand() * 900);
+      if (rand() < knocks) audio.play('clack', 0.08 + 0.16 * rand() * Math.min(1, snow / 2 + 0.4), 320 + rand() * 900);
     }
     rumbleTick = 0;
   }
-  shake += mass * dt * (0.5 + cameraNear * 1.6);
+  shake += snow * dt * (0.5 + cameraNear * 1.6);
 }
+const waitSlide = (run, t) => new Promise((done) => { run.marks = run.marks || []; run.marks.push({ t, done }); });
 
 // ---- the charge -----------------------------------------------------------------------------
 const flashTex = (() => {
@@ -272,10 +477,10 @@ ring.visible = false;
 ring.renderOrder = 6;
 scene.add(ring);
 
-function detonate(i) {
-  const u = (i % COLS) + 0.5;
-  const v = Math.floor(i / COLS) + 0.5;
-  const thick = SNOW_LOOK[game.state.snow[i]]?.thick ?? 0.3;
+function detonate(i, before) {
+  const u = colOf(i) + 0.5;
+  const v = rowOf(i) + 0.5;
+  const thick = SNOW_LOOK[before.snow[i]]?.thick ?? 0.3;
   surfLift(u, v, 0.4, flash.position);
   surfLift(u, v, 0.1, ring.position);
   ring.lookAt(surfLift(u, v, 3, _p));
@@ -288,55 +493,58 @@ function detonate(i) {
     $('flash').style.opacity = (0.3 * Math.max(0, 1 - k * 2.5)).toFixed(3);
   }, (t) => 1 - (1 - t) * (1 - t)).then(() => { flash.visible = ring.visible = false; });
   // black smoke up, snow out
-  burst(u, v, 6, { spread: 0.25, speed: 0.3, side: 0.6, up: 2.6, size0: 0.5, size1: 1.9, alpha: 0.75, soot: 0.85, life: 1.7, drag: 1.6, rise: 0.9 });
-  burst(u, v, 9, { spread: 0.5, speed: 1.4, side: 3.2, up: 1.6, size0: 0.5, size1: 2.2, alpha: 0.7, life: 1.3, drag: 2.2 });
+  burst(u, v, 6, { spread: 0.25, speed: 0.3, side: 0.6, up: 2.6, size0: 0.5, size1: 1.9, alpha: 0.9, soot: 0.85, life: 1.7, drag: 1.6, rise: 0.9 });
+  burst(u, v, 9, { spread: 0.5, speed: 1.4, side: 3.2, up: 1.6, size0: 0.5, size1: 2.2, life: 1.3, drag: 2.2 });
   shake += 0.75 + thick;
   audio.play('thump', 1);
   if (navigator.vibrate) navigator.vibrate(45);
 }
 
 async function fire(i) {
-  const before = cloneState(game.state);
-  const log = fireCharge(game.state, i); // the rules change the state and say what happened
-  if (!log) return;
+  const S = game.S;
+  const fired = Season.fire(S, i); // the rules change the state and say what happened
+  if (!fired) return;
+  save();
+  const { log, before } = fired;
   game.phase = 'busy';
+  if (game.view !== 'board') game.view = 'board';
   game.selected = -1;
-  preview.clear();
-  game.shots.push(i);
-  for (const k of log.buried) if (!game.buried.includes(k)) game.buried.push(k);
+  game.hover = -1;
   game.slides.push({ kind: 'charge', starts: [i], log });
-  refreshHud();
-  const what = describe(log);
-  status(`Charge ${game.shots.length}: ${plural(log.mass, 'cell')}…`);
-  detonate(i);
-  const plan = planSlide(before, log, [i], fx.resting);
-  const towerShot = log.tower;
-  if (towerShot) await wait(0.12);
+  const what = describe(log, before);
+  game.message = `Charge ${S.shots.length}: ${plural(log.mass, 'cell')}…`;
+  refresh();
+  showForecast();
+  detonate(i, before);
+  const plan = planSlide(before, log, [i]);
+  const target = log.lodge ? 'lodge' : log.tower && before.towerDown === 0 ? 'tower' : null;
+  if (target) await wait(0.12);
   const run = startSlide(plan);
-  if (towerShot) await stageTowerSlide(plan, run, { noon: false });
+  if (target) await stageSlide(plan, run, target, { noon: false });
   else await run.finished;
-  status(`Charge ${game.shots.length}: ${plural(log.mass, 'cell')}, <span class="${what.bad ? 'bad' : 'good'}">${what.text}</span>.`);
-  if (game.state.towerDown || game.state.lodgeHit) {
-    // nothing left to save: the day is decided
-    await wait(0.6);
-    return noon(true);
-  }
+  game.message = `Charge ${S.shots.length}: ${plural(log.mass, 'cell')}, ${verdict(what)}.`;
+  if (S.phase === 'result') { showResult(); return; } // the lodge: the season ends here
   game.phase = 'dawn';
-  refreshHud();
-  await wait(1.4);
-  if (game.phase === 'dawn' && game.selected < 0 && game.hover < 0) idleStatus();
+  refresh();
+  showForecast();
+  const said = game.message;
+  await wait(2.2);
+  if (game.phase === 'dawn' && game.message === said) { game.message = ''; refresh(); }
 }
 
 // ---- the camera ---------------------------------------------------------------------------------
 const pose = { pos: V3(0, 20, 30), look: V3(), fov: 34 };
 let overview = { pos: V3(), look: V3(), fov: 34 };
+let resultView = null; // the same, clear of the result card
 let cameraNear = 0; // 0 in the overview, 1 down by the tower: how hard a slide shakes the camera
 let cameraDriver = null; // (dt) => void while a sequence owns the camera
 let resultSettled = false; // the camera has moved clear of the result card
 const probe = new THREE.PerspectiveCamera();
+const wideQuery = window.matchMedia('(min-width: 900px) and (min-aspect-ratio: 5/4)');
 
-// The whole board, as large as it fits between what the page puts above and below it.
-function fit(topInset, bottomInset) {
+// The whole board, as large as it fits inside the window less what the page covers
+// (`inset`: pixels kept clear at the top, right, bottom and left).
+function fit(inset) {
   const w = window.innerWidth;
   const h = window.innerHeight;
   const fov = h > w ? 33 : 30;
@@ -345,7 +553,7 @@ function fit(topInset, bottomInset) {
   const pts = [];
   for (const u of [0, COLS]) for (const v of [-0.35, 0, STEEP, ROWS, ROWS + 0.25]) pts.push(surfLift(u, v, v < STEEP ? 0.5 : 0, V3()));
   pts.push(world.lift.towerBase.clone().add(V3(0, world.lift.towerHeight + 0.2, 0)));
-  const safe = { x0: -1 + 12 / w, x1: 1 - 12 / w, y0: -1 + (2 * bottomInset) / h, y1: 1 - (2 * topInset) / h };
+  const safe = { x0: -1 + (2 * (inset.left + 12)) / w, x1: 1 - (2 * (inset.right + 12)) / w, y0: -1 + (2 * inset.bottom) / h, y1: 1 - (2 * inset.top) / h };
   const target = surf(COLS / 2, 3.5, V3());
   probe.fov = fov;
   probe.aspect = w / h;
@@ -378,14 +586,24 @@ function fit(topInset, bottomInset) {
   }
   return { pos: target.clone().addScaledVector(dir, d), look: target.clone(), fov };
 }
-let resultView = null; // the same, clear of the result card
+
 function fitOverview() {
   const h = window.innerHeight;
-  overview = fit(Math.max(0, $('top').getBoundingClientRect().bottom - 16), Math.max(0, h - $('bar').getBoundingClientRect().top - 18));
-  const card = $('result').getBoundingClientRect();
-  // in a wide window the card is off to the side and the mountain keeps its size
-  const beside = window.innerWidth >= 700 && window.innerWidth >= h;
-  resultView = fit($('mute').getBoundingClientRect().bottom + 6, beside ? 20 : card.height + 26);
+  const em = parseFloat(getComputedStyle(document.body).fontSize);
+  const tools = $('mute').getBoundingClientRect();
+  if (wideQuery.matches) {
+    // the console is on the left: the mountain has the rest of the window
+    const left = $('top').getBoundingClientRect().width * 0.9;
+    overview = fit({ top: 0.8 * em, right: 0.5 * em, bottom: 0.8 * em, left });
+    resultView = overview;
+  } else {
+    // text above, controls below: the mountain between them. The room kept for the text does
+    // not follow its length, or the mountain would jump with every sentence.
+    const top = Math.min($('top').getBoundingClientRect().bottom - em, $('titlerow').getBoundingClientRect().bottom + 6.3 * em);
+    overview = fit({ top, right: 0, bottom: Math.max(0, h - $('bar').getBoundingClientRect().top - 1.2 * em), left: 0 });
+    const card = $('result').getBoundingClientRect();
+    resultView = fit({ top: tools.bottom + 6, right: 0, bottom: card.height + 26, left: 0 });
+  }
 }
 
 function setPose(p) { pose.pos.copy(p.pos); pose.look.copy(p.look); pose.fov = p.fov; }
@@ -399,8 +617,8 @@ const clonePose = (p) => ({ pos: p.pos.clone(), look: p.look.clone(), fov: p.fov
 
 function applyCamera(dt) {
   if (cameraDriver) cameraDriver(dt);
-  else if (game.phase === 'dawn' || game.phase === 'busy') setPose(overview);
   else if (game.phase === 'result' && resultSettled) setPose(resultView);
+  else if (game.phase !== 'result') setPose(overview);
   shake = Math.min(2.2, shake) * Math.exp(-dt * 5.5);
   const s = shake * 0.16 * (0.35 + cameraNear * 0.65);
   camera.position.copy(pose.pos);
@@ -424,29 +642,81 @@ function resize() {
 // ---- noon ----------------------------------------------------------------------------------------
 const setWhite = (a) => { $('white').style.opacity = a.toFixed(3); };
 
-// The camera goes down to the lift and watches the Bowl's slide come at it.
-// Used at noon, and for a charge that takes the lift out.
-async function stageTowerSlide(plan, run, { noon: isNoon }) {
-  const tongue = plan.tongues.find((t) => t.cells.includes(ABOVE_TOWER - COLS)) || plan.tongues[0];
-  const hit = plan.log.tower;
+// what a noon slide is watched from: down by the lift, down by the lodge, or from above
+function stageTarget(plan, before) {
+  const reaches = (col) => plan.top[START_CELLS + col] !== Infinity;
+  if (plan.log.lodge) return 'lodge';
+  if (reaches(colOf(TOWER)) && before.towerDown === 0) return 'tower';
+  if (reaches(colOf(LODGE))) return 'lodge';
+  return null;
+}
+
+// the powder that rolls on when the snow has stopped: it comes over the camera in billows
+function rollOver(from, amount) {
+  const n = Math.round(12 + 10 * amount);
+  for (let k = 0; k < n; k++) {
+    const f = 0.1 + 0.6 * rand();
+    _p.lerpVectors(from, pose.pos, f);
+    _p.x += (rand() - 0.5) * 7 * (1 - f * 0.5);
+    _p.y += 0.4 + rand() * 2.6;
+    _v.subVectors(pose.pos, _p).normalize().multiplyScalar(1.6 + rand() * 2.4);
+    fx.puff(_p, _v, { life: 2.6 + rand() * 2.2, size0: 2.2 + rand() * 1.5, size1: 6 + rand() * 5, alpha: 0.96, drag: 0.35, rise: 0.15 + rand() * 0.3, deep: rand() * 0.8 });
+  }
+}
+
+// Inside the powder: while `engulf.rate` is above zero, billows keep arriving round the
+// camera, lit and shaded, so being in the cloud is a churning thing and not a blank screen.
+const engulf = { rate: 0, debt: 0 };
+const _right = V3();
+const _up = V3();
+const _fwd = V3();
+function updateEngulf(dt) {
+  if (engulf.rate <= 0) return;
+  engulf.debt += engulf.rate * dt;
+  camera.matrixWorld.extractBasis(_right, _up, _fwd); // the camera looks along -_fwd
+  const tan = Math.tan((camera.fov * Math.PI) / 360);
+  while (engulf.debt >= 1) {
+    engulf.debt -= 1;
+    const dist = 4 + rand() * 9;
+    const span = dist * tan * 1.25;
+    _p.copy(camera.position).addScaledVector(_fwd, -dist).addScaledVector(_right, (rand() * 2 - 1) * span * camera.aspect).addScaledVector(_up, (rand() * 2 - 1) * span);
+    // it drifts down the valley, past the camera
+    _v.copy(_fwd).multiplyScalar(0.8 + rand() * 1.6).addScaledVector(_right, (rand() - 0.5) * 1.6).addScaledVector(_up, (rand() - 0.3) * 0.7);
+    // many billows of many sizes, some in the light and some deep in shade: that is what gives the white its depth
+    const size = dist * tan * (0.5 + rand() * 0.9);
+    fx.puff(_p, _v, { life: 1.1 + rand() * 1.2, size0: size * 0.7, size1: size * 1.35, alpha: 0.95, drag: 0.3, rise: 0, deep: rand() < 0.45 ? 0.55 + rand() * 0.45 : rand() * 0.3 });
+  }
+}
+
+// The camera goes down into the valley and watches the slide come at the lift or
+// the lodge. Used at noon, and for a charge that takes either out.
+async function stageSlide(plan, run, target, { noon: isNoon }) {
+  const cell = target === 'tower' ? TOWER : LODGE;
+  const col = colOf(cell);
+  const entry = START_CELLS + col; // where this lane's slide comes onto the apron
+  const tongue = plan.tongues.find((t) => t.cells.includes(entry)) || plan.tongues[0];
+  const hit = target === 'tower' ? plan.log.tower : plan.log.lodge;
   const lastCell = tongue.last;
-  const margin = hit ? 0 : Math.floor(TOWER / COLS) - Math.floor(lastCell / COLS); // 1: dies in the cell above the tower
-  const tApron = plan.top[ABOVE_TOWER - COLS]; // the front reaches the apron
+  const margin = hit ? 0 : rowOf(cell) - rowOf(lastCell); // 1: dies in the cell above
+  const tApron = plan.top[entry]; // the front reaches the apron
   const from = clonePose(pose);
-  // down in the valley below the lift, looking up the Bowl through a long lens:
-  // the tower stands in the lower part of the picture and the slide comes straight at it
+  const liftRuns = !world.lift.down;
+  run.staged = true;
+  // down in the valley, looking up the lane through a long lens: the tower or the lodge
+  // stands in the lower part of the picture and the slide comes straight at it
   const portrait = window.innerHeight > window.innerWidth;
-  const base = world.lift.towerBase;
+  const base = target === 'tower' ? world.lift.towerBase : world.lodge.pos;
+  const sign = target === 'tower' ? -1 : 1; // the tower is watched from the west, the lodge from the east
   const low = {
-    pos: V3(base.x - 1.3, base.y + 1.1, base.z + 10.5),
-    look: surfLift(1.5, 4.5, 1.6, V3()),
+    pos: target === 'tower' ? V3(base.x - 1.3, base.y + 1.1, base.z + 10.5) : V3(base.x - 1.7, base.y + 1.5, base.z + 9.2), // clear of the valley station
+    look: surfLift(col + 0.5, 4.5, 1.6, V3()),
     fov: portrait ? 47 : 33,
   };
-  // after the powder clears: from high on the west side, looking across the fall
-  // line, where the bare snow between the debris and the tower can be seen
-  const sideLook = surfLift(1.5, hit ? 6.85 : 6.25, 0.4, V3());
+  // after the powder clears: from high on one side, looking across the fall line,
+  // where the bare snow between the debris and what it nearly reached can be seen
+  const sideLook = surfLift(col + 0.5, hit ? 6.85 : 6.25, 0.4, V3());
   const side = {
-    pos: V3(base.x - (portrait ? 10.5 : 9), base.y + (portrait ? 8.2 : 7), sideLook.z + 1.2),
+    pos: V3(base.x + sign * (portrait ? 10.5 : 9), base.y + (portrait ? 8.2 : 7), sideLook.z + 1.2),
     look: sideLook,
     fov: portrait ? 42 : 28,
   };
@@ -455,7 +725,7 @@ async function stageTowerSlide(plan, run, { noon: isNoon }) {
   const stage = { reveal: false, t: 0 };
   cameraDriver = (dt) => {
     if (stage.reveal) {
-      // the quiet after: a slow push in on the tower
+      // the quiet after: a slow push in
       stage.t += dt;
       const k = Math.min(1, stage.t / 7);
       pose.pos.lerpVectors(side.pos, side.look, 0.12 * k);
@@ -476,155 +746,221 @@ async function stageTowerSlide(plan, run, { noon: isNoon }) {
   };
 
   // the lift goes under the roar as the slide grows
-  after(Math.max(0, tApron - 0.9), () => setLift(0.3, 1, 0.4));
+  if (liftRuns) after(Math.max(0, tApron - 0.9), () => setLift(0.3, 1, 0.4));
 
-  // time stretches as the front crosses the last cells above the tower
-  waitSlide(run, tApron + plan.cross[ABOVE_TOWER - COLS] * 0.3).then(() => tween(0.5, (k) => { run.scale = lerp(1, SLOW, k); }));
+  // time stretches as the front crosses the last cells
+  waitSlide(run, tApron + plan.cross[entry] * 0.3).then(() => tween(0.5, (k) => { run.scale = lerp(1, SLOW, k); }));
 
   if (hit) {
-    const tHit = plan.events.find((e) => e.type === 'tower').t;
+    const tHit = plan.events.find((e) => e.type === target).t;
     await waitSlide(run, tHit + 0.22);
     tween(0.6, (k) => { run.scale = lerp(SLOW, 1, k); });
     // the cloud swallows it
-    await tween(0.45, (k) => setWhite(0.97 * k));
+    rollOver(base, 1);
+    engulf.rate = 46;
+    await tween(0.55, (k) => setWhite(0.4 * k));
     audio.play('settle', 0.12, 3.2);
     audio.play('wind', 0.5, 0.8);
-    await wait(1.5);
+    await wait(1.25);
+    // the cut to the other side hides in the thickest of it
+    await tween(0.22, (k) => setWhite(lerp(0.4, 1, k)));
     stage.reveal = true;
-    // the powder thins on a tower that is still standing, just: then the cable parts and it goes
-    after(0.35, () => audio.play('groan', 1.0, 0.8));
-    after(1.25, () => { audio.play('snap', 0.9); shake += 0.6; world.lift.fall(); });
-    after(2.25, () => {
-      audio.play('thud', 1); shake += 1.2;
-      const top = world.lift.towerTop;
-      for (let k = 0; k < 8; k++) fx.puff(_p.set(top.x + (rand() - 0.5) * 2, top.y + 0.3, top.z + (rand() - 0.5) * 2), _v.set((rand() - 0.5) * 2.5, 1.2, (rand() - 0.5) * 2.5), { life: 1.8, size0: 0.7, size1: 2.8, alpha: 0.6, drag: 1.6 });
-      for (let k = 0; k < 5; k++) after(0.15 + k * 0.11 + rand() * 0.05, () => audio.play('clack', 0.25, 1400 + rand() * 1200));
-      if (navigator.vibrate) navigator.vibrate(120);
-    });
+    await wait(0.08);
+    await tween(0.3, (k) => setWhite(lerp(1, 0.4, k)));
+    engulf.rate = 0;
+    if (target === 'tower') {
+      // the powder thins on a tower that is still standing, just: then the cable parts and it goes
+      after(0.35, () => audio.play('groan', 1.0, 0.8));
+      after(1.25, () => { audio.play('snap', 0.9); shake += 0.6; world.lift.fall(); });
+      after(2.25, () => {
+        audio.play('thud', 1); shake += 1.2;
+        const top = world.lift.towerTop;
+        for (let k = 0; k < 8; k++) fx.puff(_p.set(top.x + (rand() - 0.5) * 2, top.y + 0.3, top.z + (rand() - 0.5) * 2), _v.set((rand() - 0.5) * 2.5, 1.2, (rand() - 0.5) * 2.5), { life: 1.8, size0: 0.7, size1: 2.8, alpha: 0.85, drag: 1.6 });
+        for (let k = 0; k < 5; k++) after(0.15 + k * 0.11 + rand() * 0.05, () => audio.play('clack', 0.25, 1400 + rand() * 1200));
+        if (navigator.vibrate) navigator.vibrate(120);
+      });
+    } else {
+      // what is left of the lodge shows through the thinning powder
+      after(0.5, () => audio.play('groan', 1.3, 0.7));
+      after(1.7, () => { audio.play('thud', 0.8); shake += 0.5; });
+      if (liftRuns) after(1.0, () => setLift(0, 0.2, 1.2)); // nobody is left to ride it
+    }
     after(2.6, () => audio.play('wind', 1.5, 1.6)); // what is left: wind
     after(4.4, () => audio.play('groan', 0.6, 0.25));
-    await tween(1.5, (k) => setWhite(0.97 * (1 - k)));
-    await wait(3.6);
+    await tween(1.6, (k) => setWhite(0.4 * (1 - k)));
+    await wait(3.4);
   } else {
     const tIn = plan.top[lastCell];
     await waitSlide(run, tIn + plan.stopDur[lastCell] * 0.42);
-    // the snow has stopped up there, but the powder rolls on over the tower
-    const peak = margin <= 1 ? 0.97 : 0.8;
+    // the snow has stopped up there, but the powder rolls on over the camera
+    const near = margin <= 1;
+    const peak = near ? 0.32 : 0.25;
     tween(0.8, (k) => { run.scale = lerp(SLOW, 1, k); });
-    setLift(0, 1, 0.25);
+    if (liftRuns) setLift(0, 1, 0.25);
     audio.play('wind', 0.15, 0.3);
-    await tween(0.7, (k) => setWhite(peak * k));
+    rollOver(surfLift(col + 0.5, rowOf(lastCell) + 0.6, 0.8, V3()), near ? 1 : 0.5);
+    after(0.35, () => { engulf.rate = near ? 46 : 30; });
+    await tween(0.9, (k) => setWhite(peak * k));
     await waitSlide(run, tongue.tStop - 0.15); // the roar dies in the white
-    await wait(margin <= 1 ? 1.25 : 0.8); // and for a moment there is nothing
-    // the lift is heard before it is seen: the motor, and a chair clattering over the tower
-    setLift(0.75, 1, 0.9);
-    after(0.35, () => audio.play('clank', 1.1));
-    await wait(0.55);
+    await wait(near ? 1.25 : 0.8); // and for a moment there is nothing
+    if (liftRuns) {
+      // the lift is heard before it is seen: the motor, and a chair clattering over the tower
+      setLift(0.75, 1, 0.9);
+      after(0.35, () => audio.play('clank', 1.1));
+    } else {
+      audio.play('wind', 0.9, 1.2);
+    }
+    await wait(0.3);
+    // the cut to the other side hides in the thickest of it
+    await tween(0.22, (k) => setWhite(lerp(peak, 1, k)));
     stage.reveal = true;
-    await tween(2.3, (k) => setWhite(peak * (1 - k)));
+    await wait(0.08);
+    await tween(0.3, (k) => setWhite(lerp(1, peak, k)));
+    engulf.rate = 0;
+    await tween(2.0, (k) => setWhite(peak * (1 - k)));
     await wait(2.0);
   }
   await run.finished;
   // back up to the whole mountain
   const back = clonePose(pose);
-  cameraDriver = null;
+  cameraDriver = () => {};
   await tween(1.7, (k) => { mixPose(back, overview, k); cameraNear = 1 - k; });
   cameraNear = 0;
   cameraDriver = null;
-  if (!isNoon) setLift(hit ? 0 : 0.55, hit ? 0.05 : 1, 0.6);
+  if (!isNoon) setLift(world.lift.down ? 0 : 0.55, world.lift.down ? 0.05 : 1, 0.6);
   audio.play('wind', 1, 1.5);
 }
-const waitSlide = (run, t) => new Promise((done) => { run.marks = run.marks || []; run.marks.push({ t, done }); });
 
-async function noon(decided = false) {
-  if (game.phase !== 'dawn' && !decided) return;
+async function noon() {
+  if (game.phase !== 'dawn') return;
+  const S = game.S;
+  if (game.view !== 'board') setView('board');
+  const liftRuns = S.state.towerDown === 0;
+  const { before, starts, noonLog } = Season.pressNoon(S); // the rules: the noon slide, then what opens
+  save();
   game.phase = 'noon';
   game.selected = -1;
-  preview.clear();
-  refreshHud();
+  game.hover = -1;
+  game.message = '';
+  game.noonLog = noonLog;
+  if (noonLog) game.slides.push({ kind: 'noon', starts, log: noonLog });
+  refresh();
+  showForecast();
   fpsLog.recording = true;
   fpsLog.frames = [];
-  const before = cloneState(game.state);
-  const starts = noonStarts(before);
-  const day = openResort(game.state, 'sun', game.buried); // the rules: the noon slide, then what opens
-  game.day = day;
-  if (day.noonLog) game.slides.push({ kind: 'noon', starts, log: day.noonLog });
 
   // the light comes round to noon and the mountain goes quiet
   const tod0 = game.tod;
   audio.play('wind', 0.3, 1.0);
-  setLift(decided ? 0 : 0.4, decided ? 0.05 : 1, 0.8);
+  if (liftRuns) setLift(0.4, 1, 0.8);
   const from = clonePose(pose);
   const watch = clonePose(overview);
-  if (day.noonLog) {
-    // lean in towards the red band
-    const band = starts.reduce((acc, i) => acc.add(surf((i % COLS) + 0.5, Math.floor(i / COLS) + 0.5, V3())), V3()).multiplyScalar(1 / starts.length);
+  if (noonLog) {
+    // lean in towards the red
+    const band = starts.reduce((acc, i) => acc.add(surf(colOf(i) + 0.5, rowOf(i) + 0.5, V3())), V3()).multiplyScalar(1 / starts.length);
     watch.look.lerp(band, 0.55);
     watch.pos.lerp(band, 0.3);
   }
   cameraDriver = () => {};
-  await tween(decided ? 1.6 : 2.8, (k) => {
-    game.tod = lerp(tod0, 1, k);
+  await tween(2.8, (k) => {
+    game.tod = lerp(tod0, DAY.noon, k);
     mixPose(from, watch, k);
   });
-  if (!day.noonLog) {
-    await wait(decided ? 0.4 : 1.2);
+  if (!noonLog) {
+    await wait(1.2);
     const back = clonePose(pose);
     await tween(0.8, (k) => mixPose(back, overview, k));
     cameraDriver = null;
     return showResult();
   }
   audio.play('wind', 0.08, 0.25);
-  setLift(0.22, 1, 0.3);
+  if (liftRuns) setLift(0.22, 1, 0.3);
   await wait(0.85); // the silence before noon
 
-  // the red band cracks across the ridge
+  // the red cracks across the ridge
   audio.play('crack', 1);
   shake += 0.5;
   tween(0.3, (k) => world.gapeCracks(k), (t) => t);
   await wait(0.5);
 
-  const plan = planSlide(before, day.noonLog, starts, fx.resting);
+  const plan = planSlide(before, noonLog, starts);
   const run = startSlide(plan);
-  const bowl = plan.top[ABOVE_TOWER - COLS] !== Infinity; // is anything coming down at the lift?
-  if (bowl) await stageTowerSlide(plan, run, { noon: true });
-  else { await run.finished; await wait(0.8); const back = clonePose(pose); await tween(1.2, (k) => mixPose(back, overview, k)); cameraDriver = null; }
+  const target = stageTarget(plan, before);
+  if (target) {
+    await stageSlide(plan, run, target, { noon: true });
+  } else {
+    // nothing near the lift or the lodge: watched from above, coming back out as it dies
+    await run.finished;
+    await wait(0.8);
+    const back = clonePose(pose);
+    await tween(1.2, (k) => mixPose(back, overview, k));
+    cameraDriver = null;
+  }
   showResult();
 }
 
+// ---- the day's result ---------------------------------------------------------------------------------
 function showResult() {
-  const day = game.day;
-  const s = game.state;
+  const S = game.S;
+  const s = S.state;
+  const day = S.day;
   game.phase = 'result';
+  game.message = '';
   fpsLog.recording = false;
-  const noonLog = day.noonLog;
+  const noonLog = game.noonLog;
+  const hitToday = s.towerDown === RULES.towerDownDays;
+  const good = day.income > 0;
   let headline;
-  let detail;
-  const good = day.income > 0 && !s.towerDown && !s.lodgeHit;
+  const detail = [];
   if (s.lodgeHit) {
     headline = 'The lodge is gone.';
-    detail = 'A slide reached it. The season ends here.';
-  } else if (s.towerDown) {
+    detail.push('A slide reached it. The season ends here.');
+    // was there anything to be done this morning? If not, say when it was lost
+    const yesterday = S.log[S.log.length - 1];
+    if (!Season.isTeaching(S.dawn) && yesterday && bestDay(S.start) === null) detail.push(`No plan could have saved it this morning: it was lost yesterday, on a ${money(yesterday.income)} day.`);
+  } else if (hitToday) {
     headline = 'The lift is down.';
-    detail = `${noonLog && noonLog.tower ? `The noon slide reached the tower with ${noonLog.flow[TOWER]} still in it.` : 'Your charge brought the slide down on the tower.'} No lift, no skiers: nothing today, nothing tomorrow.`;
+    detail.push(`${noonLog && noonLog.tower ? `The noon slide reached the tower with ${noonLog.flow[TOWER]} still in it.` : 'A slide came down on the tower.'} No lift, no skiers: nothing today, nothing tomorrow.`);
+  } else if (s.towerDown > 0) {
+    headline = 'The lift is still out.';
+    detail.push('Nothing today. It runs again tomorrow.');
   } else {
-    const bowlStop = noonLog ? noonLog.stops.find((i) => i % COLS === TOWER % COLS) : undefined;
-    const gap = bowlStop === undefined ? 0 : Math.floor(TOWER / COLS) - Math.floor(bowlStop / COLS);
-    headline = day.income === FULL_DAY ? 'The lift is turning. Every run is open.' : 'The lift is turning.';
-    detail = gap === 1 ? 'The noon slide died one cell above the tower.' : gap > 1 ? `The noon slide died ${gap} cells above the tower.` : 'Nothing came down at noon.';
-    if (day.closed.length) detail += ` ${day.closed.map((k) => RUNS[k].name).join(' and ')} is buried and stays shut today.`;
+    headline = day.income === FULL_DAY ? 'Every run is open.' : day.open.length ? 'The lift is turning.' : 'Every run is buried.';
+    const near = (cell, what) => {
+      if (!noonLog) return;
+      const stop = noonLog.stops.find((i) => colOf(i) === colOf(cell));
+      if (stop === undefined) return;
+      const gap = rowOf(cell) - rowOf(stop);
+      if (gap === 1) detail.push(`The noon slide died one cell above the ${what}.`);
+      else if (gap === 2) detail.push(`The noon slide died two cells above the ${what}.`);
+    };
+    near(TOWER, 'lift');
+    near(LODGE, 'lodge');
+    if (!noonLog) detail.push('Nothing came down at noon.');
+    if (day.closed.length && day.open.length) detail.push(`${list(day.closed.map((k) => RUNS[k].name))} ${day.closed.length > 1 ? 'are' : 'is'} buried and stay${day.closed.length > 1 ? '' : 's'} shut today.`);
   }
+  const lost = FOREST.filter((i) => S.start.forest[i] && !s.forest[i]);
+  if (lost.length && !s.lodgeHit) detail.push(lost.length > 1 || !s.forest.some(Boolean) ? 'The forest above the lodge is flattened, for good.' : 'The upper forest is flattened, for good.');
   $('headline').textContent = headline;
-  $('detail').textContent = detail;
+  $('detail').textContent = detail.join(' ');
   $('runs').innerHTML = RUN_KEYS.map((k) => {
     const open = day.open.includes(k);
     const why = s.lodgeHit ? 'closed' : s.towerDown ? 'no lift' : 'buried';
-    return `<li class="${k}${open ? '' : ' shut'}"><i></i>${RUNS[k].name}<b>${open ? `$${RUNS[k].income}k` : why}</b></li>`;
+    return `<li class="${k}${open ? '' : ' shut'}"><i></i>${RUNS[k].name}<b>${open ? money(RUNS[k].income) : why}</b></li>`;
   }).join('');
-  $('total').innerHTML = `<b>$${day.income}k</b> of $${FULL_DAY}k today`;
+  const lesson = teachingResult(S);
+  $('lesson').innerHTML = !lesson ? '' : lesson.met ? `<span class="good">Goal met.</span> ${lesson.tomorrow || ''}` : `<span class="bad">Goal missed.</span> ${lesson.tomorrow || ''} ${lesson.hint}`;
+  $('total').innerHTML = `<b>${money(day.income)}</b> of ${money(FULL_DAY)} today<span>Bank ${money(S.bank + day.income)}</span>`;
+  const last = s.lodgeHit || S.dawn >= Season.DAWNS;
+  $('retry').hidden = !Season.canRetry(S);
+  $('next').textContent = last ? 'The season' : Season.isTeaching(S.dawn + 1) ? `Dawn ${S.dawn + 1}` : 'Night falls';
+  const retryFirst = Boolean(lesson && !lesson.met);
+  $('retry').classList.toggle('primary', retryFirst);
+  $('next').classList.toggle('primary', !retryFirst);
   $('result').className = `show ${good ? 'good' : 'bad'}`;
-  refreshHud();
-  // lift the mountain clear of the card, so the tower can still be seen
+  refresh();
+  showForecast();
+  // lift the mountain clear of the card, so what happened can still be seen
   fitOverview();
   resultSettled = false;
   const back = clonePose(pose);
@@ -639,38 +975,176 @@ function showResult() {
   }
 }
 
-function retry() {
-  if (game.phase !== 'result') return;
+// a dawn starts (or starts again): the mountain as the season holds it
+function enterDawn() {
+  const S = game.S;
   $('result').className = '';
   resultSettled = false;
   setWhite(0);
-  game.state = teachingState(DAWN);
-  game.phase = 'dawn';
+  game.phase = S.phase === 'dawn' ? 'dawn' : 'result';
+  game.view = 'board';
   game.selected = -1;
   game.hover = -1;
-  game.shots = [];
-  game.buried = [];
-  game.day = null;
+  game.message = '';
+  game.sawTomorrow = false;
+  game.lastTip = '';
   game.slides = [];
+  game.noonLog = null;
   game.dawnTime = 0;
-  game.tod = 0;
+  game.tod = S.phase === 'dawn' ? Math.min(0.6, 0.16 * S.shots.length) : DAY.noon;
   runs.length = 0;
   fx.reset();
-  world.setSnow(game.state.snow);
-  world.lift.reset();
-  world.resetTrees(game.state.forest);
-  for (const k of RUN_KEYS) world.setRunClosed(k, false);
-  world.setTimeOfDay(0);
+  fx.clods.visible = true;
+  mass.setDebris(S.state.debris);
+  storm.stop();
+  showBoard(S.state);
+  for (const k of RUN_KEYS) world.setRunClosed(k, S.phase === 'dawn' ? S.buried.includes(k) : S.day.closed.includes(k) && !S.state.lodgeHit);
+  world.setTimeOfDay(game.tod);
   cameraDriver = null;
   cameraNear = 0;
   shake = 0;
+  hurry = 1;
+  engulf.rate = 0;
+  fitOverview();
   setPose(overview);
-  setLift(0.55, 1, 0.4);
+  setLift(S.state.towerDown > 0 || S.state.lodgeHit ? 0 : 0.55, 1, 0.4);
   audio.play('wind', 1, 0.5);
   audio.play('rumble', 0, 0);
+  rumbleSent = -1;
+  if (game.phase === 'result') { showResult(); setPose(resultView); return; } // a season saved after its Noon
+  refresh();
+  showForecast();
+}
+
+function retryDawn() {
+  const S = game.S;
+  if (!(game.phase === 'dawn' || game.phase === 'result') || !Season.retry(S)) return;
+  save();
   audio.play('tick', 1.2);
-  refreshHud();
-  idleStatus();
+  enterDawn();
+}
+
+// ---- night: the piles sink, the storm loads the mountain, the next dawn comes up -------------------------
+async function goNext() {
+  if (game.phase !== 'result') return;
+  const S = game.S;
+  const step = Season.next(S);
+  save();
+  $('result').className = '';
+  resultSettled = false;
+  if (step.over) { showSummary(); return; }
+  await night(step);
+  enterDawn();
+  audio.play('tick', 1.2);
+}
+
+async function night({ from, to, storm: kind }) {
+  const S = game.S;
+  game.phase = 'night';
+  game.nightText = kind ? `Night · ${stormWords(kind)}` : 'Night · snow is on its way';
+  hurry = 1;
+  refresh();
+  showForecast();
+  setLift(0, 0.3, 1.2);
+  audio.play('wind', 1.3, 1.5);
+  const back = clonePose(pose);
+  const tod0 = game.tod;
+  cameraDriver = () => {};
+  await tween(2.4, (k) => {
+    game.tod = lerp(tod0, DAY.night, k);
+    mixPose(back, overview, Math.min(1, k * 2));
+  });
+  cameraDriver = null;
+  // in the dark: pistes are groomed, old debris sinks a layer, the lift crew has had a day
+  fx.reset();
+  mass.groomTo(to.debris);
+  for (const k of RUN_KEYS) world.setRunClosed(k, false);
+  if (to.towerDown === 0 && world.lift.down) world.lift.reset();
+  world.resetTrees(to.forest);
+  // the snow the storm finds: a teaching dawn's board is its own, so what was left melts into it
+  const base = from.snow.map((v, i) => Math.min(v, to.snow[i]));
+  world.setSnow(base);
+  await tween(0.9, (k) => mass.groom(k));
+  // the storm: snow falls on the cells it hits, and they load, one step each
+  const cells = [];
+  for (let i = 0; i < START_CELLS; i++) if (to.snow[i] > base[i]) cells.push(i);
+  const drift = kind.includes('WW') ? 1 : kind.includes('EW') ? -1 : 0;
+  if (cells.length) {
+    storm.begin(cells, drift);
+    audio.play('wind', 2.4, 0.7);
+    audio.play('settle', 0.1, 3.5);
+    await wait(0.7);
+    // the snow arrives with the wind: from the west, from the east, or from the ridge down
+    const order = (i) => (drift > 0 ? colOf(i) : drift < 0 ? COLS - 1 - colOf(i) : 0) * 2 + rowOf(i);
+    cells.sort((a, b) => order(a) - order(b));
+    const loads = cells.map((i, k) => wait(k * (1.5 / cells.length)).then(() => tween(1.0, (f) => world.blendSlab(i, base[i], to.snow[i], f))));
+    await Promise.all(loads);
+    await wait(0.4);
+    storm.end();
+  } else {
+    await wait(0.8);
+  }
+  world.setSnow(to.snow);
+  audio.play('wind', 1, 2);
+  $('dawnno').innerHTML = `Dawn ${S.dawn} <small>of ${Season.DAWNS}</small>`;
+  await tween(2.2, (k) => { game.tod = lerp(DAY.night, DAY.nextDawn, k); });
+  game.tod = 0;
+  hurry = 1;
+}
+
+// ---- the season's end -------------------------------------------------------------------------------------
+function showSummary() {
+  const S = game.S;
+  const sum = Season.summary(S);
+  game.phase = 'over';
+  game.message = '';
+  $('summary').classList.toggle('lost', !sum.lodgeStands);
+  $('sumtitle').textContent = sum.lodgeStands ? 'The season is over. The lodge stands.' : `The lodge was lost at Dawn ${sum.lostAt}.`;
+  $('sumbank').innerHTML = `Banked <b>${money(sum.bank)}</b> of ${money(sum.possible)} possible`;
+  $('sumnote').textContent = sum.lodgeStands
+    ? `${sum.days.filter((d) => d.income === FULL_DAY).length} of ${Season.DAWNS} days with every run open.`
+    : `${Season.DAWNS - sum.played} dawn${Season.DAWNS - sum.played === 1 ? '' : 's'} never came.`;
+  let cells = '';
+  for (let d = 1; d <= Season.DAWNS; d++) {
+    const day = sum.days.find((x) => x.dawn === d);
+    if (!day) cells += `<li class="unplayed">Dawn ${d}<b>–</b></li>`;
+    else cells += `<li class="${day.lodgeLost ? 'lost' : day.income === FULL_DAY ? 'full' : day.income === 0 ? 'zero' : ''}">Dawn ${d}<b>${day.lodgeLost ? 'lodge' : money(day.income)}</b></li>`;
+  }
+  $('sumdays').innerHTML = cells;
+  $('summary').classList.add('show');
+  refresh();
+  showForecast();
+  audio.play('wind', 0.9, 1.5);
+  setLift(sum.lodgeStands && S.state.towerDown === 0 ? 0.4 : 0, 1, 1);
+  if (sum.lodgeStands) after(0.4, () => audio.play('till', Math.max(0.3, sum.bank / sum.possible)));
+}
+
+function newSeason() {
+  game.S = Season.newSeason();
+  save();
+  $('summary').classList.remove('show');
+  $('intro').classList.remove('show');
+  closeConfirm();
+  enterDawn();
+  audio.play('tick', 1.2);
+}
+
+function continueSeason() {
+  $('intro').classList.remove('show');
+  if (game.S.phase === 'over') { enterDawn(); showSummary(); return; }
+  enterDawn();
+}
+
+function askRestart() {
+  if (game.confirm || !(game.phase === 'dawn' || game.phase === 'result')) return;
+  game.confirm = true;
+  $('confirm').classList.add('show');
+  $('confirm-no').focus({ preventScroll: true });
+}
+function closeConfirm() {
+  game.confirm = false;
+  $('confirm').classList.remove('show');
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
 }
 
 // ---- input ----------------------------------------------------------------------------------------
@@ -683,6 +1157,13 @@ function cellAt(x, y) {
   if (!hit || hit.u < 0 || hit.u >= COLS || hit.v < 0 || hit.v >= ROWS) return -1;
   return Math.floor(hit.v) * COLS + Math.floor(hit.u);
 }
+function setInput(kind) {
+  if (game.input === kind) return;
+  game.input = kind;
+  if (kind !== 'mouse') game.hover = -1;
+  if (kind !== 'touch') game.selected = -1;
+  refresh();
+}
 let press = null;
 canvas.addEventListener('pointerdown', (e) => {
   if (!e.isPrimary) return;
@@ -694,34 +1175,94 @@ canvas.addEventListener('pointerup', (e) => {
   const moved = Math.hypot(e.clientX - press.x, e.clientY - press.y);
   press = null;
   if (moved > 14) return;
-  tapCell(cellAt(e.clientX, e.clientY));
+  if (game.phase === 'night') { hurry = 6; return; }
+  if (game.phase !== 'dawn' || game.confirm) return;
+  const mouse = e.pointerType === 'mouse';
+  setInput(mouse ? 'mouse' : 'touch');
+  // a press on the mountain ends a look ahead; a finger's tap then counts as a tap on today's board
+  const viewing = game.view !== 'board';
+  if (viewing) setView('board');
+  if (viewing && mouse) return;
+  const i = cellAt(e.clientX, e.clientY);
+  if (mouse) { game.hover = i >= 0 && i < START_CELLS && canFire(game.S.state, i) ? i : -1; fireAt(i); } else tapCell(i);
 });
 canvas.addEventListener('pointercancel', () => { press = null; });
-// a mouse previews what it points at; a tap pins the preview
+// a mouse previews what it points at
 canvas.addEventListener('pointermove', (e) => {
   if (e.pointerType !== 'mouse' || game.phase !== 'dawn') return;
   const i = cellAt(e.clientX, e.clientY);
-  const cell = i >= 0 && i < STEEP * COLS && canFire(game.state, i) ? i : -1;
-  canvas.style.cursor = cell >= 0 ? 'pointer' : 'default';
-  if (cell === game.hover) return;
+  const cell = i >= 0 && i < START_CELLS && canFire(game.S.state, i) ? i : -1;
+  canvas.style.cursor = cell >= 0 && game.view === 'board' ? 'pointer' : 'default';
+  if (cell === game.hover && game.input === 'mouse') return;
   game.hover = cell;
-  if (game.selected >= 0) return;
-  if (cell >= 0) showPreview(cell, false); else { preview.clear(); idleStatus(); }
+  game.input = 'mouse';
+  game.selected = -1;
+  if (game.message && cell >= 0) game.message = '';
+  refresh();
 });
 canvas.addEventListener('pointerleave', (e) => {
-  if (e.pointerType !== 'mouse') return;
+  if (e.pointerType !== 'mouse' || game.hover < 0) return;
   game.hover = -1;
-  if (game.phase === 'dawn' && game.selected < 0) { preview.clear(); idleStatus(); }
+  if (game.phase === 'dawn') refresh();
 });
-$('noon').addEventListener('click', () => { audio.unlock(); noon(); });
-$('retry').addEventListener('click', () => { audio.unlock(); retry(); });
-$('mute').addEventListener('click', () => {
-  audio.unlock();
+
+function toggleMute() {
   const on = !audio.muted;
   audio.setMuted(on);
   $('mute').setAttribute('aria-pressed', String(on));
   $('mute').setAttribute('aria-label', on ? 'Turn sound on' : 'Mute sound');
+}
+const button = (id, fn) => $(id).addEventListener('click', (e) => {
+  audio.unlock();
+  // a button pressed with a pointer must not keep the keyboard's focus, or Enter would press it again
+  if (e.detail > 0) e.currentTarget.blur();
+  fn();
 });
+button('noon', noon);
+button('noonview', () => setView('noon'));
+button('tomorrow', () => setView('tomorrow'));
+button('retrydawn', retryDawn);
+button('retry', retryDawn);
+button('next', goNext);
+button('mute', toggleMute);
+button('restart', askRestart);
+button('start', newSeason);
+button('continue', continueSeason);
+button('again', newSeason);
+button('confirm-yes', () => { forget(); newSeason(); });
+button('confirm-no', closeConfirm);
+
+// the keyboard does everything the pointer does
+const MOVES = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1], a: [-1, 0], d: [1, 0], w: [0, -1], s: [0, 1] };
+window.addEventListener('keydown', (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  const go = key === 'Enter' || key === ' ';
+  // a button that has the focus takes Enter and Space itself
+  if (go && document.activeElement && document.activeElement.tagName === 'BUTTON') { audio.unlock(); return; }
+  const done = () => { e.preventDefault(); audio.unlock(); };
+  if (key === 'm') { done(); toggleMute(); return; }
+  if (game.confirm) {
+    if (key === 'Escape' || key === 'n') { done(); closeConfirm(); } else if (go || key === 'y') { done(); forget(); newSeason(); }
+    return;
+  }
+  if (game.phase === 'intro') { if (go) { done(); if (!$('continue').hidden) continueSeason(); else newSeason(); } return; }
+  if (game.phase === 'over') { if (go) { done(); newSeason(); } return; }
+  if (game.phase === 'night') { if (go) { done(); hurry = 6; } return; }
+  if (game.phase === 'result') {
+    if (go) { done(); if ($('retry').classList.contains('primary')) retryDawn(); else goNext(); } else if (key === 'r') { done(); if (Season.canRetry(game.S)) retryDawn(); else askRestart(); } else if (key === 'n' && !e.repeat) { done(); goNext(); }
+    return;
+  }
+  if (game.phase !== 'dawn') return;
+  if (MOVES[key]) { done(); setInput('keys'); moveCursor(...MOVES[key]); return; }
+  if (go) { done(); if (e.repeat) return; setInput('keys'); if (game.view !== 'board') setView('board'); else fireAt(game.cursor); return; }
+  if (key === 'n') { done(); if (!e.repeat) noon(); return; }
+  if (key === 'v') { done(); setView('noon'); return; }
+  if (key === 't') { done(); setView('tomorrow'); return; }
+  if (key === 'r') { done(); if (Season.canRetry(game.S) && game.S.shots.length) retryDawn(); else if (!Season.canRetry(game.S)) askRestart(); return; }
+  if (key === 'Escape') { done(); if (game.view !== 'board') setView('board'); else select(-1); }
+});
+
 // nothing on the page should zoom, scroll, select or open a menu
 for (const type of ['gesturestart', 'gesturechange', 'dblclick', 'contextmenu', 'selectstart']) document.addEventListener(type, (e) => e.preventDefault());
 document.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
@@ -733,24 +1274,29 @@ const fpsLog = { recording: false, frames: [], gl: '' };
 let slow = 0;
 let cool = 0;
 function frame(dt, realMs) {
+  dt *= hurry;
   now += dt;
   runClock();
   if (game.phase === 'dawn' || game.phase === 'busy') {
     // the sun climbs a little with every charge, and slowly by itself
     game.dawnTime += dt;
-    const target = Math.min(0.6, 0.02 + 0.16 * game.shots.length + 0.003 * game.dawnTime);
+    const target = Math.min(0.6, 0.02 + 0.16 * game.S.shots.length + 0.003 * game.dawnTime);
     game.tod += (target - game.tod) * Math.min(1, dt * 0.9);
   }
-  world.setTimeOfDay(game.tod);
+  // the Tomorrow view is lit like the hour before that dawn
+  world.setTimeOfDay(game.phase === 'dawn' && game.view === 'tomorrow' && !preview.shown ? 2.82 : game.tod);
   updateSlides(dt);
   world.update(now, dt);
   preview.update(now);
-  fx.updatePuffs(dt);
+  storm.update(now, dt, world.dark);
   applyCamera(dt);
+  camera.updateMatrixWorld();
+  updateEngulf(dt);
+  fx.updatePuffs(dt, camera);
   renderer.render(scene, camera);
 
   if (fpsLog.recording && realMs) fpsLog.frames.push(realMs);
-  // if the phone cannot keep up, draw fewer pixels (there are no settings to ask)
+  // if the device cannot keep up, draw fewer pixels (there are no settings to ask)
   if (!CAPTURE && realMs) {
     slow = slow * 0.95 + realMs * 0.05;
     cool -= 1;
@@ -763,16 +1309,37 @@ function frame(dt, realMs) {
   }
 }
 
-// start
-world.setSnow(game.state.snow);
-world.resetTrees(game.state.forest);
-world.lift.onClank = () => { if (liftLevel > 0.02) audio.play('clank', Math.min(1.3, liftLevel * 1.6)); };
+// ---- start ------------------------------------------------------------------------------------------
+world.lift.onClank = () => { if (liftLevel > 0.02 && game.phase !== 'intro') audio.play('clank', Math.min(1.3, liftLevel * 1.6)); };
+{
+  const saved = load();
+  if (saved) {
+    game.S = saved;
+    const sum = Season.summary(saved);
+    $('saved').hidden = false;
+    $('saved').textContent = saved.phase === 'over'
+      ? `Your last season: ${money(sum.bank)} banked${sum.lodgeStands ? '' : `, the lodge lost at Dawn ${sum.lostAt}`}.`
+      : `Saved: Dawn ${saved.dawn} of ${Season.DAWNS}, ${money(saved.bank)} banked.`;
+    $('continue').hidden = saved.phase === 'over';
+    $('continue').textContent = `Continue at Dawn ${saved.dawn}`;
+    $('start').textContent = 'New season';
+    $('start').classList.toggle('primary', saved.phase === 'over');
+  }
+}
 resize();
-setPose(overview);
-refreshHud();
-idleStatus();
-audio.play('wind', 1, 0.4);
-audio.play('lift', liftLevel, 1, 0.4);
+// the first screen: the mountain as the season holds it, behind the card
+{
+  const S = game.S;
+  mass.setDebris(S.state.debris);
+  showBoard(S.state);
+  game.tod = 0;
+  world.setTimeOfDay(0);
+  setPose(overview);
+  $('intro').classList.add('show');
+  refresh();
+  audio.play('wind', 1, 0.4);
+  audio.play('lift', 0, 1, 0.4);
+}
 {
   const gl = renderer.getContext();
   const info = gl.getExtension('WEBGL_debug_renderer_info');
@@ -786,7 +1353,7 @@ if (CAPTURE) {
   const loop = (time) => {
     const ms = time - last;
     last = time;
-    frame(Math.min(0.05, Math.max(0, ms / 1000)), ms);
+    frame(Math.min(0.05, Math.max(0, ms / 1000)) * SPEED, ms);
     requestAnimationFrame(loop);
   };
   requestAnimationFrame(loop);
@@ -794,15 +1361,17 @@ if (CAPTURE) {
 
 // What the tests look at and drive.
 window.__pk = {
-  game, world, fx, audio, fpsLog, runs,
+  game, world, fx, mass, storm, audio, fpsLog, runs, Season,
   capture: CAPTURE,
+  saveKey: SAVE_KEY,
   step: (dt = 1 / 30) => frame(dt, 0),
   now: () => now,
   pixelRatio: () => pixelRatio,
+  wide: () => wideQuery.matches,
   // where a cell is on the screen, in CSS pixels
   cellPoint: (i) => {
-    const thick = i < STEEP * COLS ? SNOW_LOOK[game.state.snow[i]].thick : 0;
-    surfLift((i % COLS) + 0.5, Math.floor(i / COLS) + 0.5, thick, _p).project(camera);
+    const thick = i < START_CELLS ? SNOW_LOOK[game.S.state.snow[i]].thick : 0;
+    surfLift(colOf(i) + 0.5, rowOf(i) + 0.5, thick, _p).project(camera);
     return { x: ((_p.x + 1) / 2) * window.innerWidth, y: ((1 - _p.y) / 2) * window.innerHeight };
   },
   cellAt,
