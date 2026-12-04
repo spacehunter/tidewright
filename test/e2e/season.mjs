@@ -10,9 +10,13 @@
 // It also checks the layout at 360x640, 430x932, 1920x1080 and 3440x1440, a live resize in
 // mid-slide, that the console stays clean, and it measures the frame rate through the
 // biggest noon slide and the time to the first frame.
-//   node test/e2e/season.mjs [--out <dir>] [--file <standalone.html>] [--url <address>] [--software]
+//   node test/e2e/season.mjs [--out <dir>] [--build <folder>] [--file <standalone.html>] [--url <address>] [--software]
+//                            [--browser chromium|chrome|webkit]
 //                            [--only first,winters,grades,menus,layout,resize,fps,one] [--sizes <names for fps>] [--speed <n>]
 // (`one` is the first of the seasons: the planner by taps, with every side trip)
+// `--build dist/jam` plays the built folder (tools/build.mjs) served as static files, which is
+// what is uploaded; without it the source tree is served. `--browser chrome` is Google
+// Chrome and `--browser webkit` Playwright's WebKit, the engine Safari uses; both headless.
 // Needs Playwright: set HARNESS_PLAYWRIGHT to its folder, or install `playwright`.
 
 import { createServer } from 'node:http';
@@ -31,22 +35,26 @@ import { winter, WINTER_COUNT, seedOfTheDay } from '../../src/winters.js';
 import { dawnNote, eveningLines, ending, speaker } from '../../src/story.js';
 import { TITLE, CAST } from '../../src/names.js';
 import { shotsFor } from '../helpers/players.js';
+import { QUIET } from '../helpers/quiet.js';
 
 const require = createRequire(import.meta.url);
-const { chromium } = require(process.env.HARNESS_PLAYWRIGHT || 'playwright');
+const { chromium, webkit } = require(process.env.HARNESS_PLAYWRIGHT || 'playwright');
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const args = process.argv.slice(2);
 const arg = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : null);
 const outDir = resolve(arg('--out') || join(root, 'dist/e2e-season'));
 mkdirSync(outDir, { recursive: true });
 const software = args.includes('--software');
+const browserName = arg('--browser') || 'chromium';
+const built = arg('--build') ? resolve(arg('--build')) : null;
+const serveRoot = built || root;
 const only = arg('--only');
 const SPEED = Number(arg('--speed') || 8);
 const START = STEEP * COLS;
 const TOWER = MOUNTAIN.feat.indexOf('W');
 const LODGE = MOUNTAIN.feat.indexOf('L');
 const FOREST = MOUNTAIN.feat.map((f, i) => (f === 'T' ? i : -1)).filter((i) => i >= 0);
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.txt': 'text/plain' };
 // the solver's best line of each season (tools/verify-winters.js): line[dawn - 1] is that dawn's shots
 const FIXTURE = JSON.parse(readFileSync(join(root, 'test/fixtures/winters.json'), 'utf8'));
 const bestLine = (spec) => (spec.id === 0 ? FIXTURE.first.line : FIXTURE.winters.find((w) => w.seed === spec.id).line);
@@ -61,6 +69,10 @@ const SIZES = {
   'large-phone-430x932': { width: 430, height: 932, touch: true },
   'desktop-1280x720': { width: 1280, height: 720, touch: false },
   'desktop-1920x1080': { width: 1920, height: 1080, touch: false },
+  // the other window sizes the jam's review loads the game at (with 1920x1080 and 3440x1440)
+  'laptop-1366x768': { width: 1366, height: 768, touch: false },
+  'desktop-2560x1440': { width: 2560, height: 1440, touch: false },
+  'small-window-1024x640': { width: 1024, height: 640, touch: false },
   'ultrawide-3440x1440': { width: 3440, height: 1440, touch: false },
 };
 
@@ -68,8 +80,8 @@ function serve() {
   const server = createServer(async (req, res) => {
     try {
       const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^([/\\])+/, '');
-      const file = resolve(root, path || 'index.html');
-      if (!file.startsWith(root)) throw new Error('outside');
+      const file = resolve(serveRoot, path || 'index.html');
+      if (!file.startsWith(serveRoot)) throw new Error('outside');
       const body = await readFile(file);
       res.writeHead(200, { 'content-type': TYPES[extname(file)] || 'application/octet-stream', 'cache-control': 'no-store' });
       res.end(body);
@@ -118,6 +130,7 @@ async function openPage(browser, address, sizeName, { speed = 1, save = null } =
     hasTouch: size.touch,
     isMobile: size.touch,
   });
+  if (browserName === 'webkit') await context.addInitScript(QUIET); // it has no --mute-audio
   if (save) await context.addInitScript((text) => { if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem('powder-keg-season', text); } }, Season.serialize(save));
   const page = await context.newPage();
   const problems = [];
@@ -140,7 +153,18 @@ async function openPage(browser, address, sizeName, { speed = 1, save = null } =
   const p = { page, context, problems, requests, size, sizeName, loadMs, firstFrameMs, pk, input: size.touch ? 'touch' : 'mouse' };
   p.shot = (name) => page.screenshot({ path: join(outDir, `${sizeName}-${name}.png`) });
   p.phase = () => pk(() => window.__pk.game.phase);
-  p.waitPhase = (want, ms = 120000) => page.waitForFunction((w) => w.includes(window.__pk.game.phase), [].concat(want), { timeout: ms });
+  // (when the wait runs out, say where the game stood: which phase, what was running, whether frames still came)
+  p.waitPhase = async (want, ms = 120000) => {
+    try {
+      await page.waitForFunction((w) => w.includes(window.__pk.game.phase), [].concat(want), { timeout: ms });
+    } catch (err) {
+      const frames = () => pk(() => new Promise((done) => { let n = 0; const t0 = performance.now(); const tick = () => { n += 1; if (performance.now() - t0 < 500) requestAnimationFrame(tick); else done(n); }; requestAnimationFrame(tick); setTimeout(() => done(n), 1500); }));
+      const at = await pk(() => ({ phase: window.__pk.game.phase, dawn: window.__pk.game.S.dawn, runs: window.__pk.runs.length, card: window.__pk.game.card || null, paused: Boolean(window.__pk.game.paused), clock: +window.__pk.now().toFixed(2), hidden: document.hidden, focus: document.hasFocus(), watching: window.__pk.watching(), quality: window.__pk.quality().level })).catch((e) => String(e));
+      err.stack = err.message = `waiting for ${[].concat(want).join(' or ')}: the game stood at ${JSON.stringify(at)}, ${await frames().catch(() => '?')} frames in the next half second; problems ${JSON.stringify(problems.slice(-5))}\n${err.message}`;
+      await page.screenshot({ path: join(outDir, `${sizeName}-stuck.png`) }).catch(() => {});
+      throw err;
+    }
+  };
   p.text = (id) => pk((x) => document.getElementById(x).textContent, id);
   p.tapAt = (x, y) => (size.touch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
   p.cellPoint = (i) => pk((c) => window.__pk.cellPoint(c), i);
@@ -310,7 +334,7 @@ function player(p, M, log, kept = null) {
         await page.keyboard.press('Enter');
       } else {
         await p.press('seed');
-        await page.keyboard.press('Control+A');
+        await page.keyboard.press('ControlOrMeta+A');
         await page.keyboard.type(typed); // a phone's own keyboard types into the field the same way
         assert.equal(await pk(() => document.getElementById('seed').value), typed);
         await p.press('playseed');
@@ -1148,7 +1172,7 @@ async function menus(browser, address, sizeName, input, results) {
   if (input === 'keys') await page.keyboard.press('p'); else await p.press('menu');
   await page.waitForTimeout(450);
   await page.focus('#pseed');
-  await page.keyboard.press('Control+A');
+  await page.keyboard.press('ControlOrMeta+A');
   await page.keyboard.type(String(seed));
   if (input === 'keys') { await page.keyboard.press('Enter'); await page.waitForTimeout(450); await page.keyboard.press('y'); } else { await p.press('pplayseed'); await page.waitForTimeout(450); await p.press('confirm-yes'); }
   await p.waitPhase('dawn');
@@ -1221,8 +1245,12 @@ async function frameRate(browser, address, sizeName, results) {
 const file = arg('--file');
 const url = arg('--url');
 const server = file || url ? null : await serve();
-const address = url || (file ? pathToFileURL(resolve(file)).href : `http://127.0.0.1:${server.address().port}/avalanche/index.html`);
-const browser = await chromium.launch({ args: ['--mute-audio', ...(software ? [] : ['--use-angle=gl', '--enable-gpu', '--ignore-gpu-blocklist'])] });
+const address = url || (file ? pathToFileURL(resolve(file)).href : `http://127.0.0.1:${server.address().port}${built ? '/index.html' : '/avalanche/index.html'}`);
+// the graphics card through the system's own layer (Metal on a Mac), or software GL
+const gpu = software ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : [`--use-angle=${process.platform === 'darwin' ? 'metal' : 'gl'}`, '--enable-gpu', '--ignore-gpu-blocklist'];
+const browser = browserName === 'webkit'
+  ? await webkit.launch()
+  : await chromium.launch({ ...(browserName === 'chrome' ? { channel: 'chrome' } : {}), args: ['--mute-audio', ...gpu] });
 const results = [];
 const PLAYS = [['phone-390x844', 'touch'], ['desktop-1280x720', 'mouse'], ['desktop-1280x720', 'keys']];
 const season = (names, sizeName, input, bot, spec, extras) => [names, () => playSeason(browser, address, { sizeName, input, bot, spec, extras }, results)];
@@ -1248,6 +1276,9 @@ const PARTS = [
   ['layout', () => layoutAt(browser, address, 'large-phone-430x932', results)],
   ['layout', () => layoutAt(browser, address, 'desktop-1920x1080', results)],
   ['layout', () => layoutAt(browser, address, 'ultrawide-3440x1440', results)],
+  ['layout', () => layoutAt(browser, address, 'laptop-1366x768', results)],
+  ['layout', () => layoutAt(browser, address, 'desktop-2560x1440', results)],
+  ['layout', () => layoutAt(browser, address, 'small-window-1024x640', results)],
   ['resize', () => resizeMidSlide(browser, address, results)],
   ...Object.keys(SIZES).filter((name) => !arg('--sizes') || arg('--sizes').split(',').includes(name)).map((name) => ['fps', () => frameRate(browser, address, name, results)]),
 ];
@@ -1260,6 +1291,6 @@ try {
   await browser.close();
   if (server) server.close();
 }
-writeFileSync(join(outDir, `results${only ? `-${only.replace(/,/g, '-')}` : ''}${file ? '-file' : url ? '-link' : ''}${software ? '-software' : ''}.json`), JSON.stringify({ address: file ? 'single file' : url ? 'link' : 'served', software, speed: SPEED, results }, null, 1));
+writeFileSync(join(outDir, `results${only ? `-${only.replace(/,/g, '-')}` : ''}${file ? '-file' : url ? '-link' : built ? '-build' : ''}${software ? '-software' : ''}${browserName !== 'chromium' ? `-${browserName}` : ''}.json`), JSON.stringify({ address: file ? 'single file' : url ? 'link' : built ? 'the built folder, served' : 'served', browser: browserName, software, speed: SPEED, results }, null, 1));
 if (failed) { console.error(failed); process.exit(1); }
 console.log(`all ${results.length} parts passed; screenshots and results in ${outDir}`);
