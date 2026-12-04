@@ -85,7 +85,7 @@ export function teachingResult(S) {
     return { met: income === FULL_DAY, hint: 'Don’t shoot the red or the cell under it. Take the lowest amber cell away, then let noon work.' };
   }
   const t = cloneState(s);
-  night(t, stormMap(stormAfter(S.dawn)));
+  night(t, stormMap(stormAfter(S)));
   const best = bestDay(t);
   const clean = Boolean(best) && best.income === FULL_DAY && best.shots.length === 0;
   const met = income === FULL_DAY && clean;

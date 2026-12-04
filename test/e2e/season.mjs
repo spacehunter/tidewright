@@ -334,7 +334,7 @@ function player(p, M, log) {
     const step = Season.next(M);
     slides.length = 0;
     // by keys: N goes on from any result; Enter presses the card's main button, which after the teaching dawns is the same
-    if (p.input === 'keys') await page.keyboard.press(Season.isTeaching(dawn) ? 'n' : 'Enter'); else await p.press('next');
+    if (p.input === 'keys') await page.keyboard.press(Season.isTeaching(M, dawn) ? 'n' : 'Enter'); else await p.press('next');
     if (step.over) {
       await p.waitPhase('over');
       await page.waitForTimeout(500);
@@ -462,7 +462,7 @@ async function playSeason(browser, address, { sizeName, input, bot, extras = {} 
       assert.equal(await pk(() => window.__pk.game.view), 'board');
       await play.same('after the Noon view');
     }
-    if (Season.carriesOver(dawn) && (dawn === 3 || dawn === 8) ) {
+    if (Season.carriesOver(M, dawn) && (dawn === 3 || dawn === 8)) {
       const tm = Season.tomorrow(M);
       await play.view('tomorrow');
       assert.equal(await pk(() => window.__pk.game.view), 'tomorrow');

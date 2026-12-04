@@ -55,15 +55,19 @@ export const RUN = {
   bestBank: 22,
 };
 
-// The season of the game: twelve dawns. Dawn 1 and Dawn 2 are fixed boards; Dawn 3
-// is fixed too, and from it the mountain carries over to Dawn 12. The storms are
-// the ones season 18 of the checked model drew (seed 18; see seasonStorms in
-// season.js): storms[k] falls on the night after Dawn 3 + k. The document's
-// Dawn 6 and Dawn 8 are this season, reached by careful play.
-export const SEASON = {
-  dawns: 12,
-  seed: 18,
-  storms: ['WW', 'RG', 'A', 'RG', 'A', 'WW+CF', 'LO', 'EW+LO', 'WW'],
+// The first season of the game: twelve dawns. Dawn 1 and Dawn 2 are fixed boards;
+// Dawn 3 is fixed too, and from it the mountain carries over to Dawn 12.
+// storms[d] lands on the night after Dawn d; weather[d] is Dawn d's (see season.js).
+// These storms are the ones season 18 of the checked model drew.
+export const FIRST_SEASON = {
+  id: 0,
+  boards: TEACHING.map((dawn) => dawn.rows),
+  retry: 3,
+  storms: ['', '', '', 'WW', 'RG', 'A', 'RG', 'A', 'WW+CF', 'LO', 'EW+LO', 'WW', ''],
+  weather: ['', 'sun', 'sun', 'sun', 'sun', 'sun', 'sun', 'sun', 'sun', 'sun', 'sun', 'sun', 'sun'],
+  race: 0,
+  exploder: 0,
+  best: 106,
 };
 
 export const teachingState = (dawn) => stateFromRows(dawn.rows);

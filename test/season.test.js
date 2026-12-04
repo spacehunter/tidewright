@@ -6,7 +6,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FULL_DAY, RULES, cellIndex as cell, cellName, cloneState, stateKey } from '../src/rules.js';
-import { SEASON, TEACHING, RUN, teachingState, runStartState, stormShort, stormWords } from '../src/content.js';
+import { FIRST_SEASON, TEACHING, RUN, teachingState, runStartState, stormShort, stormWords } from '../src/content.js';
+import { modelStorms, phase1Season } from './helpers/phase1.js';
 import * as Season from '../src/season.js';
 import { playSeason, shotsFor } from './helpers/players.js';
 import { checkPlan } from './helpers/plan-check.js';
@@ -14,14 +15,18 @@ import { checkPlan } from './helpers/plan-check.js';
 const incomes = (S) => S.log.map((d) => d.income);
 
 test('the storms are the ones the checked model drew for season 18', () => {
-  assert.deepEqual(Season.seasonStorms(SEASON.seed), SEASON.storms);
-  assert.equal(SEASON.storms.length, Season.DAWNS - TEACHING.length);
-  assert.equal(Season.POSSIBLE, 108);
-  assert.equal(Season.stormAfter(1), '');
-  assert.equal(Season.stormAfter(3), 'WW');
-  assert.equal(Season.stormAfter(8), 'WW+CF');
-  assert.equal(Season.stormAfter(12), '');
-  for (const kind of SEASON.storms) { assert.ok(stormShort(kind).length > 3); assert.ok(stormWords(kind).length > 8); }
+  const S = Season.newSeason();
+  assert.deepEqual(FIRST_SEASON.storms, ['', '', '', ...modelStorms(18), '']);
+  assert.deepEqual(phase1Season(18).storms, FIRST_SEASON.storms);
+  assert.equal(Season.DAWNS, 12);
+  assert.equal(Season.possibleOf(FIRST_SEASON), 108);
+  assert.equal(Season.stormAfter(S, 1), '');
+  assert.equal(Season.stormAfter(S, 3), 'WW');
+  assert.equal(Season.stormAfter(S, 8), 'WW+CF');
+  assert.equal(Season.stormAfter(S, 12), '');
+  assert.deepEqual([1, 2, 3, 4].map((d) => Season.isTeaching(S, d)), [true, true, true, false]);
+  assert.deepEqual([1, 2, 3, 11, 12].map((d) => Season.carriesOver(S, d)), [false, false, true, true, false]);
+  for (const kind of FIRST_SEASON.storms.filter(Boolean)) { assert.ok(stormShort(kind).length > 3); assert.ok(stormWords(kind).length > 8); }
 });
 
 test('the planner banks $101k of $108k and keeps the lodge; the greedy player banks $65k', () => {
@@ -68,15 +73,15 @@ test('careful play reaches the document\'s Dawn 8 board', () => {
   assert.deepEqual(S.state.snow, doc.snow);
   assert.deepEqual(S.state.debris, doc.debris);
   assert.deepEqual(S.state.forest, doc.forest);
-  assert.equal(Season.stormAfter(8), RUN.storms[0]);
-  assert.equal(Season.stormAfter(9), RUN.storms[1]);
+  assert.equal(Season.stormAfter(S, 8), RUN.storms[0]);
+  assert.equal(Season.stormAfter(S, 9), RUN.storms[1]);
 });
 
 test('every slide of every player\'s season can be drawn as the rules decided it', () => {
   let slides = 0;
   let biggest = 0;
   for (const name of ['planner2', 'greedy', 'planner', 'undercut', 'topdown', 'idle']) {
-    playSeason(name, ({ S, kind, starts, before, log }) => {
+    playSeason(name, undefined, ({ S, kind, starts, before, log }) => {
       checkPlan(before, log, starts, `${name} Dawn ${S.dawn} ${kind} [${starts.map(cellName)}]`);
       slides += 1;
       if (kind === 'noon') biggest = Math.max(biggest, log.mass);
@@ -217,6 +222,8 @@ test('what is not a saved season is refused', () => {
   assert.equal(bad((p) => { p.state.snow = '0'.repeat(19); }), null);
   assert.equal(bad((p) => { p.state.forest = '1'.repeat(15); }), null);
   assert.equal(bad((p) => { p.state.charges = 4; }), null);
+  assert.equal(bad((p) => { p.season = 7; }), null, 'a season this page does not know');
+  assert.equal(bad((p) => { p.state.exploder = 20; }), null);
   assert.equal(bad((p) => { p.shots = [20]; }), null);
   assert.equal(bad((p) => { p.buried = ['x']; }), null);
   assert.equal(bad((p) => { p.bank = -1; }), null);
