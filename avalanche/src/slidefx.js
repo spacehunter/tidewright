@@ -394,7 +394,7 @@ export function createSlideFx(scene, world, mass) {
       run.puffDebt -= 1;
       // pick a moving block, leaning towards the front
       let pick = null;
-      for (let tries = 0; tries < 5; tries++) {
+      for (let tries = 0; tries < 2; tries++) {
         const b = plan.blocks[Math.floor(rand() * plan.blocks.length)];
         if (!b.live || b.atRest || b.cs < 0.4) continue;
         if (!pick || b.cv > pick.cv) pick = b;
@@ -458,10 +458,10 @@ export function createSlideFx(scene, world, mass) {
       const shadow = shadows[ti % shadows.length];
       if (!lets) {
         surfNormal(u, v - 0.3, _n);
-        shadow.position.copy(surf(u, v - 0.35, _p)).addScaledVector(_n, 0.09);
+        shadow.position.copy(surf(u, v - 0.75, _p)).addScaledVector(_n, 0.09);
         shadow.lookAt(_p.copy(shadow.position).add(_n));
         shadow.scale.set(2.0 + 0.45 * mm, 2.4 + 0.7 * mm, 1);
-        shadow.material.opacity = Math.min(0.42, 0.16 + 0.07 * mm) * grown;
+        shadow.material.opacity = Math.min(0.3, 0.12 + 0.05 * mm) * grown;
         shadow.visible = true;
         shadow.userData.held = true;
       }
@@ -470,7 +470,8 @@ export function createSlideFx(scene, world, mass) {
         // the wall of the cloud: small bright billows low at the front, big ones boiling up behind
         const back = p.back * (0.6 + 0.3 * mm);
         const uu = u + p.lat * (0.26 + 0.06 * mm);
-        const vv = v + 0.32 - back + Math.sin(t * 2.6 + p.phase) * 0.07;
+        // the cloud boils up behind the leading edge: the toe of the dense snow stays in view under it
+        const vv = v - 0.22 - back + Math.sin(t * 2.6 + p.phase) * 0.07;
         surf(uu, vv, _p);
         const size = p.size * (0.5 + 0.34 * mm) * (0.65 + 0.8 * p.back + 0.4 * p.h) * (0.4 + 0.6 * grown);
         const swell = 1 + 0.08 * Math.sin(t * 3.1 + p.phase * 2);

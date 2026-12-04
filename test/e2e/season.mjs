@@ -350,7 +350,7 @@ function player(p, M, log) {
     const loads = step.to.snow.some((v, i) => v > Math.min(step.from.snow[i], v));
     if (loads) assert.ok(snowing > 0.3, `${where()}: snow fell in the night (${snowing.toFixed(2)})`);
     api.nightSeen = { dark, snowing };
-    await page.waitForTimeout(300);
+    await page.waitForTimeout(700); // the controls slide back in
     await same('at first light');
     await drawn('at first light', []);
     assert.match(await p.text('dawnno'), new RegExp(`Dawn ${M.dawn} of 12`));

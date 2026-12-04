@@ -683,8 +683,8 @@ function updateEngulf(dt) {
     // it drifts down the valley, past the camera
     _v.copy(_fwd).multiplyScalar(0.8 + rand() * 1.6).addScaledVector(_right, (rand() - 0.5) * 1.6).addScaledVector(_up, (rand() - 0.3) * 0.7);
     // many billows of many sizes, some in the light and some deep in shade: that is what gives the white its depth
-    const size = dist * tan * (0.5 + rand() * 0.9);
-    fx.puff(_p, _v, { life: 1.1 + rand() * 1.2, size0: size * 0.7, size1: size * 1.35, alpha: 0.95, drag: 0.3, rise: 0, deep: rand() < 0.45 ? 0.55 + rand() * 0.45 : rand() * 0.3 });
+    const size = dist * tan * (0.45 + rand() * 0.75);
+    fx.puff(_p, _v, { life: 1.3 + rand() * 1.3, size0: size * 0.75, size1: size * 1.3, alpha: 0.97, drag: 0.3, rise: 0, deep: rand() < 0.5 ? 0.7 + rand() * 0.3 : rand() * 0.2 });
   }
 }
 
@@ -757,7 +757,7 @@ async function stageSlide(plan, run, target, { noon: isNoon }) {
     tween(0.6, (k) => { run.scale = lerp(SLOW, 1, k); });
     // the cloud swallows it
     rollOver(base, 1);
-    engulf.rate = 46;
+    engulf.rate = 26;
     await tween(0.55, (k) => setWhite(0.4 * k));
     audio.play('settle', 0.12, 3.2);
     audio.play('wind', 0.5, 0.8);
@@ -794,12 +794,12 @@ async function stageSlide(plan, run, target, { noon: isNoon }) {
     await waitSlide(run, tIn + plan.stopDur[lastCell] * 0.42);
     // the snow has stopped up there, but the powder rolls on over the camera
     const near = margin <= 1;
-    const peak = near ? 0.32 : 0.25;
+    const peak = near ? 0.22 : 0.16;
     tween(0.8, (k) => { run.scale = lerp(SLOW, 1, k); });
     if (liftRuns) setLift(0, 1, 0.25);
     audio.play('wind', 0.15, 0.3);
     rollOver(surfLift(col + 0.5, rowOf(lastCell) + 0.6, 0.8, V3()), near ? 1 : 0.5);
-    after(0.35, () => { engulf.rate = near ? 46 : 30; });
+    after(0.35, () => { engulf.rate = near ? 26 : 18; });
     await tween(0.9, (k) => setWhite(peak * k));
     await waitSlide(run, tongue.tStop - 0.15); // the roar dies in the white
     await wait(near ? 1.25 : 0.8); // and for a moment there is nothing
