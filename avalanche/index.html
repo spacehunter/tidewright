@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#2b2f5e">
+<title>Powder Keg: one dawn</title>
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{ "imports": { "three": "../vendor/three/three.module.min.js" } }</script>
+</head>
+<body>
+<canvas id="view" aria-label="The mountain"></canvas>
+<div id="white"></div>
+<div id="flash"></div>
+
+<header id="top">
+  <p id="goal">Three charges. Make the noon slide stop short of the lift.</p>
+  <p id="status" aria-live="polite"></p>
+</header>
+
+<button id="mute" type="button" aria-label="Mute sound" aria-pressed="false">
+  <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
+    <path d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z" fill="currentColor"/>
+    <g id="mute-on" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+      <path d="M15.2 9.2a4 4 0 0 1 0 5.6"/><path d="M17.6 6.8a7.4 7.4 0 0 1 0 10.4"/>
+    </g>
+    <g id="mute-off" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+      <path d="M15.5 9.5l5 5"/><path d="M20.5 9.5l-5 5"/>
+    </g>
+  </svg>
+</button>
+
+<div id="bar">
+  <div id="charges" role="img" aria-label="3 charges left"><i></i><i></i><i></i><span>charges</span></div>
+  <button id="noon" type="button"><b>Noon</b><span>the red lets go</span></button>
+</div>
+
+<section id="result" aria-live="polite">
+  <h2 id="headline"></h2>
+  <p id="detail"></p>
+  <ul id="runs"></ul>
+  <div id="resultrow">
+    <p id="total"></p>
+    <button id="retry" type="button">Retry</button>
+  </div>
+</section>
+
+<p id="failed" hidden>This needs WebGL, which this browser did not provide.</p>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
