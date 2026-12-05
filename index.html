@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<title>Powder Keg: plain prototype</title>
+<link rel="stylesheet" href="src/style.css">
+</head>
+<body>
+<main id="app" data-phase="loading">
+  <header id="top">
+    <div id="titlebar">
+      <h1 id="title">Powder Keg</h1>
+      <span id="subtitle"></span>
+      <span id="bank"></span>
+    </div>
+    <p id="note"></p>
+  </header>
+
+  <section id="intro" hidden>
+    <h2>You keep a ski resort safe from avalanches.</h2>
+    <p><b>Snow loads the slope</b>, the top four rows. Amber snow is loaded and waits. Red snow is PRIMED: at noon it comes down by itself.</p>
+    <p><b>Each dawn you get three charges.</b> A charge brings one cell down as a slide, and you see exactly where it will run before you fire. Small slides die early. Big ones don&rsquo;t.</p>
+    <p><b>Below the slope is everything you earn from.</b> A slide that reaches a ski run closes it for the day. Reach the lift tower: two days with no income. Reach the lodge: the season is over.</p>
+    <p>So you take the mountain apart in pieces small enough to stop short, before noon and tonight&rsquo;s storm do it their way.</p>
+    <p class="small">Three short teaching dawns, then three that count. About ten minutes.</p>
+    <div class="row">
+      <button id="btn-start" type="button" class="btn primary">Start Dawn 1</button>
+    </div>
+  </section>
+
+  <section id="boardwrap" aria-label="The mountain">
+    <p id="caption"></p>
+    <div id="board"></div>
+  </section>
+
+  <div id="bottom">
+    <section id="dawnpanel">
+      <p id="status" aria-live="polite"></p>
+      <div class="row">
+        <div id="charges" aria-label="Charges left"></div>
+        <button id="btn-back" type="button" class="btn">Take back</button>
+        <button id="btn-noonview" type="button" class="btn toggle">Noon view</button>
+        <button id="btn-tomorrow" type="button" class="btn toggle">Tomorrow</button>
+      </div>
+      <div class="row">
+        <button id="btn-noon" type="button" class="btn noon">NOON: open the resort</button>
+      </div>
+      <div id="legend" aria-label="Legend">
+        <span><i class="sw snow0"></i>settled</span>
+        <span><i class="sw snow1"></i>loaded</span>
+        <span><i class="sw snow2"></i>PRIMED</span>
+        <span><i class="sw deb"></i>debris</span>
+        <span><b class="flk">&#10052;</b>tonight</span>
+        <span><b class="num">3</b>size</span>
+      </div>
+    </section>
+
+    <section id="resultpanel" class="off">
+      <div id="runs"></div>
+      <p id="resulttext"></p>
+      <div class="row">
+        <button id="btn-retry" type="button" class="btn">Retry this dawn</button>
+        <button id="btn-next" type="button" class="btn primary">Next dawn</button>
+      </div>
+    </section>
+  </div>
+
+  <section id="summary" hidden>
+    <h2 id="sumtitle">The run</h2>
+    <p id="sumlodge"></p>
+    <p id="sumbank"></p>
+    <div id="sumdays"></div>
+    <p id="sumbest"></p>
+    <div class="row">
+      <button id="btn-again" type="button" class="btn primary">Play the run again</button>
+    </div>
+    <div class="row">
+      <button id="btn-restart" type="button" class="btn">Start over from Dawn 1</button>
+    </div>
+  </section>
+</main>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
