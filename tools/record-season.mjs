@@ -92,7 +92,7 @@ const pk = (fn, a) => page.evaluate(fn, a);
 async function frame() {
   await pk(([dt, touch]) => {
     window.__pk.step(dt);
-    for (const a of document.getAnimations()) { if (a.playState === 'running') a.pause(); if (a.playState === 'paused') { const end = a.effect ? a.effect.getComputedTiming().endTime : Infinity; a.currentTime = Math.min(end, (a.currentTime || 0) + dt * 1000); if (a.currentTime >= end) a.finish(); } }
+    if (!window.__pk.stepsPage) for (const a of document.getAnimations()) { if (a.playState === 'running') a.pause(); if (a.playState === 'paused') { const end = a.effect ? a.effect.getComputedTiming().endTime : Infinity; a.currentTime = Math.min(end, (a.currentTime || 0) + dt * 1000); if (a.currentTime >= end) a.finish(); } }
     const d = document.getElementById('tapdot');
     if (touch && d.style.opacity > 0) d.style.opacity = String(Math.max(0, d.style.opacity - 0.09));
   }, [1 / FPS, TOUCH]);

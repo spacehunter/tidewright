@@ -3,6 +3,7 @@
 // only the ridge, and the line of sunlight comes down the mountain as the day goes on.
 
 import * as THREE from 'three';
+import { lean as LEAN } from './shade.js';
 
 const _p = new THREE.Vector3();
 
@@ -21,12 +22,54 @@ export function rng(seed) {
 export const lerp = (a, b, t) => a + (b - a) * t;
 export const clamp01 = (t) => (t < 0 ? 0 : t > 1 ? 1 : t);
 
+// A machine that draws on its processor pays for every triangle, and at the size it draws
+// nobody can count the sides of a pole. There a round part is rebuilt with fewer sides before
+// it is joined: a pole of three, a limb of four with flat ends, a ball of four by two. Only a
+// part still exactly as three.js made it is rebuilt: one whose corners a model has moved
+// (a bent ski, a fir's skirt) is left as it is.
+const fewer = (n) => (n >= 12 ? Math.ceil(n / 2) : n > 4 ? 4 : n);
+function plain(geo) {
+  if (!LEAN()) return geo;
+  const p = geo.parameters;
+  if (!p) return geo;
+  let made = null;
+  let same = null;
+  if (geo.type === 'CylinderGeometry' || geo.type === 'ConeGeometry') {
+    if (p.radialSegments <= 4 && p.heightSegments <= 1) return geo;
+    const top = geo.type === 'ConeGeometry' ? 0 : p.radiusTop;
+    const bottom = geo.type === 'ConeGeometry' ? p.radius : p.radiusBottom;
+    const thin = Math.max(top, bottom) < 0.045; // a pole: three sides and no ends
+    same = () => (geo.type === 'ConeGeometry' ? new THREE.ConeGeometry(p.radius, p.height, p.radialSegments, p.heightSegments, p.openEnded, p.thetaStart, p.thetaLength) : new THREE.CylinderGeometry(p.radiusTop, p.radiusBottom, p.height, p.radialSegments, p.heightSegments, p.openEnded, p.thetaStart, p.thetaLength));
+    made = () => new THREE.CylinderGeometry(top, bottom, p.height, thin ? 3 : fewer(p.radialSegments), 1, p.openEnded || thin, p.thetaStart, p.thetaLength);
+  } else if (geo.type === 'CapsuleGeometry') {
+    same = () => new THREE.CapsuleGeometry(p.radius, p.height, p.capSegments, p.radialSegments, p.heightSegments);
+    made = () => new THREE.CylinderGeometry(p.radius, p.radius, p.height + p.radius * 1.4, 4, 1, false);
+  } else if (geo.type === 'SphereGeometry') {
+    if (p.widthSegments <= 5 && p.heightSegments <= 3) return geo;
+    same = () => new THREE.SphereGeometry(p.radius, p.widthSegments, p.heightSegments, p.phiStart, p.phiLength, p.thetaStart, p.thetaLength);
+    made = () => new THREE.SphereGeometry(p.radius, Math.max(4, Math.ceil(p.widthSegments / 2)), Math.max(2, Math.ceil(p.heightSegments / 2)), p.phiStart, p.phiLength, p.thetaStart, p.thetaLength);
+  } else if (geo.type === 'TorusGeometry') {
+    same = () => new THREE.TorusGeometry(p.radius, p.tube, p.radialSegments, p.tubularSegments, p.arc);
+    made = () => new THREE.TorusGeometry(p.radius, p.tube, 3, Math.max(5, Math.ceil(p.tubularSegments / 2)), p.arc);
+  } else return geo;
+  const fresh = same();
+  const a = geo.getAttribute('position').array;
+  const b = fresh.getAttribute('position').array;
+  let untouched = a.length === b.length;
+  for (let k = 0; untouched && k < a.length; k++) if (a[k] !== b[k]) untouched = false;
+  fresh.dispose();
+  if (!untouched) return geo;
+  geo.dispose();
+  return made();
+}
+
 // Joins simple shapes into one flat-shaded mesh with a colour per part.
 export function mergeParts(parts) {
   const pos = [];
   const col = [];
   const c = new THREE.Color();
   for (const part of parts) {
+    part.geo = plain(part.geo);
     const g = part.geo.index ? part.geo.toNonIndexed() : part.geo;
     const p = g.getAttribute('position');
     c.set(part.color);
@@ -60,43 +103,59 @@ export function strut(a, b, thick, color) {
   return { geo: box(thick, len, thick), matrix: new THREE.Matrix4().compose(mid, q, new THREE.Vector3(1, 1, 1)), color };
 }
 
-// ---- the edge of the sunlight ---------------------------------------------------------
-// Above `line` (a height in the world, tilted by `tilt` across the lanes) the sun reaches
-// the snow; below it there is only the sky's light. world.js moves it with the time of day.
-export const SUN = {
-  line: { value: -100 },
-  soft: { value: 2.5 },
-  tilt: { value: 0 },
-  shade: { value: 0 },
-};
-function patchSun(shader) {
-  shader.uniforms.uSunLine = SUN.line;
-  shader.uniforms.uSunSoft = SUN.soft;
-  shader.uniforms.uSunTilt = SUN.tilt;
-  shader.uniforms.uSunShade = SUN.shade;
-  // where a point stands against the edge is worked out per corner, so a pixel costs one smoothstep
-  shader.vertexShader = shader.vertexShader
-    .replace('#include <common>', '#include <common>\nvarying float vSunEdge;\nuniform float uSunTilt;')
-    .replace('#include <project_vertex>', `#include <project_vertex>
-      {
-        vec4 sunP = vec4(transformed, 1.0);
-        #ifdef USE_INSTANCING
-          sunP = instanceMatrix * sunP;
-        #endif
-        sunP = modelMatrix * sunP;
-        vSunEdge = sunP.y - uSunTilt * sunP.x + 0.7 * sin(sunP.x * 0.37 + 1.7) + 0.35 * sin(sunP.x * 0.93 + sunP.z * 0.4);
-      }`);
-  shader.fragmentShader = shader.fragmentShader
-    .replace('#include <common>', '#include <common>\nvarying float vSunEdge;\nuniform float uSunLine;\nuniform float uSunSoft;\nuniform float uSunShade;')
-    .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-      reflectedLight.directDiffuse *= mix(uSunShade, 1.0, smoothstep(uSunLine - uSunSoft, uSunLine + uSunSoft, vSunEdge));`);
+// The light's edge and the lit materials live in shade.js with the rest of the look.
+export { SUN, AIR, lambert, sunlit, lean } from './shade.js';
+
+// Joins shapes into one mesh and keeps each shape's own normals, so round things stay
+// round (a helmet, a shoulder, a log) and boxes keep their edges. A colour per part;
+// pure white parts take an instance's colour (a jacket), the rest keep their own.
+export function mergeSmooth(parts) {
+  const pos = [];
+  const nor = [];
+  const col = [];
+  const c = new THREE.Color();
+  const n = new THREE.Vector3();
+  const m3 = new THREE.Matrix3();
+  for (const part of parts) {
+    part.geo = plain(part.geo);
+    const g = part.geo.index ? part.geo.toNonIndexed() : part.geo;
+    if (!g.getAttribute('normal') || part.flat) g.computeVertexNormals();
+    const p = g.getAttribute('position');
+    const q = g.getAttribute('normal');
+    c.set(part.color);
+    if (part.matrix) m3.getNormalMatrix(part.matrix);
+    for (let k = 0; k < p.count; k++) {
+      _p.fromBufferAttribute(p, k);
+      n.fromBufferAttribute(q, k);
+      if (part.matrix) { _p.applyMatrix4(part.matrix); n.applyMatrix3(m3).normalize(); }
+      pos.push(_p.x, _p.y, _p.z);
+      nor.push(n.x, n.y, n.z);
+      // a part may shade from one colour at its foot to another at its top
+      if (part.top !== undefined) {
+        const t = clamp01((_p.y - part.y0) / Math.max(1e-6, part.y1 - part.y0));
+        const d = new THREE.Color(part.top);
+        col.push(lerp(c.r, d.r, t), lerp(c.g, d.g, t), lerp(c.b, d.b, t));
+      } else col.push(c.r, c.g, c.b);
+    }
+    if (g !== part.geo) g.dispose();
+    part.geo.dispose();
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  return geo;
 }
-// make a lit material take part in it
-export function sunlit(material) {
-  material.onBeforeCompile = patchSun;
-  return material;
+export const ball = (r, w = 10, h = 7) => new THREE.SphereGeometry(r, w, h);
+export const tube = (r0, r1, h, sides = 8) => new THREE.CylinderGeometry(r0, r1, h, sides);
+// a rounded limb from one point to another
+export function limb(a, b, r0, r1, color, sides = 7) {
+  const mid = new THREE.Vector3().addVectors(a, b).multiplyScalar(0.5);
+  const dir = new THREE.Vector3().subVectors(b, a);
+  const len = dir.length();
+  const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+  return { geo: new THREE.CapsuleGeometry((r0 + r1) / 2, len, 3, sides), matrix: new THREE.Matrix4().compose(mid, q, new THREE.Vector3(1, 1, 1)), color };
 }
-export const lambert = (options) => sunlit(new THREE.MeshLambertMaterial(options));
 
 // A billow: several round lobes. The texture holds the surface normal (r, g),
 // the height (b) and the cover (a), so the shader can light it like a solid thing.

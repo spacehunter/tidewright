@@ -115,10 +115,10 @@ async function open({ width = 1280, height = 720, dpr = 1, path = '/index.html',
   p.close = async () => { await pk(() => window.__pk.audio.stop()).catch(() => {}); await context.close(); };
   return p;
 }
-// the game's two faces have arrived and are the ones drawn with
+// the game's face has arrived in both its weights and is the one drawn with
 const lettering = (p) => p.pk(async () => {
   await document.fonts.ready;
-  return document.fonts.check('600 20px "PK Sign"') && document.fonts.check('600 20px "PK Hand"') && [...document.fonts].filter((f) => f.status === 'loaded').length >= 2;
+  return document.fonts.check('600 20px "PK Sign"') && document.fonts.check('800 20px "PK Sign"') && [...document.fonts].filter((f) => f.status === 'loaded').length >= 2;
 });
 const clean = (p, what) => assert.deepEqual(p.problems, [], `${what}: the console is clean`);
 

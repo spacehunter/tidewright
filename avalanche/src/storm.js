@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { COLS, STEEP } from '../../src/rules.js';
 import { surf, surfLift } from './terrain.js';
+import { AIR } from './kit.js';
 import { SNOW_LOOK } from './world.js';
 
 const FLAKES = 520;
@@ -29,16 +30,6 @@ function flakeTexture() {
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
-}
-
-function dotTexture() {
-  const c = document.createElement('canvas');
-  c.width = c.height = 32;
-  const g = c.getContext('2d');
-  const grad = g.createRadialGradient(16, 16, 0, 16, 16, 16);
-  grad.addColorStop(0, 'rgba(255,255,255,1)'); grad.addColorStop(0.5, 'rgba(255,255,255,0.7)'); grad.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = grad; g.fillRect(0, 0, 32, 32);
-  return new THREE.CanvasTexture(c);
 }
 
 export function createStorm(scene, rand) {
@@ -75,7 +66,42 @@ export function createStorm(scene, rand) {
   const pos = new THREE.BufferAttribute(new Float32Array(FLAKES * 3), 3);
   pos.setUsage(THREE.DynamicDrawUsage);
   geo.setAttribute('position', pos);
-  const points = new THREE.Points(geo, new THREE.PointsMaterial({ map: dotTexture(), color: 0xffffff, size: 0.2, sizeAttenuation: true, transparent: true, opacity: 0, depthWrite: false, fog: false }));
+  // a flake is a short streak leaning the way the wind carries it
+  const lean = { value: new THREE.Vector2(0, 1) };
+  const flakeMaterial = (size, depthTest) => new THREE.ShaderMaterial({
+    uniforms: { lean, opacity: { value: 0 }, size: { value: size }, scale: { value: 500 } },
+    vertexShader: /* glsl */`
+      uniform float size;
+      uniform float scale;
+      varying float vSeed;
+      void main() {
+        vec4 mv = modelViewMatrix * vec4( position, 1.0 );
+        gl_Position = projectionMatrix * mv;
+        vSeed = fract( position.x * 3.7 + position.z * 1.9 );
+        gl_PointSize = size * ( 0.7 + 0.6 * vSeed ) * scale / max( 0.5, - mv.z );
+      }`,
+    fragmentShader: /* glsl */`
+      uniform vec2 lean;
+      uniform float opacity;
+      varying float vSeed;
+      void main() {
+        vec2 p = gl_PointCoord * 2.0 - 1.0;
+        p.y = - p.y;
+        // along the fall and across it
+        float along = dot( p, lean );
+        float across = dot( p, vec2( lean.y, - lean.x ) );
+        float a = exp( - across * across * 26.0 ) * smoothstep( 1.0, 0.25, abs( along ) );
+        a += 0.6 * exp( - dot( p, p ) * 9.0 );
+        gl_FragColor = vec4( vec3( 1.6 ), min( 1.0, a ) * opacity * ( 0.6 + 0.4 * vSeed ) );
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+    transparent: true,
+    depthWrite: false,
+    depthTest,
+    fog: false,
+  });
+  const points = new THREE.Points(geo, flakeMaterial(0.1, true));
   points.frustumCulled = false;
   points.visible = false;
   points.renderOrder = 9;
@@ -105,7 +131,7 @@ export function createStorm(scene, rand) {
     points.visible = true;
   };
   storm.end = () => { goal = 0; };
-  storm.stop = () => { goal = 0; level = 0; points.visible = false; points.material.opacity = 0; nearPoints.visible = false; };
+  storm.stop = () => { goal = 0; level = 0; points.visible = false; points.material.uniforms.opacity.value = 0; nearPoints.visible = false; sheet.visible = false; };
   storm.level = () => level;
   // a machine that is struggling draws a share of the flakes (the first of each set: they are all alike)
   storm.setDetail = (share) => {
@@ -119,7 +145,7 @@ export function createStorm(scene, rand) {
   const nearPos = new THREE.BufferAttribute(new Float32Array(NEAR * 3), 3);
   nearPos.setUsage(THREE.DynamicDrawUsage);
   nearGeo.setAttribute('position', nearPos);
-  const nearPoints = new THREE.Points(nearGeo, new THREE.PointsMaterial({ map: points.material.map, color: 0xffffff, size: 0.075, sizeAttenuation: true, transparent: true, opacity: 0, depthWrite: false, depthTest: false, fog: false }));
+  const nearPoints = new THREE.Points(nearGeo, flakeMaterial(0.034, false));
   nearPoints.frustumCulled = false;
   nearPoints.visible = false;
   nearPoints.renderOrder = 10;
@@ -129,6 +155,60 @@ export function createStorm(scene, rand) {
   const _right = new THREE.Vector3();
   const _up = new THREE.Vector3();
   const _fwd = new THREE.Vector3();
+
+  // Snow blowing across the slopes: sheets of spindrift streaming the way the wind goes,
+  // a hand above the snow, thickest where the storm is loading it.
+  const sheetU = { noise: AIR.noise, time: AIR.time, amount: { value: 0 }, wind: { value: 0 }, tint: { value: new THREE.Color(0xdfe8ff) } };
+  const sheet = (() => {
+    const NU = 28; const NV = 34;
+    const p = []; const uv = []; const index = [];
+    for (let j = 0; j <= NV; j++) {
+      for (let i = 0; i <= NU; i++) {
+        const u = -1.5 + ((COLS + 3) * i) / NU;
+        const v = -1.2 + (9.2 * j) / NV;
+        surfLift(u, v, 0.32, _p);
+        p.push(_p.x, _p.y, _p.z);
+        uv.push(u, v);
+      }
+    }
+    for (let j = 0; j < NV; j++) for (let i = 0; i < NU; i++) { const a = j * (NU + 1) + i; index.push(a, a + NU + 1, a + 1, a + 1, a + NU + 1, a + NU + 2); }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setIndex(index);
+    const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
+      uniforms: sheetU,
+      vertexShader: /* glsl */`varying vec2 vB; void main() { vB = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 ); }`,
+      fragmentShader: /* glsl */`
+        uniform sampler2D noise;
+        uniform float time;
+        uniform float amount;
+        uniform float wind;
+        uniform vec3 tint;
+        varying vec2 vB;
+        void main() {
+          // streaks drawn out along the wind, running with it and a little down the slope
+          vec2 dir = normalize( vec2( wind + 0.0001, 0.28 ) );
+          vec2 q = vec2( dot( vB, dir ), dot( vB, vec2( - dir.y, dir.x ) ) );
+          float a = texture2D( noise, vec2( q.x * 0.07 - time * 0.21, q.y * 0.55 ) ).r;
+          float b = texture2D( noise, vec2( q.x * 0.16 - time * 0.36, q.y * 1.3 + 0.4 ) ).b;
+          float gust = texture2D( noise, vB * 0.05 + vec2( - time * 0.03 * sign( wind + 0.0001 ), 0.0 ) ).a;
+          float s = smoothstep( 0.5, 0.82, a * 0.62 + b * 0.38 + ( gust - 0.5 ) * 0.5 );
+          float edge = smoothstep( -1.5, -0.3, vB.x ) * smoothstep( 6.5, 5.3, vB.x ) * smoothstep( -1.2, -0.2, vB.y ) * smoothstep( 8.0, 6.2, vB.y );
+          gl_FragColor = vec4( tint, s * amount * edge * 0.6 );
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
+      transparent: true,
+      depthWrite: false,
+      fog: false,
+    }));
+    m.renderOrder = 7;
+    m.visible = false;
+    m.frustumCulled = false;
+    scene.add(m);
+    return m;
+  })();
 
   storm.update = (t, dt, dark = 0, camera = null) => {
     const beat = 0.5 + 0.5 * Math.sin(t * 3.4);
@@ -145,12 +225,22 @@ export function createStorm(scene, rand) {
       f.h -= f.fall * dt;
       if (f.h < 0) place(f, false);
       const sway = Math.sin(t * 2.1 + f.sway) * 0.18;
-      arr[k * 3] = f.x - wind * f.h * 0.55 + sway;
+      arr[k * 3] = f.x - wind * f.h * 0.75 + sway;
       arr[k * 3 + 1] = f.y + f.h;
       arr[k * 3 + 2] = f.z + sway * 0.5;
     }
     pos.needsUpdate = true;
-    points.material.opacity = level * (0.55 + 0.4 * dark);
+    points.material.uniforms.opacity.value = level * (0.6 + 0.4 * dark);
+    if (camera) {
+      // the streaks lean as the wind leans the fall
+      const px = (window.innerHeight || 800) * (window.devicePixelRatio || 1);
+      points.material.uniforms.scale.value = px / (2 * Math.tan((camera.fov * Math.PI) / 360));
+      nearPoints.material.uniforms.scale.value = points.material.uniforms.scale.value;
+      lean.value.set(wind * 0.75, -1).normalize();
+    }
+    sheet.visible = level > 0.02;
+    sheetU.amount.value = level * (0.5 + 0.5 * heavy);
+    sheetU.wind.value = wind;
     nearPoints.visible = Boolean(camera) && level > 0.02;
     if (nearPoints.visible) {
       camera.matrixWorld.extractBasis(_right, _up, _fwd);
@@ -159,7 +249,7 @@ export function createStorm(scene, rand) {
       for (let k = 0; k < NEAR; k++) {
         const f = nearFlakes[k];
         f.y -= f.fall * dt * (0.8 + heavy);
-        f.x += wind * 0.35 * dt + Math.sin(t * 1.3 + f.sway) * 0.02 * dt;
+        f.x += wind * 0.42 * (0.8 + heavy) * f.fall * 2 * dt + Math.sin(t * 1.3 + f.sway) * 0.02 * dt;
         if (f.y < -1.1) { f.y = 1.1; f.x = rand() * 2 - 1; }
         if (f.x > 1.1) f.x -= 2.2; else if (f.x < -1.1) f.x += 2.2;
         const h = f.d * tan;
@@ -167,7 +257,7 @@ export function createStorm(scene, rand) {
         arr2[k * 3] = _p.x; arr2[k * 3 + 1] = _p.y; arr2[k * 3 + 2] = _p.z;
       }
       nearPos.needsUpdate = true;
-      nearPoints.material.opacity = level * (0.3 + 0.5 * heavy);
+      nearPoints.material.uniforms.opacity.value = level * (0.3 + 0.5 * heavy);
     }
   };
 
