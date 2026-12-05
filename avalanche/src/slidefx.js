@@ -29,7 +29,9 @@ const HIDDEN = new THREE.Matrix4().makeScale(0, 0, 0);
 
 // a lump of snow carried on the slide: a rounded, knocked-about ball, shaded in its hollows
 function clodGeometry() {
-  const geo = new THREE.IcosahedronGeometry(0.5, 2); // (its normals are a ball's, so it is lit as a round thing)
+  // (on a phone a clod is a few pixels across: it is made of a quarter of the triangles there)
+  const fine = !(typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches);
+  const geo = new THREE.IcosahedronGeometry(0.5, fine ? 2 : 1); // (its normals are a ball's, so it is lit as a round thing)
   const p = geo.getAttribute('position');
   const col = new Float32Array(p.count * 3);
   const lump = (x, y, z) => Math.sin(x * 5.1 + 1.3) * Math.sin(y * 4.3 + 0.7) * Math.sin(z * 4.7 + 2.1) + 0.5 * Math.sin(x * 9.7 + y * 8.3 + z * 7.9);

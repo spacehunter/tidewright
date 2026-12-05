@@ -158,11 +158,12 @@ export function createPost(renderer) {
   };
   // the powder's mesh: from now on the scene is drawn without it and it is drawn by itself
   post.setPowder = (mesh) => { cloud = mesh; mesh.layers.set(POWDER_LAYER); };
-  post.setSize = (w, h) => {
+  post.setSize = (w, h, ratio = 1) => {
     w = Math.max(2, Math.round(w)); h = Math.max(2, Math.round(h));
     if (target.width === w && target.height === h) return;
     target.setSize(w, h);
-    const small = Math.min(1, Math.max(0.5, Math.sqrt(POWDER_PIXELS / (w * h))));
+    // (on a phone's dense screen the powder is drawn one pixel to each of the page's, not to each of the glass's)
+    const small = Math.min(1, Math.max(0.5, Math.min(Math.sqrt(POWDER_PIXELS / (w * h)), 1 / ratio)));
     powder.setSize(Math.max(2, Math.round(w * small)), Math.max(2, Math.round(h * small)));
     for (let k = 0; k < LEVELS; k++) {
       const lw = Math.max(2, Math.round(w / (2 << k)));

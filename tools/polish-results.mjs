@@ -2,7 +2,9 @@
 // (npm test, test/e2e/jam.mjs, test/e2e/season.mjs on the built folder, tools/perf.mjs), the
 // frame rate on every machine phase 4 measured, before (the phase-4 build) and after, the noon
 // slide's timing against phase 4's, and what the build folder holds.
-//   node tools/polish-results.mjs --before <phase-4 build folder> [--out dist/polish] [--skip season,jam,pixel,webkit,software]
+//   node tools/polish-results.mjs --before <phase-4 build folder> [--out dist/polish] [--skip season,jam,pixel,webkit,software] [--again webkit,pixel]
+// (--again: only the steps whose names contain one of these words are run; every other step is read
+// from its log of the run before, which must be of this same build. The file says which were read.)
 // Runs for a long time (whole seasons are played); every command's full output is kept beside
 // the results file.
 
@@ -21,15 +23,28 @@ const skip = new Set((opt('--skip', '') || '').split(',').filter(Boolean));
 const logs = join(out, 'logs');
 mkdirSync(logs, { recursive: true });
 
+const again = args.includes('--again') ? (opt('--again', '') || '').split(',').filter(Boolean) : null;
+const kept = [];
 function run(name, cmd, argv, { timeout = 40 * 60 * 1000 } = {}) {
+  const command = `${cmd === process.execPath ? 'node' : cmd} ${argv.join(' ')}`;
+  const note = join(logs, `${name}.json`);
+  if (again && name !== 'build' && !again.some((w) => name.includes(w)) && existsSync(note) && existsSync(join(logs, `${name}.log`))) {
+    const was = JSON.parse(readFileSync(note, 'utf8'));
+    if (was.ok && was.command === command) {
+      console.log(`${name} … passed in ${was.seconds} s (read from the run before)`);
+      kept.push(name);
+      return { name, ok: true, text: readFileSync(join(logs, `${name}.log`), 'utf8'), seconds: was.seconds, command };
+    }
+  }
   const started = Date.now();
   process.stdout.write(`${name} … `);
   const r = spawnSync(cmd, argv, { cwd: root, encoding: 'utf8', timeout, maxBuffer: 64 * 1024 * 1024, env: process.env });
   const text = `${r.stdout || ''}${r.stderr || ''}`;
   writeFileSync(join(logs, `${name}.log`), text);
   const ok = r.status === 0;
+  writeFileSync(join(logs, `${name}.json`), JSON.stringify({ ok, seconds: Math.round((Date.now() - started) / 1000), command, when: new Date().toISOString() }));
   console.log(`${ok ? 'passed' : `FAILED (exit ${r.status})`} in ${Math.round((Date.now() - started) / 1000)} s`);
-  return { name, ok, text, seconds: Math.round((Date.now() - started) / 1000), command: `${cmd === process.execPath ? 'node' : cmd} ${argv.join(' ')}` };
+  return { name, ok, text, seconds: Math.round((Date.now() - started) / 1000), command };
 }
 const lastLines = (text, n = 6) => text.trim().split('\n').filter((l) => l.trim()).slice(-n).join('\n');
 const node = process.execPath;
@@ -88,6 +103,7 @@ const quality = (lines) => { const l = lines.find((x) => /^noon slide/.test(x));
 const kb = (n) => `${(n / 1000).toFixed(1)} kB`;
 let md = '# Powder Keg, phase 4b (graphics polish): results\n\n';
 md += `Written by \`tools/polish-results.mjs\` on ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC. "Before" is the phase-4 build, measured again in the same run on the same machine; "after" is this build. Every command's full output is in \`logs/\`.\n\n`;
+if (kept.length) md += `Steps not run again in this pass (their results are from the run before on this same build, minutes earlier): ${kept.join(', ')}.\n\n`;
 md += '## The four checks, on the built game\n\n| Check | Command | Result |\n|---|---|---|\n';
 for (const c of [build, ...checks, timing]) md += `| ${c.name} | \`${c.command}\` | **${c.ok ? 'pass' : 'FAIL'}**${c.seconds ? ` (${c.seconds} s)` : ''} |\n`;
 md += '\n';

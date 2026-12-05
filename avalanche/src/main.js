@@ -94,7 +94,7 @@ const post = SOFTWARE || params.get('post') === '0' ? null : createPost(renderer
 renderer.info.autoReset = false; // (a frame is several draws of the renderer with post.js: its counts are a whole frame's)
 const draw = () => { renderer.info.reset(); if (post) post.render(scene, camera); else renderer.render(scene, camera); };
 if (post) $('white').style.visibility = 'hidden'; // (the cut inside the powder is drawn as cloud by post.js; the page's own white is for machines without it)
-const sizePost = (w, h) => { if (post) post.setSize(w * pixelRatio, h * pixelRatio); };
+const sizePost = (w, h) => { if (post) post.setSize(w * pixelRatio, h * pixelRatio, pixelRatio); };
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(34, 1, 0.3, 500);
