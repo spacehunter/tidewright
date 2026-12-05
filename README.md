@@ -142,15 +142,18 @@ A wide window gets a console down its left side and the mountain in the rest; a 
 | `src/story.js` | The story's lines: the notebook's page for a dawn, the evening's lines, the two endings. Pure. |
 | `avalanche/src/main.js` | The page: title screen, input, the dawn, noon staged at the lift or the lodge, result, night, summary, seeds, practice, pause and settings, credits. |
 | `avalanche/src/terrain.js` | The shape of the mountain: board coordinates to world positions. |
-| `avalanche/src/kit.js` | Shared tools: repeatable random numbers, joining shapes, and the edge of the sunlight that every lit material follows. |
-| `avalanche/src/world.js` | Terrain, the twenty snow slabs (their three surfaces, and their look in a thaw), pistes, the forest, the lift, and the light round the clock. |
+| `avalanche/src/kit.js` | Shared tools: repeatable random numbers, joining shapes flat or smooth. |
+| `avalanche/src/shade.js` | How everything is lit and seen through the air: the haze that distance fades into, the soft shoulder for bright snow, the edge of the sunlight, and the snow's own surface (drifts, glints, pistes, ski tracks, the lines between cells, the three snow states), from two pattern textures the graphics card draws at start-up. |
+| `avalanche/src/post.js` | On a machine with a graphics card: the frame drawn brighter than the screen can show, its glow, the powder cloud drawn as a picture of its own and laid over the scene (smaller than the screen on a very large one), the cut inside the powder drawn as cloud, and the fit to the screen. |
+| `avalanche/src/world.js` | Terrain, the twenty snow slabs, pistes, the forest, the lift, and the light round the clock. |
 | `avalanche/src/sky.js` | The sky dome, sun and moon, stars, the far ranges, and tonight's storm on the rim of the cirque. |
+| `avalanche/src/models.js` | The modelled things, each built from rounded shapes in code: skiers, the patroller, lift riders and the race crowd, lattice lift towers and chairs, the chalet with its lit room, layered firs, the snowcat, signs. |
 | `avalanche/src/resort.js` | The lodge, the valley's huts, the patrol hut and the patroller, the snowcat, skiers and lift riders, race day's gates, finish and crowd. |
 | `avalanche/src/spray.js` | Fine snow in the air: a charge's fan, a slide's spray, spindrift off the crest. |
 | `avalanche/src/slideplan.js` | Turns a slide's log from the rules into timings and a path and resting place for every share of its snow. Pure, tested. |
 | `avalanche/src/snowmass.js` | The snow that has left its slab, as one surface: it flows, heaps up and lies as debris. |
 | `avalanche/src/slidefx.js` | Draws a plan: the snow mass, the clods on it, the lit powder cloud. |
-| `avalanche/src/storm.js` | The forecast marks and the night's snowfall. |
+| `avalanche/src/storm.js` | The forecast marks, the night's snowfall leaning with the wind, and the snow blowing across the slopes. |
 | `avalanche/src/preview.js` | The fan, sizes, stop bars and warning ring of a preview; the keyboard's cursor; the coach's mark. |
 | `avalanche/src/quality.js` | The quality ladder for a screen, and the governor that reads frame times and says which step to stand on. Pure, tested. |
 | `avalanche/src/audio.js` | Every sound, synthesised with WebAudio, with separate sound and music levels; can render a performance offline. |
@@ -160,9 +163,10 @@ A wide window gets a console down its left side and the mountain in the rest; a 
 | `tools/verify-winters.js` | Solves the first season and the winters and writes the list and the best lines. |
 | `tools/record-season.mjs` | Records the season's key moments as a video with sound, by taps or by mouse. |
 | `tools/shots.mjs` | Stills of the key moments at any window size, from this checkout or an earlier one, for comparing. |
+| `tools/polish-shots.mjs`, `polish-video.mjs`, `polish-sheet.mjs`, `polish-timing.mjs`, `polish-results.mjs` | The graphics pass's fixed evidence, from a built folder on the real graphics card: the shot list at four window sizes with close-ups, four videos with sound at two sizes, a before-and-after sheet, the noon slide's timing against phase 4's (`polish-timing-phase4.json`), and the results file (the four checks, frame rates before and after, the build's files). |
 | `tools/audio-check.mjs` | Renders every sound and every part of the music and measures its level. |
 | `vendor/three/` | three.js 0.184 (minified ES modules) and its MIT licence. |
-| `vendor/fonts/` | Barlow Condensed and Caveat (Latin subsets) and their SIL Open Font Licences. |
+| `vendor/fonts/` | Barlow Condensed (two weights, Latin subsets) and its SIL Open Font Licence. |
 
 Tests:
 
