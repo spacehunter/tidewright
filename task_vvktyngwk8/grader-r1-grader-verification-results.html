@@ -1,0 +1,745 @@
+<!doctype html><meta charset="utf-8"><title>Independent grader: verification results</title><style>body{font:16px system-ui;max-width:1200px;margin:35px auto;padding:0 20px;color:#19243b}table{border-collapse:collapse}td,th{border:1px solid #a9b5c9;padding:9px;text-align:left}pre{white-space:pre-wrap;background:#edf1f7;padding:16px;font-size:13px}summary{cursor:pointer;margin:16px 0;font-weight:bold}</style><h1>Independent grader: round 1 verification</h1><p>Source HEAD 84fbd65cf5d4. Phase 4 baseline independently extracted from commit 36b8ee6 and rebuilt in the task temp folder. No tracked files edited. All browser runs headless with fresh profiles and muted output.</p><h2>Required checks</h2><table><tr><th>Check</th><th>Exit code</th><th>Duration</th></tr><tr><td>build</td><td>0</td><td>1.6 s</td></tr><tr><td>npm-test</td><td>0</td><td>8.9 s</td></tr><tr><td>jam</td><td>0</td><td>257.3 s</td></tr><tr><td>season</td><td>0</td><td>1797.3 s</td></tr></table><h2>Fresh visual captures</h2><p>56 of 56 required fixed stills, all four viewport sizes, on ANGLE Metal (Apple M2 Max) at quality step 0. Eight fresh recordings at 1920×1080 and 390×844, with sound. Console warnings, errors and failed or external requests: zero in both capture reports.</p><h2>Isolated laptop stand-in measurements</h2><p>3840×2160, 1× DPR, Chrome CPU throttled 4×. These runs start after the complete season suite closes its browser. They are isolated from my own other browser work, but the shared Mac still runs other programs: the first after-run started while fseventsd and a separate agent were using more than 40% CPU. Phase 4 also hitches in the third pair, so these samples do not establish that every missed frame is caused by the game. Late means a frame over 20 ms. Every paired trial is included.</p><table><tr><th>Trial</th><th>Build</th><th>Noon fps</th><th>Late frames</th><th>Worst ms</th><th>Frames</th></tr><tr><td>1</td><td>before</td><td>60</td><td>0</td><td>16.8</td><td>1024</td></tr><tr><td>1</td><td>after</td><td>59.9</td><td>1</td><td>33.3</td><td>1023</td></tr><tr><td>2</td><td>before</td><td>60</td><td>0</td><td>16.8</td><td>1024</td></tr><tr><td>2</td><td>after</td><td>59.8</td><td>3</td><td>50</td><td>1021</td></tr><tr><td>3</td><td>before</td><td>59.5</td><td>2</td><td>133.3</td><td>1032</td></tr><tr><td>3</td><td>after</td><td>59.9</td><td>1</td><td>50</td><td>1022</td></tr></table><h2>Earlier comparison under concurrent season-test load</h2><p>Retained for context; these runs occurred while the season browser gate was still running.</p><table><tr><th>Build</th><th>Part</th><th>fps</th><th>Late</th><th>Worst ms</th></tr><tr><td>before</td><td>title</td><td>60</td><td>0</td><td>16.8</td></tr><tr><td>before</td><td>dawn</td><td>60</td><td>0</td><td>16.8</td></tr><tr><td>before</td><td>noon</td><td>59.9</td><td>1</td><td>33.3</td></tr><tr><td>before</td><td>night</td><td>60</td><td>0</td><td>16.8</td></tr><tr><td>after</td><td>title</td><td>60</td><td>0</td><td>16.8</td></tr><tr><td>after</td><td>dawn</td><td>60</td><td>0</td><td>16.8</td></tr><tr><td>after</td><td>noon</td><td>59.8</td><td>2</td><td>66.7</td></tr><tr><td>after</td><td>night</td><td>60</td><td>0</td><td>16.8</td></tr></table><h2>Build</h2><table><tr><th>File</th><th>Bytes</th><th>SHA-256 (prefix)</th></tr><tr><td>LICENSES.txt</td><td>6682</td><td>b69ebbcaa5ccb3d8c227</td></tr><tr><td>game.js</td><td>844200</td><td>b975d6338bbef3cf7bfe</td></tr><tr><td>index.html</td><td>19279</td><td>aea8c452af7b2131dfd3</td></tr><tr><td>style.css</td><td>80831</td><td>10fbfd35da0733e5730d</td></tr></table><p>The maker’s attached single-file playable is byte-for-byte identical to the rebuilt standalone file. The maker’s attached results file is identical to docs/PHASE4B_RESULTS.md. The jam offline check verifies only index.html, style.css and game.js are requested, no external host and no requests after startup; file:// play with the network off also passes.</p><h2>Exact phase 4 timing</h2><pre>near miss: Dawn 12, charge C4, then Noon: 15 cells slide, stopping at B6, C6, E6, A7, D7 (the lift tower is B7, the lodge C7); runs open none, income 0
+GL: ANGLE (Apple, ANGLE Metal Renderer: Apple M2 Max, Unspecified Version); quality level 0 of 11
+noon: the sun at noon 2.8 s after the press, the slide from 4.1667 to 11.3 (428 frames, its own clock to 6.0967), watched from the valley 4.1667 to 17.75, white from 8.7167, the cut at 11.6, lift down null, result at 17.75; plan: 38 events, end 6.0511
+charge B1 on Dawn 2 (takes the tower): the slide from 0.1333 to 7.35, watched 0.1333 to 14.7, the cut at 7.5833, lift down 5.15, back at 14.7
+/Users/moog/harness-work/.tmp/task_vvktyngwk8/grader-phase4-timing.json
+timing identical to /Users/moog/harness-work/.tmp/task_vvktyngwk8/grader-timing.json
+</pre><pre>near miss: Dawn 12, charge C4, then Noon: 15 cells slide, stopping at B6, C6, E6, A7, D7 (the lift tower is B7, the lodge C7); runs open none, income 0
+GL: ANGLE (Apple, ANGLE Metal Renderer: Apple M2 Max, Unspecified Version); quality level 0 of 11
+noon: the sun at noon 2.8 s after the press, the slide from 4.1667 to 11.3 (428 frames, its own clock to 6.0967), watched from the valley 4.1667 to 17.75, white from 8.7167, the cut at 11.6, lift down null, result at 17.75; plan: 38 events, end 6.0511
+charge B1 on Dawn 2 (takes the tower): the slide from 0.1333 to 7.35, watched 0.1333 to 14.7, the cut at 7.5833, lift down 5.15, back at 14.7
+/Users/moog/harness-work/.tmp/task_vvktyngwk8/grader-timing.json
+timing identical to tools/polish-timing-phase4.json
+</pre><h2>Raw command output</h2><details><summary>build.log</summary><pre>
+&gt; build
+&gt; node tools/build.mjs
+
+dist/jam/  4 files, 928.7 kB (294.3 kB gzipped); ZIP 294.6 kB
+  LICENSES.txt                               6.5 kB      2.6 kB gzipped
+  game.js                                  824.4 kB    241.6 kB gzipped
+  index.html                                18.8 kB      5.4 kB gzipped
+  style.css                                 78.9 kB     44.7 kB gzipped
+before the first frame: index.html, style.css, game.js = 922.2 kB (291.7 kB gzipped); nothing is asked for after it (the fonts, 36.6 kB, are inside style.css)
+dist/powder-keg-avalanche.html  913.0 kB (290.5 kB gzipped)
+dist/powder-keg-jam.zip  294.6 kB
+</pre></details><details><summary>npm-test.log</summary><pre>
+&gt; test
+&gt; node --test test/*.test.js
+
+TAP version 13
+# Subtest: every way to play Dawn 3: the drawn slide is the rules&#x27; slide
+ok 1 - every way to play Dawn 3: the drawn slide is the rules&#x27; slide
+  ---
+  duration_ms: 140.623666
+  type: &#x27;test&#x27;
+  ...
+# Subtest: the good line: noon dies in B6, one cell above the lift tower
+ok 2 - the good line: noon dies in B6, one cell above the lift tower
+  ---
+  duration_ms: 1.735958
+  type: &#x27;test&#x27;
+  ...
+# Subtest: a careless dawn: noon reaches the lift tower with 2
+ok 3 - a careless dawn: noon reaches the lift tower with 2
+  ---
+  duration_ms: 0.788459
+  type: &#x27;test&#x27;
+  ...
+# Subtest: following the coach by touch meets the goals of Dawn 1 and Dawn 2
+ok 4 - following the coach by touch meets the goals of Dawn 1 and Dawn 2
+  ---
+  duration_ms: 4.183083
+  type: &#x27;test&#x27;
+  ...
+# Subtest: following the coach by mouse meets the goals of Dawn 1 and Dawn 2
+ok 5 - following the coach by mouse meets the goals of Dawn 1 and Dawn 2
+  ---
+  duration_ms: 0.2855
+  type: &#x27;test&#x27;
+  ...
+# Subtest: following the coach by keys meets the goals of Dawn 1 and Dawn 2
+ok 6 - following the coach by keys meets the goals of Dawn 1 and Dawn 2
+  ---
+  duration_ms: 0.233666
+  type: &#x27;test&#x27;
+  ...
+# Subtest: the coach speaks the language of the input in use
+ok 7 - the coach speaks the language of the input in use
+  ---
+  duration_ms: 0.118959
+  type: &#x27;test&#x27;
+  ...
+# Subtest: Dawn 1: top first buries Blue, and the coach sends the player back
+ok 8 - Dawn 1: top first buries Blue, and the coach sends the player back
+  ---
+  duration_ms: 0.106417
+  type: &#x27;test&#x27;
+  ...
+# Subtest: Dawn 2: the red and the cell under it bring it all down; noon alone misses the goal
+ok 9 - Dawn 2: the red and the cell under it bring it all down; noon alone misses the goal
+  ---
+  duration_ms: 0.249459
+  type: &#x27;test&#x27;
+  ...
+# Subtest: Dawn 3: the coach opens Tomorrow first; the goal needs a clean tomorrow as well as today
+ok 10 - Dawn 3: the coach opens Tomorrow first; the goal needs a clean tomorrow as well as today
+  ---
+  duration_ms: 6.686583
+  type: &#x27;test&#x27;
+  ...
+# Subtest: every dawn has a line that says what it asks, and each idea is said on the dawn it arrives
+ok 11 - every dawn has a line that says what it asks, and each idea is said on the dawn it arrives
+  ---
+  duration_ms: 0.992917
+  type: &#x27;test&#x27;
+  ...
+# Subtest: the bare mountain matches the rules diagram
+ok 12 - the bare mountain matches the rules diagram
+  ---
+  duration_ms: 1.952209
+  type: &#x27;test&#x27;
+  ...
+# Subtest: Dawn 1 (the first 60 seconds) matches the document
+ok 13 - Dawn 1 (the first 60 seconds) matches the document
+  ---
+  duration_ms: 0.82925
+  type: &#x27;test&#x27;
+  ...
+# Subtest: Dawn 3 matches the document, move by move
+ok 14 - Dawn 3 matches the document, move by move
+  ---
+  duration_ms: 5.6585
+  type: &#x27;test&#x27;
+  ...
+# Subtest: Dawn 3: the solver tally in the document
+ok 15 - Dawn 3: the solver tally in the document
+  ---
+  duration_ms: 16.678167
+  type: &#x27;test&#x27;
+  ...
+# Subtest: Dawn 8 matches the document, move by move
+ok 16 - Dawn 8 matches the document, move by move
+  ---
+  duration_ms: 7.362125
+  type: &#x27;test&#x27;
+  ...
+# Subtest: Dawn 8: the solver tally in the document
+ok 17 - Dawn 8: the solver tally in the document
+  ---
+  duration_ms: 15.627
+  type: &#x27;test&#x27;
+  ...
+# Subtest: every board diagram in the document was checked
+ok 18 - every board diagram in the document was checked
+  ---
+  duration_ms: 0.099791
+  type: &#x27;test&#x27;
+  ...
+# Subtest: a seed always gives the same season, and every season has the same shape
+ok 19 - a seed always gives the same season, and every season has the same shape
+  ---
+  duration_ms: 12.414959
+  type: &#x27;test&#x27;
+  ...
+# Subtest: race day pays Black double, and is on the notice board two dawns ahead
+ok 20 - race day pays Black double, and is on the notice board two dawns ahead
+  ---
+  duration_ms: 1.6555
+  type: &#x27;test&#x27;
+  ...
+# Subtest: a thaw on its dawn brings down what is loaded; Tomorrow says so the day before
+ok 21 - a thaw on its dawn brings down what is loaded; Tomorrow says so the day before
+  ---
+  duration_ms: 0.228125
+  type: &#x27;test&#x27;
+  ...
+# Subtest: the whole-season search finds what walking every line of play finds
+ok 22 - the whole-season search finds what walking every line of play finds
+  ---
+  duration_ms: 8360.592959
+  type: &#x27;test&#x27;
+  ...
+# Subtest: bots play generated seasons to the end, and a lost lodge ends one
+ok 23 - bots play generated seasons to the end, and a lost lodge ends one
+  ---
+  duration_ms: 329.198917
+  type: &#x27;test&#x27;
+  ...
+# Subtest: the key and the motif
+ok 24 - the key and the motif
+  ---
+  duration_ms: 1.214416
+  type: &#x27;test&#x27;
+  ...
+# Subtest: notes: nothing is left to chance, and a span cut anywhere gives the same notes
+ok 25 - notes: nothing is left to chance, and a span cut anywhere gives the same notes
+  ---
+  duration_ms: 56.053667
+  type: &#x27;test&#x27;
+  ...
+# Subtest: notes: bright states keep to D lydian; the dark ones may take the G natural of B minor
+ok 26 - notes: bright states keep to D lydian; the dark ones may take the G natural of B minor
+  ---
+  duration_ms: 1.655666
+  type: &#x27;test&#x27;
+  ...
+# Subtest: the motif runs through the title, the dawn, the release and both endings
+ok 27 - the motif runs through the title, the dawn, the release and both endings
+  ---
+  duration_ms: 0.299625
+  type: &#x27;test&#x27;
+  ...
+# Subtest: the dawn is sparse at any intensity, and intensity only adds
+ok 28 - the dawn is sparse at any intensity, and intensity only adds
+  ---
+  duration_ms: 3.66825
+  type: &#x27;test&#x27;
+  ...
+# Subtest: held is one high note and its fifth, silence is nothing, the others loop
+ok 29 - held is one high note and its fifth, silence is nothing, the others loop
+  ---
+  duration_ms: 0.257958
+  type: &#x27;test&#x27;
+  ...
+# Subtest: the busy beds: the same events however the time is cut, more of them when busier, none at 0
+ok 30 - the busy beds: the same events however the time is cut, more of them when busier, none at 0
+  ---
+  duration_ms: 11.733583
+  type: &#x27;test&#x27;
+  ...
+# Subtest: the ladder only ever goes down, and starts with the pixels nobody can count
+ok 31 - the ladder only ever goes down, and starts with the pixels nobody can count
+  ---
+  duration_ms: 1.8115
+  type: &#x27;test&#x27;
+  ...
+# Subtest: a machine that draws on its processor starts low on the ladder
+ok 32 - a machine that draws on its processor starts low on the ladder
+  ---
+  duration_ms: 0.071
+  type: &#x27;test&#x27;
+  ...
+# Subtest: sixty frames a second, or a hundred and twenty, changes nothing
+ok 33 - sixty frames a second, or a hundred and twenty, changes nothing
+  ---
+  duration_ms: 2.671333
+  type: &#x27;test&#x27;
+  ...
+# Subtest: a single stall changes nothing: a tab coming back, the sound starting, a pause for memory
+ok 34 - a single stall changes nothing: a tab coming back, the sound starting, a pause for memory
+  ---
+  duration_ms: 1.676083
+  type: &#x27;test&#x27;
+  ...
+# Subtest: running a little under steps down once, after the second such stretch, and stops when it is enough
+ok 35 - running a little under steps down once, after the second such stretch, and stops when it is enough
+  ---
+  duration_ms: 0.465459
+  type: &#x27;test&#x27;
+  ...
+# Subtest: running far under steps down at once, and further
+ok 36 - running far under steps down at once, and further
+  ---
+  duration_ms: 0.358625
+  type: &#x27;test&#x27;
+  ...
+# Subtest: a machine that never catches up goes to the bottom of the ladder and stays
+ok 37 - a machine that never catches up goes to the bottom of the ladder and stays
+  ---
+  duration_ms: 0.7705
+  type: &#x27;test&#x27;
+  ...
+# Subtest: while a slide is watched from the valley nothing that can be seen changes; it changes at the cut
+ok 38 - while a slide is watched from the valley nothing that can be seen changes; it changes at the cut
+  ---
+  duration_ms: 0.612667
+  type: &#x27;test&#x27;
+  ...
+# Subtest: a browser held to thirty frames a second is left alone after four rounds that changed nothing
+ok 39 - a browser held to thirty frames a second is left alone after four rounds that changed nothing
+  ---
+  duration_ms: 1.538542
+  type: &#x27;test&#x27;
+  ...
+# Subtest: a machine that only reaches sixty after several steps is not mistaken for a capped one
+ok 40 - a machine that only reaches sixty after several steps is not mistaken for a capped one
+  ---
+  duration_ms: 0.599375
+  type: &#x27;test&#x27;
+  ...
+# Subtest: after a rest the frames before it do not count
+ok 41 - after a rest the frames before it do not count
+  ---
+  duration_ms: 0.164833
+  type: &#x27;test&#x27;
+  ...
+# Subtest: the mountain: 20 start cells, a 3-row apron, two lanes that drain sideways
+ok 42 - the mountain: 20 start cells, a 3-row apron, two lanes that drain sideways
+  ---
+  duration_ms: 2.328583
+  type: &#x27;test&#x27;
+  ...
+# Subtest: a charge sets off one loaded or primed cell; settled snow cannot be fired
+ok 43 - a charge sets off one loaded or primed cell; settled snow cannot be fired
+  ---
+  duration_ms: 1.012792
+  type: &#x27;test&#x27;
+  ...
+# Subtest: no more than three charges a dawn
+ok 44 - no more than three charges a dawn
+  ---
+  duration_ms: 0.223
+  type: &#x27;test&#x27;
+  ...
+# Subtest: a slide picks up every loaded or primed cell in its path and crosses settled snow
+ok 45 - a slide picks up every loaded or primed cell in its path and crosses settled snow
+  ---
+  duration_ms: 0.364042
+  type: &#x27;test&#x27;
+  ...
+# Subtest: red spreads along the band, in every direction, but not into amber
+ok 46 - red spreads along the band, in every direction, but not into amber
+  ---
+  duration_ms: 0.178417
+  type: &#x27;test&#x27;
+  ...
+# Subtest: a slide that picks up a cell wakes the red beside it
+ok 47 - a slide that picks up a cell wakes the red beside it
+  ---
+  duration_ms: 0.151208
+  type: &#x27;test&#x27;
+  ...
+# Subtest: on clean ground a slide of size 3 reaches the third apron row
+ok 48 - on clean ground a slide of size 3 reaches the third apron row
+  ---
+  duration_ms: 0.257667
+  type: &#x27;test&#x27;
+  ...
+# Subtest: forest costs 1 more; debris costs 1 more per layer; two layers at most
+ok 49 - forest costs 1 more; debris costs 1 more per layer; two layers at most
+  ---
+  duration_ms: 0.277459
+  type: &#x27;test&#x27;
+  ...
+# Subtest: forest entered at size 3 or more is flattened for good, and still brakes that slide
+ok 50 - forest entered at size 3 or more is flattened for good, and still brakes that slide
+  ---
+  duration_ms: 0.400375
+  type: &#x27;test&#x27;
+  ...
+# Subtest: the lift tower: no income today or tomorrow
+ok 51 - the lift tower: no income today or tomorrow
+  ---
+  duration_ms: 0.518625
+  type: &#x27;test&#x27;
+  ...
+# Subtest: the lodge: a slide that reaches it ends the season and pays nothing
+ok 52 - the lodge: a slide that reaches it ends the season and pays nothing
+  ---
+  duration_ms: 0.129291
+  type: &#x27;test&#x27;
+  ...
+# Subtest: noon: every primed cell lets go at once; loaded snow stays
+ok 53 - noon: every primed cell lets go at once; loaded snow stays
+  ---
+  duration_ms: 0.062
+  type: &#x27;test&#x27;
+  ...
+# Subtest: a run a slide enters is closed today, whether a charge or noon sent it
+ok 54 - a run a slide enters is closed today, whether a charge or noon sent it
+  ---
+  duration_ms: 0.061792
+  type: &#x27;test&#x27;
+  ...
+# Subtest: night: pistes groomed clean, one layer sinks elsewhere, the storm lifts cells one step
+ok 55 - night: pistes groomed clean, one layer sinks elsewhere, the storm lifts cells one step
+  ---
+  duration_ms: 0.063959
+  type: &#x27;test&#x27;
+  ...
+# Subtest: storms hit the cells the forecast names
+ok 56 - storms hit the cells the forecast names
+  ---
+  duration_ms: 0.164959
+  type: &#x27;test&#x27;
+  ...
+# Subtest: order matters: the same charges in another order give another board
+ok 57 - order matters: the same charges in another order give another board
+  ---
+  duration_ms: 0.131208
+  type: &#x27;test&#x27;
+  ...
+# Subtest: previews change nothing
+ok 58 - previews change nothing
+  ---
+  duration_ms: 0.060875
+  type: &#x27;test&#x27;
+  ...
+# Subtest: 250 random dawns give the same slides, boards and income as the checked model
+ok 59 - 250 random dawns give the same slides, boards and income as the checked model
+  ---
+  duration_ms: 13.310959
+  type: &#x27;test&#x27;
+  ...
+# Subtest: a cold snap holds everything at noon; a thaw brings loaded snow down as well
+ok 60 - a cold snap holds everything at noon; a thaw brings loaded snow down as well
+  ---
+  duration_ms: 0.192375
+  type: &#x27;test&#x27;
+  ...
+# Subtest: race day: the Black run pays double
+ok 61 - race day: the Black run pays double
+  ---
+  duration_ms: 0.10375
+  type: &#x27;test&#x27;
+  ...
+# Subtest: Dawn 1: bottom first clears the Gully with every run open; top first buries Blue
+ok 62 - Dawn 1: bottom first clears the Gully with every run open; top first buries Blue
+  ---
+  duration_ms: 1.59825
+  type: &#x27;test&#x27;
+  ...
+# Subtest: Dawn 2: noon alone hits the lift tower; so does any charge on or under the red; B3 saves it
+ok 63 - Dawn 2: noon alone hits the lift tower; so does any charge on or under the red; B3 saves it
+  ---
+  duration_ms: 0.436875
+  type: &#x27;test&#x27;
+  ...
+# Subtest: Dawn 3: the tower is one cell away, and only two plans leave tomorrow clean
+ok 64 - Dawn 3: the tower is one cell away, and only two plans leave tomorrow clean
+  ---
+  duration_ms: 0.168041
+  type: &#x27;test&#x27;
+  ...
+# Subtest: the connected run starts on the Dawn 8 board with the season’s storms
+ok 65 - the connected run starts on the Dawn 8 board with the season’s storms
+  ---
+  duration_ms: 0.091083
+  type: &#x27;test&#x27;
+  ...
+# Subtest: the planner clearly beats the greedy player over the connected run
+ok 66 - the planner clearly beats the greedy player over the connected run
+  ---
+  duration_ms: 108.63275
+  type: &#x27;test&#x27;
+  ...
+# Subtest: no plan banks more than the planner with the lodge standing
+ok 67 - no plan banks more than the planner with the lodge standing
+  ---
+  duration_ms: 297.907584
+  type: &#x27;test&#x27;
+  ...
+# Subtest: first dawn of the run: every full-income plan costs the lodge; keeping it costs income today
+ok 68 - first dawn of the run: every full-income plan costs the lodge; keeping it costs income today
+  ---
+  duration_ms: 98.226291
+  type: &#x27;test&#x27;
+  ...
+# Subtest: second dawn of the run: the lodge is still in reach, and the quick $9k costs $4k tomorrow
+ok 69 - second dawn of the run: the lodge is still in reach, and the quick $9k costs $4k tomorrow
+  ---
+  duration_ms: 2.60375
+  type: &#x27;test&#x27;
+  ...
+# Subtest: every line of play reaches the end of the run: no dawn can get stuck
+ok 70 - every line of play reaches the end of the run: no dawn can get stuck
+  ---
+  duration_ms: 283.391417
+  type: &#x27;test&#x27;
+  ...
+# Subtest: medals: gold from 90% of the best line, silver from 70%, bronze from 50%; none for a lost lodge
+ok 71 - medals: gold from 90% of the best line, silver from 70%, bronze from 50%; none for a lost lodge
+  ---
+  duration_ms: 1.168416
+  type: &#x27;test&#x27;
+  ...
+# Subtest: the dawn&#x27;s best is the most it can pay with the lodge still savable tomorrow
+ok 72 - the dawn&#x27;s best is the most it can pay with the lodge still savable tomorrow
+  ---
+  duration_ms: 307.554792
+  type: &#x27;test&#x27;
+  ...
+# Subtest: the dawn furthest from the best: where the line played and the solver&#x27;s two days part most
+ok 73 - the dawn furthest from the best: where the line played and the solver&#x27;s two days part most
+  ---
+  duration_ms: 670.474125
+  type: &#x27;test&#x27;
+  ...
+# Subtest: the first season is solved from end to end: its best line banks $110k of $112k
+ok 74 - the first season is solved from end to end: its best line banks $110k of $112k
+  ---
+  duration_ms: 0.415834
+  type: &#x27;test&#x27;
+  ...
+# Subtest: every winter in the list was solved: its best line keeps the lodge and banks the best on record
+ok 75 - every winter in the list was solved: its best line keeps the lodge and banks the best on record
+  ---
+  duration_ms: 8.278833
+  type: &#x27;test&#x27;
+  ...
+# Subtest: the search proves the best of a winter again (three the search finishes quickly, and one short of a full season)
+ok 76 - the search proves the best of a winter again (three the search finishes quickly, and one short of a full season)
+  ---
+  duration_ms: 2688.486
+  type: &#x27;test&#x27;
+  ...
+# Subtest: a typed seed: a number as it is, wrapped into the list; a word is hashed; one seed a day
+ok 77 - a typed seed: a number as it is, wrapped into the list; a word is hashed; one seed a day
+  ---
+  duration_ms: 1.224375
+  type: &#x27;test&#x27;
+  ...
+# Subtest: phase 1&#x27;s season: the storms are the ones the checked model drew for season 18
+ok 78 - phase 1&#x27;s season: the storms are the ones the checked model drew for season 18
+  ---
+  duration_ms: 3.2755
+  type: &#x27;test&#x27;
+  ...
+# Subtest: phase 1&#x27;s season: the planner banks $101k of $108k and keeps the lodge; the preview-follower banks $65k
+ok 79 - phase 1&#x27;s season: the planner banks $101k of $108k and keeps the lodge; the preview-follower banks $65k
+  ---
+  duration_ms: 354.160958
+  type: &#x27;test&#x27;
+  ...
+# Subtest: phase 1&#x27;s season: careless players lose the lodge: solving only today at Dawn 9, firing nothing at Dawn 8
+ok 80 - phase 1&#x27;s season: careless players lose the lodge: solving only today at Dawn 9, firing nothing at Dawn 8
+  ---
+  duration_ms: 8.10125
+  type: &#x27;test&#x27;
+  ...
+# Subtest: phase 1&#x27;s season: careful play reaches the document&#x27;s Dawn 8 board
+ok 81 - phase 1&#x27;s season: careful play reaches the document&#x27;s Dawn 8 board
+  ---
+  duration_ms: 214.133042
+  type: &#x27;test&#x27;
+  ...
+# Subtest: the first season has an arc: one-sided storms, then two at once, race day, the dump, the thaw
+ok 82 - the first season has an arc: one-sided storms, then two at once, race day, the dump, the thaw
+  ---
+  duration_ms: 0.386542
+  type: &#x27;test&#x27;
+  ...
+# Subtest: the first season: the planner banks $105k and takes gold; the players that look at today only bank $68k
+ok 83 - the first season: the planner banks $105k and takes gold; the players that look at today only bank $68k
+  ---
+  duration_ms: 271.222
+  type: &#x27;test&#x27;
+  ...
+# Subtest: the first season: careless players lose the lodge at Dawn 9
+ok 84 - the first season: careless players lose the lodge at Dawn 9
+  ---
+  duration_ms: 0.722667
+  type: &#x27;test&#x27;
+  ...
+# Subtest: every slide of every player&#x27;s season can be drawn as the rules decided it
+ok 85 - every slide of every player&#x27;s season can be drawn as the rules decided it
+  ---
+  duration_ms: 342.987417
+  type: &#x27;test&#x27;
+  ...
+# Subtest: the fixed dawns start from their boards whatever was left; from Dawn 3 the mountain carries over
+ok 86 - the fixed dawns start from their boards whatever was left; from Dawn 3 the mountain carries over
+  ---
+  duration_ms: 0.404917
+  type: &#x27;test&#x27;
+  ...
+# Subtest: teaching dawns can be played again; after them a fired charge and a pressed Noon stand
+ok 87 - teaching dawns can be played again; after them a fired charge and a pressed Noon stand
+  ---
+  duration_ms: 0.380458
+  type: &#x27;test&#x27;
+  ...
+# Subtest: Tomorrow shows the dawn that Noon would lead to, without changing today
+ok 88 - Tomorrow shows the dawn that Noon would lead to, without changing today
+  ---
+  duration_ms: 211.676833
+  type: &#x27;test&#x27;
+  ...
+# Subtest: a charge that reaches the lodge ends the season at once
+ok 89 - a charge that reaches the lodge ends the season at once
+  ---
+  duration_ms: 213.121333
+  type: &#x27;test&#x27;
+  ...
+# Subtest: a season saves and loads at every step without changing
+ok 90 - a season saves and loads at every step without changing
+  ---
+  duration_ms: 265.995208
+  type: &#x27;test&#x27;
+  ...
+# Subtest: what is not a saved season is refused
+ok 91 - what is not a saved season is refused
+  ---
+  duration_ms: 0.77525
+  type: &#x27;test&#x27;
+  ...
+# Subtest: the notebook has a page for every dawn of the first season, and no line is long
+ok 92 - the notebook has a page for every dawn of the first season, and no line is long
+  ---
+  duration_ms: 342.087583
+  type: &#x27;test&#x27;
+  ...
+# Subtest: the notes get shorter once half the forest is gone
+ok 93 - the notes get shorter once half the forest is gone
+  ---
+  duration_ms: 261.220834
+  type: &#x27;test&#x27;
+  ...
+# Subtest: every evening the owner speaks of the takings, the radio reads the forecast, and the liftman speaks for the lift
+ok 94 - every evening the owner speaks of the takings, the radio reads the forecast, and the liftman speaks for the lift
+  ---
+  duration_ms: 528.328708
+  type: &#x27;test&#x27;
+  ...
+# Subtest: a winter by its seed has one line on its first morning, and a practice dawn has none
+ok 95 - a winter by its seed has one line on its first morning, and a practice dawn has none
+  ---
+  duration_ms: 325.798
+  type: &#x27;test&#x27;
+  ...
+# Subtest: two endings: the last page signed, or the page the notebook stops on
+ok 96 - two endings: the last page signed, or the page the notebook stops on
+  ---
+  duration_ms: 262.653417
+  type: &#x27;test&#x27;
+  ...
+# Subtest: the title and every name are written in one place
+ok 97 - the title and every name are written in one place
+  ---
+  duration_ms: 4.201625
+  type: &#x27;test&#x27;
+  ...
+1..97
+# tests 97
+# suites 0
+# pass 97
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 8787.570959
+</pre></details><details><summary>jam.log</summary><pre>offline: ok (2 checks, 9.8 s)
+  - served as static files with every other host unreachable: first frame, a season started; the page asked for 3 files, all in the build (/game.js, /index.html, /style.css), and nothing else
+  - opened from the file with the network off (no server at all): first frame, a season started, a charge fired, the game&#x27;s own lettering in use, a clean console
+storage: ok (3 checks, 20.6 s)
+  - outside a frame: storage works, a charge survives a reload and the first screen offers Continue
+  - inside a sandboxed frame (sandbox=&quot;allow-scripts&quot;: localStorage throws SecurityError): no error, the first screen says &quot;This page cannot save here: your season lasts until you close it.&quot; once, two charges and the settings are kept in memory, the title screen and Continue work; a winter is played by its seed with Enter in the field and with the Play button
+  - storage that refuses every write: found out at the start, said on the first screen, the game plays on
+inputs: ok (5 checks, 47.2 s)
+  - mouse only: the three teaching dawns, their Noons and the first night, to Dawn 4 with $27k banked; the page&#x27;s season equals the rules&#x27; after every charge, Noon and night
+  - keyboard only: the three teaching dawns, their Noons and the first night, to Dawn 4 with $27k banked; the page&#x27;s season equals the rules&#x27; after every charge, Noon and night
+  - mixed, alternating: the three teaching dawns, their Noons and the first night, to Dawn 4 with $27k banked; the page&#x27;s season equals the rules&#x27; after every charge, Noon and night
+  - mixed: after a click on the text at the top, the status line, the forecast, the charges and the key hints the arrow keys still move the frame and nothing holds the focus; letters typed in the seed field stay in it and Escape leaves it; the right button, the middle button and the wheel fire nothing and scroll nothing
+  - a right click on the mountain opens no menu and fires nothing; the next left click fires
+sizes: ok (2 checks, 72.9 s)
+  - loaded at 1920x1080, 1366x768, 2560x1440, 3440x1440, 1024x640, 800x600, 640x480: the picture fills the window and is drawn at its size, nothing scrolls, Start and the menus on the first screen and Noon and all 20 start cells at Dawn 1 are inside the window and take a click
+  - one page resized 63 times (1366x768, 3440x1440, 320x240, 3840x480, 480x1600, 200x200, 1024x640, 2560x1440, 1920x1080) on the first screen, at dawn, while a charge slides, in mid-slide at noon watched from the valley, on the result, in the night and at the next dawn: the picture follows the window every time, and the slide, the night and the season end as the rules say
+zoom: ok (1 checks, 12.3 s)
+  - a 1920x1080 window at 80%, 90%, 100%, 110%, 125%, 150%: the picture fills the window and is drawn at the screen&#x27;s own pixels, every control and start cell is inside it
+hidden: ok (1 checks, 6.8 s)
+  - hidden and shown again (visibilitychange; the page held up 3 s meanwhile): the sound engine goes to &quot;suspended&quot; and back to &quot;running&quot;, the game&#x27;s clock moved 0.75 s, the picture&#x27;s quality did not change
+sound: ok (2 checks, 10.7 s)
+  - nothing before the first input (no sound engine exists, and moving the mouse does not make one); it starts with a key and sounds at -26 dBFS; M mutes it (-180 dBFS)
+  - nothing before the first input (no sound engine exists, and moving the mouse does not make one); it starts with the mouse and sounds at -27 dBFS; M mutes it (-180 dBFS)
+quality: ok (3 checks, 32.9 s)
+  - all 12 steps of the ladder draw at 1920x1080: from 1x with shadows every frame to 0.45x with none
+  - the near miss at the lift (Dawn 7 of the planner2 player: 6 cells die one cell above it) with every frame reported as 45 ms: 4 quiet steps were taken while it was watched, 1 that can be seen were taken under the white of the cut and 0 after the camera was back above; none in view. It ended on step 5 of 11.
+  - the same moment of the near miss drawn at each step and compared (mean difference of 255 per pixel, at 960x540): quiet steps change the picture by at most 0.352; a tenth of a second of the slide&#x27;s own motion changes it by 10.916; the steps that can be seen change it by 0, 0.037, 0, 0.364, 0.361 and are never taken in view
+longframes: ok (1 checks, 36 s)
+  - 29 noon slides of the first season and of seeds 2 and 13, each stepped in frames of 0.1 s and of 0.4 s: all 58 reach their result with the season the rules give
+bot: ok (1 checks, 4.8 s)
+  - pressing only Enter, Space and the arrow keys from the first screen: in Dawn 1 after 0.4 s, a charge fired after 3.9 s
+all 10 parts passed in chrome; results and screenshots in ../../.tmp/task_vvktyngwk8/grader-checks/jam
+</pre></details><details><summary>season.log</summary><pre>the first season: planner2 by touch at phone-390x844: ok  $105k of $110k, gold, lodge stands  [9 9 9 9 9 9 7 6 9 13 9 7]
+the first season: planner2 by mouse at desktop-1280x720: ok  $105k of $110k, gold, lodge stands  [9 9 9 9 9 9 7 6 9 13 9 7]
+the first season: planner2 by keys at desktop-1280x720: ok  $105k of $110k, gold, lodge stands  [9 9 9 9 9 9 7 6 9 13 9 7]
+seed 2: planner2 by touch at phone-390x844: ok  $107k of $112k, gold, lodge stands  [9 9 9 9 9 9 9 13 9 6 7 9]
+seed 2: planner2 by mouse at desktop-1280x720: ok  $107k of $112k, gold, lodge stands  [9 9 9 9 9 9 9 13 9 6 7 9]
+seed 2: planner2 by keys at desktop-1280x720: ok  $107k of $112k, gold, lodge stands  [9 9 9 9 9 9 9 13 9 6 7 9]
+seed 13: planner2 by touch at phone-390x844: ok  $106k of $110k, gold, lodge stands  [9 9 9 9 9 9 9 5 7 13 9 9]
+seed 13: planner2 by mouse at desktop-1280x720: ok  $106k of $110k, gold, lodge stands  [9 9 9 9 9 9 9 5 7 13 9 9]
+seed 13: planner2 by keys at desktop-1280x720: ok  $106k of $110k, gold, lodge stands  [9 9 9 9 9 9 9 5 7 13 9 9]
+the first season: best by mouse at desktop-1280x720: ok  $110k of $110k, gold, perfect, lodge stands  [9 9 9 9 9 9 7 9 9 13 9 9]
+seed 13: best by touch at phone-390x844: ok  $110k of $110k, gold, perfect, lodge stands  [9 9 9 9 9 9 9 7 9 13 9 9]
+the first season: greedy by touch at phone-390x844: ok  $68k of $110k, bronze, lodge stands  [9 9 9 9 9 5 0 0 0 13 5 0]
+the first season: idle by keys at desktop-1280x720: ok  $29k of $110k, none, lodge lost at Dawn 9  [9 9 0 0 6 5 0 0 L]
+the first season: undercut by mouse at desktop-1280x720: ok  $48k of $110k, none, lodge lost at Dawn 9  [9 9 9 6 6 9 0 0 L]
+seed 2: idle by touch at phone-390x844: ok  $25k of $112k, none, lodge lost at Dawn 10  [9 2 6 6 2 0 0 0 0 L]
+title and menus by touch at phone-390x844: ok
+title and menus by mouse at desktop-1280x720: ok
+title and menus by keys at desktop-1280x720: ok
+layout at small-phone-360x640: ok  cells 55.2 x 56 px
+layout at large-phone-430x932: ok  cells 63.8 x 66.6 px
+layout at desktop-1920x1080: ok  cells 99.7 x 104.9 px
+layout at ultrawide-3440x1440: ok  cells 133 x 139.8 px
+layout at laptop-1366x768: ok  cells 70.9 x 74.6 px
+layout at desktop-2560x1440: ok  cells 133 x 139.8 px
+layout at small-window-1024x640: ok  cells 61.1 x 64 px
+live resize in mid-slide at 1280x720: ok
+frame rate at phone-390x844: 59.9 fps avg, 1% low 50.5, worst frame 33.4 ms over 17 s, drawn at 2x, first frame 243 ms  (ANGLE (Apple, ANGLE Metal Renderer: Apple M2 Max, Unspecified Version))
+frame rate at small-phone-360x640: 60 fps avg, 1% low 59.5, worst frame 16.8 ms over 17 s, drawn at 2x, first frame 245 ms  (ANGLE (Apple, ANGLE Metal Renderer: Apple M2 Max, Unspecified Version))
+frame rate at large-phone-430x932: 60 fps avg, 1% low 59.5, worst frame 16.8 ms over 17 s, drawn at 2x, first frame 248 ms  (ANGLE (Apple, ANGLE Metal Renderer: Apple M2 Max, Unspecified Version))
+frame rate at desktop-1280x720: 60 fps avg, 1% low 59.5, worst frame 16.8 ms over 17 s, drawn at 1x, first frame 227 ms  (ANGLE (Apple, ANGLE Metal Renderer: Apple M2 Max, Unspecified Version))
+frame rate at desktop-1920x1080: 60 fps avg, 1% low 59.5, worst frame 16.8 ms over 17 s, drawn at 1x, first frame 232 ms  (ANGLE (Apple, ANGLE Metal Renderer: Apple M2 Max, Unspecified Version))
+frame rate at laptop-1366x768: 60 fps avg, 1% low 59.5, worst frame 16.8 ms over 17 s, drawn at 1x, first frame 359 ms  (ANGLE (Apple, ANGLE Metal Renderer: Apple M2 Max, Unspecified Version))
+frame rate at desktop-2560x1440: 60 fps avg, 1% low 59.5, worst frame 16.8 ms over 17 s, drawn at 1x, first frame 251 ms  (ANGLE (Apple, ANGLE Metal Renderer: Apple M2 Max, Unspecified Version))
+frame rate at small-window-1024x640: 59.9 fps avg, 1% low 50.5, worst frame 33.3 ms over 17 s, drawn at 1x, first frame 212 ms  (ANGLE (Apple, ANGLE Metal Renderer: Apple M2 Max, Unspecified Version))
+frame rate at ultrawide-3440x1440: 60 fps avg, 1% low 59.5, worst frame 16.8 ms over 17 s, drawn at 1x, first frame 240 ms  (ANGLE (Apple, ANGLE Metal Renderer: Apple M2 Max, Unspecified Version))
+all 35 parts passed; screenshots and results in /Users/moog/harness-work/.tmp/task_vvktyngwk8/grader-checks/season
+</pre></details><details><summary>perf-before.log</summary><pre>load: first playable frame 624 ms (median of 3: 613, 624, 705); 3 files, 290 kB over the wire
+chrome: ANGLE (Apple, ANGLE Metal Renderer: Apple M2 Max, Unspecified Version); window 3840x2160 at 1x, drawn 3840x2160, CPU slowed 4x
+title: 60 fps avg, 1% low 59.5, median 16.7 ms, worst 16.8 ms, 0 frames over 20 ms, 0 over 33 ms, of 360 in 6 s; drawn at 1x (3840x2160), detail 1, quality {&quot;level&quot;:0,&quot;of&quot;:11,&quot;ratio&quot;:1,&quot;shadows&quot;:1,&quot;shadowMap&quot;:1024,&quot;powder&quot;:1,&quot;clouds&quot;:1,&quot;woods&quot;:1,&quot;loud&quot;:false,&quot;software&quot;:false,&quot;capped&quot;:false,&quot;moves&quot;:[]}
+dawn: 60 fps avg, 1% low 59.5, median 16.7 ms, worst 16.8 ms, 0 frames over 20 ms, 0 over 33 ms, of 180 in 3 s; drawn at 1x (3840x2160), detail 1, quality {&quot;level&quot;:0,&quot;of&quot;:11,&quot;ratio&quot;:1,&quot;shadows&quot;:1,&quot;shadowMap&quot;:1024,&quot;powder&quot;:1,&quot;clouds&quot;:1,&quot;woods&quot;:1,&quot;loud&quot;:false,&quot;software&quot;:false,&quot;capped&quot;:false,&quot;moves&quot;:[]}
+  long frames in noon slide: 33 ms at 4.48 s (noon, slide 0.28 s)
+noon slide: 59.9 fps avg, 1% low 54.6, median 16.7 ms, worst 33.3 ms, 1 frames over 20 ms, 0 over 33 ms, of 1022 in 17 s; drawn at 1x (3840x2160), detail 1, quality {&quot;level&quot;:0,&quot;of&quot;:11,&quot;ratio&quot;:1,&quot;shadows&quot;:1,&quot;shadowMap&quot;:1024,&quot;powder&quot;:1,&quot;clouds&quot;:1,&quot;woods&quot;:1,&quot;loud&quot;:false,&quot;software&quot;:false,&quot;capped&quot;:false,&quot;moves&quot;:[]}
+night storm: 60 fps avg, 1% low 59.5, median 16.7 ms, worst 16.8 ms, 0 frames over 20 ms, 0 over 33 ms, of 556 in 9.3 s; drawn at 1x (3840x2160), detail 1, quality {&quot;level&quot;:0,&quot;of&quot;:11,&quot;ratio&quot;:1,&quot;shadows&quot;:1,&quot;shadowMap&quot;:1024,&quot;powder&quot;:1,&quot;clouds&quot;:1,&quot;woods&quot;:1,&quot;loud&quot;:false,&quot;software&quot;:false,&quot;capped&quot;:false,&quot;moves&quot;:[]}
+</pre></details><details><summary>perf-after.log</summary><pre>load: first playable frame 863 ms (median of 3: 850, 863, 958); 3 files, 292 kB over the wire
+chrome: ANGLE (Apple, ANGLE Metal Renderer: Apple M2 Max, Unspecified Version); window 3840x2160 at 1x, drawn 3840x2160, CPU slowed 4x
+title: 60 fps avg, 1% low 59.5, median 16.7 ms, worst 16.8 ms, 0 frames over 20 ms, 0 over 33 ms, of 360 in 6 s; drawn at 1x (3840x2160), detail 1, quality {&quot;level&quot;:0,&quot;of&quot;:11,&quot;ratio&quot;:1,&quot;shadows&quot;:1,&quot;shadowMap&quot;:1024,&quot;powder&quot;:1,&quot;clouds&quot;:1,&quot;woods&quot;:1,&quot;loud&quot;:false,&quot;software&quot;:false,&quot;capped&quot;:false,&quot;moves&quot;:[]}
+dawn: 60 fps avg, 1% low 59.5, median 16.7 ms, worst 16.8 ms, 0 frames over 20 ms, 0 over 33 ms, of 180 in 3 s; drawn at 1x (3840x2160), detail 1, quality {&quot;level&quot;:0,&quot;of&quot;:11,&quot;ratio&quot;:1,&quot;shadows&quot;:1,&quot;shadowMap&quot;:1024,&quot;powder&quot;:1,&quot;clouds&quot;:1,&quot;woods&quot;:1,&quot;loud&quot;:false,&quot;software&quot;:false,&quot;capped&quot;:false,&quot;moves&quot;:[]}
+  long frames in noon slide: 67 ms at 12 s (noon); 33 ms at 12.15 s (noon)
+noon slide: 59.8 fps avg, 1% low 43.8, median 16.7 ms, worst 66.7 ms, 2 frames over 20 ms, 1 over 33 ms, of 1034 in 17.3 s; drawn at 1x (3840x2160), detail 1, quality {&quot;level&quot;:0,&quot;of&quot;:11,&quot;ratio&quot;:1,&quot;shadows&quot;:1,&quot;shadowMap&quot;:1024,&quot;powder&quot;:1,&quot;clouds&quot;:1,&quot;woods&quot;:1,&quot;loud&quot;:false,&quot;software&quot;:false,&quot;capped&quot;:false,&quot;moves&quot;:[]}
+night storm: 60 fps avg, 1% low 59.5, median 16.7 ms, worst 16.8 ms, 0 frames over 20 ms, 0 over 33 ms, of 557 in 9.3 s; drawn at 1x (3840x2160), detail 1, quality {&quot;level&quot;:0,&quot;of&quot;:11,&quot;ratio&quot;:1,&quot;shadows&quot;:1,&quot;shadowMap&quot;:1024,&quot;powder&quot;:1,&quot;clouds&quot;:1,&quot;woods&quot;:1,&quot;loud&quot;:false,&quot;software&quot;:false,&quot;capped&quot;:false,&quot;moves&quot;:[]}
+</pre></details><details><summary>isolated-1-after.log</summary><pre>chrome: ANGLE (Apple, ANGLE Metal Renderer: Apple M2 Max, Unspecified Version); window 3840x2160 at 1x, drawn 3840x2160, CPU slowed 4x
+dawn: 60 fps avg, 1% low 59.5, median 16.7 ms, worst 16.8 ms, 0 frames over 20 ms, 0 over 33 ms, of 180 in 3 s; drawn at 1x (3840x2160), detail 1, quality {&quot;level&quot;:0,&quot;of&quot;:11,&quot;ratio&quot;:1,&quot;shadows&quot;:1,&quot;shadowMap&quot;:1024,&quot;powder&quot;:1,&quot;clouds&quot;:1,&quot;woods&quot;:1,&quot;loud&quot;:false,&quot;software&quot;:false,&quot;capped&quot;:false,&quot;moves&quot;:[]}
+  long frames in noon slide: 33 ms at 9.13 s (noon, slide 3.79 s)
+noon slide: 59.9 fps avg, 1% low 54.6, median 16.7 ms, worst 33.3 ms, 1 frames over 20 ms, 0 over 33 ms, of 1023 in 17.1 s; drawn at 1x (3840x2160), detail 1, quality {&quot;level&quot;:0,&quot;of&quot;:11,&quot;ratio&quot;:1,&quot;shadows&quot;:1,&quot;shadowMap&quot;:1024,&quot;powder&quot;:1,&quot;clouds&quot;:1,&quot;woods&quot;:1,&quot;loud&quot;:false,&quot;software&quot;:false,&quot;capped&quot;:false,&quot;moves&quot;:[]}
+</pre></details><details><summary>isolated-1-before.log</summary><pre>chrome: ANGLE (Apple, ANGLE Metal Renderer: Apple M2 Max, Unspecified Version); window 3840x2160 at 1x, drawn 3840x2160, CPU slowed 4x
+dawn: 60 fps avg, 1% low 59.5, median 16.7 ms, worst 16.8 ms, 0 frames over 20 ms, 0 over 33 ms, of 180 in 3 s; drawn at 1x (3840x2160), detail 1, quality {&quot;level&quot;:0,&quot;of&quot;:11,&quot;ratio&quot;:1,&quot;shadows&quot;:1,&quot;shadowMap&quot;:1024,&quot;powder&quot;:1,&quot;clouds&quot;:1,&quot;woods&quot;:1,&quot;loud&quot;:false,&quot;software&quot;:false,&quot;capped&quot;:false,&quot;moves&quot;:[]}
+noon slide: 60 fps avg, 1% low 59.5, median 16.7 ms, worst 16.8 ms, 0 frames over 20 ms, 0 over 33 ms, of 1024 in 17.1 s; drawn at 1x (3840x2160), detail 1, quality {&quot;level&quot;:0,&quot;of&quot;:11,&quot;ratio&quot;:1,&quot;shadows&quot;:1,&quot;shadowMap&quot;:1024,&quot;powder&quot;:1,&quot;clouds&quot;:1,&quot;woods&quot;:1,&quot;loud&quot;:false,&quot;software&quot;:false,&quot;capped&quot;:false,&quot;moves&quot;:[]}
+</pre></details><details><summary>isolated-2-after.log</summary><pre>chrome: ANGLE (Apple, ANGLE Metal Renderer: Apple M2 Max, Unspecified Version); window 3840x2160 at 1x, drawn 3840x2160, CPU slowed 4x
+dawn: 60 fps avg, 1% low 59.5, median 16.7 ms, worst 16.8 ms, 0 frames over 20 ms, 0 over 33 ms, of 180 in 3 s; drawn at 1x (3840x2160), detail 1, quality {&quot;level&quot;:0,&quot;of&quot;:11,&quot;ratio&quot;:1,&quot;shadows&quot;:1,&quot;shadowMap&quot;:1024,&quot;powder&quot;:1,&quot;clouds&quot;:1,&quot;woods&quot;:1,&quot;loud&quot;:false,&quot;software&quot;:false,&quot;capped&quot;:false,&quot;moves&quot;:[]}
+  long frames in noon slide: 50 ms at 1.03 s (noon); 33 ms at 1.15 s (noon); 33 ms at 17.07 s (result)
+noon slide: 59.8 fps avg, 1% low 43.8, median 16.7 ms, worst 50 ms, 3 frames over 20 ms, 1 over 33 ms, of 1021 in 17.1 s; drawn at 1x (3840x2160), detail 1, quality {&quot;level&quot;:0,&quot;of&quot;:11,&quot;ratio&quot;:1,&quot;shadows&quot;:1,&quot;shadowMap&quot;:1024,&quot;powder&quot;:1,&quot;clouds&quot;:1,&quot;woods&quot;:1,&quot;loud&quot;:false,&quot;software&quot;:false,&quot;capped&quot;:false,&quot;moves&quot;:[]}
+</pre></details><details><summary>isolated-2-before.log</summary><pre>chrome: ANGLE (Apple, ANGLE Metal Renderer: Apple M2 Max, Unspecified Version); window 3840x2160 at 1x, drawn 3840x2160, CPU slowed 4x
+dawn: 60 fps avg, 1% low 59.5, median 16.7 ms, worst 16.8 ms, 0 frames over 20 ms, 0 over 33 ms, of 180 in 3 s; drawn at 1x (3840x2160), detail 1, quality {&quot;level&quot;:0,&quot;of&quot;:11,&quot;ratio&quot;:1,&quot;shadows&quot;:1,&quot;shadowMap&quot;:1024,&quot;powder&quot;:1,&quot;clouds&quot;:1,&quot;woods&quot;:1,&quot;loud&quot;:false,&quot;software&quot;:false,&quot;capped&quot;:false,&quot;moves&quot;:[]}
+noon slide: 60 fps avg, 1% low 59.5, median 16.7 ms, worst 16.8 ms, 0 frames over 20 ms, 0 over 33 ms, of 1024 in 17.1 s; drawn at 1x (3840x2160), detail 1, quality {&quot;level&quot;:0,&quot;of&quot;:11,&quot;ratio&quot;:1,&quot;shadows&quot;:1,&quot;shadowMap&quot;:1024,&quot;powder&quot;:1,&quot;clouds&quot;:1,&quot;woods&quot;:1,&quot;loud&quot;:false,&quot;software&quot;:false,&quot;capped&quot;:false,&quot;moves&quot;:[]}
+</pre></details><details><summary>isolated-3-after.log</summary><pre>chrome: ANGLE (Apple, ANGLE Metal Renderer: Apple M2 Max, Unspecified Version); window 3840x2160 at 1x, drawn 3840x2160, CPU slowed 4x
+dawn: 60 fps avg, 1% low 59.5, median 16.7 ms, worst 16.8 ms, 0 frames over 20 ms, 0 over 33 ms, of 180 in 3 s; drawn at 1x (3840x2160), detail 1, quality {&quot;level&quot;:0,&quot;of&quot;:11,&quot;ratio&quot;:1,&quot;shadows&quot;:1,&quot;shadowMap&quot;:1024,&quot;powder&quot;:1,&quot;clouds&quot;:1,&quot;woods&quot;:1,&quot;loud&quot;:false,&quot;software&quot;:false,&quot;capped&quot;:false,&quot;moves&quot;:[]}
+  long frames in noon slide: 50 ms at 6.28 s (noon, slide 1.76 s)
+noon slide: 59.9 fps avg, 1% low 50.5, median 16.7 ms, worst 50 ms, 1 frames over 20 ms, 1 over 33 ms, of 1022 in 17.1 s; drawn at 1x (3840x2160), detail 1, quality {&quot;level&quot;:0,&quot;of&quot;:11,&quot;ratio&quot;:1,&quot;shadows&quot;:1,&quot;shadowMap&quot;:1024,&quot;powder&quot;:1,&quot;clouds&quot;:1,&quot;woods&quot;:1,&quot;loud&quot;:false,&quot;software&quot;:false,&quot;capped&quot;:false,&quot;moves&quot;:[]}
+</pre></details><details><summary>isolated-3-before.log</summary><pre>chrome: ANGLE (Apple, ANGLE Metal Renderer: Apple M2 Max, Unspecified Version); window 3840x2160 at 1x, drawn 3840x2160, CPU slowed 4x
+dawn: 60 fps avg, 1% low 59.5, median 16.7 ms, worst 16.8 ms, 0 frames over 20 ms, 0 over 33 ms, of 181 in 3 s; drawn at 1x (3840x2160), detail 1, quality {&quot;level&quot;:0,&quot;of&quot;:11,&quot;ratio&quot;:1,&quot;shadows&quot;:1,&quot;shadowMap&quot;:1024,&quot;powder&quot;:1,&quot;clouds&quot;:1,&quot;woods&quot;:1,&quot;loud&quot;:false,&quot;software&quot;:false,&quot;capped&quot;:false,&quot;moves&quot;:[]}
+  long frames in noon slide: 133 ms at 9.53 s (noon, slide 4.1 s); 33 ms at 9.58 s (noon, slide 4.15 s)
+noon slide: 59.5 fps avg, 1% low 34.6, median 16.7 ms, worst 133.3 ms, 2 frames over 20 ms, 1 over 33 ms, of 1032 in 17.3 s; drawn at 1x (3840x2160), detail 1, quality {&quot;level&quot;:0,&quot;of&quot;:11,&quot;ratio&quot;:1,&quot;shadows&quot;:1,&quot;shadowMap&quot;:1024,&quot;powder&quot;:1,&quot;clouds&quot;:1,&quot;woods&quot;:1,&quot;loud&quot;:false,&quot;software&quot;:false,&quot;capped&quot;:false,&quot;moves&quot;:[]}
+</pre></details><h2>Limits</h2><p>Physical Pixel and iPad tests and ordinary integrated-graphics laptops were not independently rerun in this grading session. The laptop stand-in measures throttled Chrome on the M2 Max; it does not throttle the GPU. The maker’s disclosed software-GL regression remains in its results file (roughly 30→15 fps in the noon slide).</p><h2>Fresh software-GL comparison</h2><p>1920×1080, SwiftShader, default quality floor, after all hardware-GPU tests finished.</p><table><tr><th>Build</th><th>Noon fps</th><th>Late frames</th><th>Worst ms</th><th>Quality step</th></tr><tr><td>before</td><td>33.7</td><td>281</td><td>250</td><td>11</td></tr><tr><td>after</td><td>15.4</td><td>385</td><td>316.6</td><td>11</td></tr></table><details><summary>software-after.log</summary><pre>chrome: ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver); window 1920x1080 at 1x, drawn 864x486
+  long frames in dawn: 33 ms at 0.03 s (dawn); 33 ms at 0.07 s (dawn); 50 ms at 0.12 s (dawn); 33 ms at 0.15 s (dawn); 33 ms at 0.18 s (dawn); 33 ms at 0.22 s (dawn); 50 ms at 0.27 s (dawn); 33 ms at 0.3 s (dawn); 33 ms at 0.33 s (dawn); 33 ms at 0.37 s (dawn); 50 ms at 0.42 s (dawn); 33 ms at 0.45 s (dawn); 33 ms at 0.48 s (dawn); 33 ms at 0.52 s (dawn); 50 ms at 0.57 s (dawn); 33 ms at 0.6 s (dawn); 33 ms at 0.63 s (dawn); 33 ms at 0.67 s (dawn); 33 ms at 0.7 s (dawn); 50 ms at 0.75 s (dawn); 33 ms at 0.78 s (dawn); 33 ms at 0.82 s (dawn); 33 ms at 0.85 s (dawn); 50 ms at 0.9 s (dawn); 33 ms at 0.93 s (dawn); 33 ms at 0.97 s (dawn); 33 ms at 1 s (dawn); 33 ms at 1.03 s (dawn); 50 ms at 1.08 s (dawn); 33 ms at 1.12 s (dawn); 33 ms at 1.15 s (dawn); 33 ms at 1.18 s (dawn); 50 ms at 1.23 s (dawn); 33 ms at 1.27 s (dawn); 33 ms at 1.3 s (dawn); 50 ms at 1.35 s (dawn); 33 ms at 1.38 s (dawn); 33 ms at 1.42 s (dawn); 50 ms at 1.47 s (dawn); 33 ms at 1.5 s (dawn)
+dawn: 26.8 fps avg, 1% low 20, median 33.4 ms, worst 50.1 ms, 80 frames over 20 ms, 24 over 33 ms, of 80 in 3 s; drawn at 0.45x (864x486), detail 0.4, quality {&quot;level&quot;:11,&quot;of&quot;:11,&quot;ratio&quot;:0.45,&quot;shadows&quot;:0,&quot;shadowMap&quot;:512,&quot;powder&quot;:0.4,&quot;clouds&quot;:0.5,&quot;woods&quot;:0.25,&quot;loud&quot;:true,&quot;software&quot;:true,&quot;capped&quot;:false,&quot;moves&quot;:[]}
+  long frames in noon slide: 50 ms at 0.05 s (noon); 33 ms at 0.08 s (noon); 33 ms at 0.12 s (noon); 50 ms at 0.17 s (noon); 67 ms at 0.23 s (noon); 50 ms at 0.28 s (noon); 33 ms at 0.32 s (noon); 33 ms at 0.35 s (noon); 33 ms at 0.38 s (noon); 50 ms at 0.43 s (noon); 34 ms at 0.47 s (noon); 33 ms at 0.5 s (noon); 33 ms at 0.53 s (noon); 33 ms at 0.57 s (noon); 50 ms at 0.62 s (noon); 33 ms at 0.65 s (noon); 33 ms at 0.68 s (noon); 33 ms at 0.72 s (noon); 50 ms at 0.77 s (noon); 33 ms at 0.8 s (noon); 33 ms at 0.83 s (noon); 33 ms at 0.87 s (noon); 33 ms at 0.9 s (noon); 50 ms at 0.95 s (noon); 33 ms at 0.98 s (noon); 33 ms at 1.02 s (noon); 33 ms at 1.05 s (noon); 33 ms at 1.08 s (noon); 50 ms at 1.13 s (noon); 33 ms at 1.17 s (noon); 33 ms at 1.2 s (noon); 33 ms at 1.23 s (noon); 33 ms at 1.27 s (noon); 33 ms at 1.3 s (noon); 50 ms at 1.35 s (noon); 33 ms at 1.38 s (noon); 33 ms at 1.42 s (noon); 33 ms at 1.45 s (noon); 50 ms at 1.5 s (noon); 33 ms at 1.53 s (noon)
+noon slide: 15.4 fps avg, 1% low 4.2, median 50 ms, worst 316.6 ms, 385 frames over 20 ms, 278 over 33 ms, of 393 in 25.4 s; drawn at 0.45x (864x486), detail 0.4, quality {&quot;level&quot;:11,&quot;of&quot;:11,&quot;ratio&quot;:0.45,&quot;shadows&quot;:0,&quot;shadowMap&quot;:512,&quot;powder&quot;:0.4,&quot;clouds&quot;:0.5,&quot;woods&quot;:0.25,&quot;loud&quot;:true,&quot;software&quot;:true,&quot;capped&quot;:false,&quot;moves&quot;:[]}
+console: 4 problem(s)
+  [warning] [.WebGL-0x11c00b67200]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+  [warning] [.WebGL-0x11c00b67200]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+  [warning] [.WebGL-0x11c00b67200]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+  [warning] [.WebGL-0x11c00b67200]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels (this message will no longer repeat)
+</pre></details><details><summary>software-before.log</summary><pre>chrome: ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver); window 1920x1080 at 1x, drawn 864x486
+  long frames in dawn: 1067 ms at 1.07 s (dawn)
+dawn: 41.3 fps avg, 1% low 1.8, median 16.7 ms, worst 1066.6 ms, 1 frames over 20 ms, 1 over 33 ms, of 139 in 3.4 s; drawn at 0.45x (864x486), detail 0.4, quality {&quot;level&quot;:11,&quot;of&quot;:11,&quot;ratio&quot;:0.45,&quot;shadows&quot;:0,&quot;shadowMap&quot;:512,&quot;powder&quot;:0.4,&quot;clouds&quot;:0.5,&quot;woods&quot;:0.25,&quot;loud&quot;:true,&quot;software&quot;:true,&quot;capped&quot;:false,&quot;moves&quot;:[]}
+  long frames in noon slide: 33 ms at 4.32 s (noon, slide 0.15 s); 33 ms at 4.37 s (noon, slide 0.2 s); 33 ms at 4.4 s (noon, slide 0.23 s); 33 ms at 4.45 s (noon, slide 0.28 s); 33 ms at 4.52 s (noon, slide 0.35 s); 33 ms at 4.57 s (noon, slide 0.4 s); 33 ms at 4.6 s (noon, slide 0.43 s); 33 ms at 4.65 s (noon, slide 0.48 s); 33 ms at 4.7 s (noon, slide 0.53 s); 33 ms at 4.75 s (noon, slide 0.58 s); 33 ms at 4.8 s (noon, slide 0.63 s); 33 ms at 4.83 s (noon, slide 0.67 s); 33 ms at 4.88 s (noon, slide 0.72 s); 33 ms at 4.92 s (noon, slide 0.75 s); 33 ms at 4.97 s (noon, slide 0.8 s); 33 ms at 5 s (noon, slide 0.83 s); 33 ms at 5.05 s (noon, slide 0.88 s); 33 ms at 5.08 s (noon, slide 0.92 s); 33 ms at 5.13 s (noon, slide 0.97 s); 33 ms at 5.17 s (noon, slide 1 s); 33 ms at 5.22 s (noon, slide 1.05 s); 67 ms at 5.28 s (noon, slide 1.1 s); 33 ms at 5.32 s (noon, slide 1.13 s); 33 ms at 5.35 s (noon, slide 1.17 s); 33 ms at 5.38 s (noon, slide 1.2 s); 33 ms at 5.42 s (noon, slide 1.23 s); 50 ms at 5.47 s (noon, slide 1.28 s); 33 ms at 5.5 s (noon, slide 1.3 s); 33 ms at 5.53 s (noon, slide 1.33 s); 33 ms at 5.57 s (noon, slide 1.36 s); 33 ms at 5.6 s (noon, slide 1.38 s); 50 ms at 5.65 s (noon, slide 1.42 s); 33 ms at 5.68 s (noon, slide 1.44 s); 33 ms at 5.72 s (noon, slide 1.46 s); 33 ms at 5.75 s (noon, slide 1.48 s); 33 ms at 5.78 s (noon, slide 1.49 s); 33 ms at 5.82 s (noon, slide 1.51 s); 50 ms at 5.87 s (noon, slide 1.54 s); 33 ms at 5.9 s (noon, slide 1.56 s); 33 ms at 5.93 s (noon, slide 1.58 s)
+noon slide: 33.7 fps avg, 1% low 7.4, median 16.7 ms, worst 250 ms, 281 frames over 20 ms, 135 over 33 ms, of 646 in 19.2 s; drawn at 0.45x (864x486), detail 0.4, quality {&quot;level&quot;:11,&quot;of&quot;:11,&quot;ratio&quot;:0.45,&quot;shadows&quot;:0,&quot;shadowMap&quot;:512,&quot;powder&quot;:0.4,&quot;clouds&quot;:0.5,&quot;woods&quot;:0.25,&quot;loud&quot;:true,&quot;software&quot;:true,&quot;capped&quot;:false,&quot;moves&quot;:[]}
+console: 4 problem(s)
+  [warning] [.WebGL-0x13400b67200]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+  [warning] [.WebGL-0x13400b67200]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+  [warning] [.WebGL-0x13400b67200]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+  [warning] [.WebGL-0x13400b67200]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels (this message will no longer repeat)
+</pre></details>
