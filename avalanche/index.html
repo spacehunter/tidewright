@@ -104,7 +104,8 @@
 
 <section id="intro" aria-labelledby="introtitle">
   <div id="lockup">
-    <svg id="emblem" viewBox="0 0 120 120" aria-hidden="true">
+    <div id="emblem" aria-hidden="true">
+    <svg id="em-art" viewBox="0 0 120 120">
       <defs>
         <linearGradient id="em-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b4aa0"/><stop offset="0.55" stop-color="#f08a5d"/><stop offset="1" stop-color="#ffd27a"/></linearGradient>
         <linearGradient id="em-snow" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#c9d8f6"/></linearGradient>
@@ -123,8 +124,10 @@
       <circle cx="60" cy="62" r="46" fill="none" stroke="#fff" stroke-width="3"/>
       <circle cx="60" cy="62" r="52" fill="none" stroke="#ffc247" stroke-width="2.5"/>
       <path id="em-fuse" d="M62 44c-1-9 7-11 6-18s-7-8-4-15" fill="none" stroke="#ffe7b0" stroke-width="2.6" stroke-linecap="round"/>
-      <g id="em-spark" fill="#fff"><path d="M64 0l2.4 7.2 7.2 2.4-7.2 2.4L64 19.2l-2.4-7.2-7.2-2.4 7.2-2.4z"/><circle cx="64" cy="9.6" r="2.6" fill="#ffc247"/></g>
     </svg>
+    <!-- (the spark is a picture of its own, so its turning costs no redrawing of the emblem) -->
+    <svg id="em-spark" viewBox="0 0 120 120" fill="#fff"><path d="M64 0l2.4 7.2 7.2 2.4-7.2 2.4L64 19.2l-2.4-7.2-7.2-2.4 7.2-2.4z"/><circle cx="64" cy="9.6" r="2.6" fill="#ffc247"/></svg>
+    </div>
     <p id="introplace"></p>
     <h1 id="introtitle"></h1>
     <p id="introline" class="lead"></p>

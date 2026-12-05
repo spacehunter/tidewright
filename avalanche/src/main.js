@@ -87,7 +87,7 @@ renderer.setPixelRatio(pixelRatio);
 renderer.shadowMap.enabled = !SOFTWARE; // decided before any shader is built, so nothing is built twice
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.CustomToneMapping; // shade.js: the brightest snow rolls off instead of clipping
-initShade(renderer);
+initShade(renderer, { lean: SOFTWARE });
 // with a graphics card the frame goes through post.js (light brighter than the screen, its glow);
 // without one the materials fit their own colours to the screen and nothing is drawn twice
 const post = SOFTWARE || params.get('post') === '0' ? null : createPost(renderer);
@@ -356,7 +356,8 @@ function forecastLine(S, kind) {
   const race = Season.raceIn(S);
   if (race > 0) parts.push(`<span class="nb">${icon('flag')}<b>Race day</b></span> ${race === 1 ? 'tomorrow' : `in ${race} dawns`}`);
   if (!parts.length && S.dawn === Season.DAWNS) return 'The last day: no storm to plan for.';
-  return parts.join(' · ');
+  // (on a narrow screen each takes a line of its own and the dots between them go: style.css)
+  return parts.map((part) => `<span class="fc">${part}</span>`).join('<span class="dot"> · </span>');
 }
 // the marks of the season on the mountain: the thaw's wet snow, the race course
 function showSeasonMarks(S, dawn = S.dawn) {

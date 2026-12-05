@@ -46,6 +46,19 @@ function run(name, cmd, argv, { timeout = 40 * 60 * 1000 } = {}) {
   console.log(`${ok ? 'passed' : `FAILED (exit ${r.status})`} in ${Math.round((Date.now() - started) / 1000)} s`);
   return { name, ok, text, seconds: Math.round((Date.now() - started) / 1000), command };
 }
+// What else the machine is doing: other programs using more than two fifths of a processor.
+// The stand-in is Chrome slowed four times over, so each of them can cost it a frame.
+function busy() {
+  const r = spawnSync('ps', ['-Ao', 'pcpu=,comm='], { encoding: 'utf8' });
+  return (r.stdout || '').split('\n').map((l) => /^\s*([\d.]+)\s+(.*)$/.exec(l)).filter((m) => m && Number(m[1]) > 40 && !/\/ps$/.test(m[2]))
+    .map((m) => `${m[2].split('/').pop().slice(0, 28)} ${Math.round(Number(m[1]))}%`);
+}
+// Wait (two minutes at most) for the machine to be quiet before a stand-in measurement; says what was still running.
+function settle(limit = 120) {
+  let b = busy();
+  for (let waited = 0; b.length && waited < limit; waited += 5) { spawnSync('sleep', ['5']); b = busy(); }
+  return b;
+}
 const lastLines = (text, n = 6) => text.trim().split('\n').filter((l) => l.trim()).slice(-n).join('\n');
 const node = process.execPath;
 
@@ -80,11 +93,31 @@ for (const m of machines) {
   for (const [side, folder] of [['before', before], ['after', jam]]) {
     if (!folder) continue;
     const json = join(logs, `perf-${m.key}-${side}.json`);
+    const others = m.key === 'standin' ? settle() : [];
     const r = run(`perf-${m.key}-${side}`, node, ['tools/perf.mjs', '--root', folder, ...m.argv, '--out', json], { timeout: 12 * 60 * 1000 });
     row[side] = { ok: r.ok, lines: r.text.trim().split('\n').filter((l) => /^(load|title|dawn|noon slide|night storm|chrome|webkit|pixel)/.test(l)), late: r.text.split('\n').filter((l) => /long frames/.test(l)) };
+    row[side].others = others;
     if (existsSync(json)) { try { row[side].json = JSON.parse(readFileSync(json, 'utf8')); } catch { /* the lines above say it */ } }
   }
   perf.push(row);
+}
+// The stand-in is slowed four times over, so anything else the machine does shows in it as a late
+// frame, in either build. Its noon slide is therefore measured several times more, each side in turn.
+const repeats = Number(opt('--repeat', '5'));
+const again5 = [];
+if (!skip.has('standin') && repeats > 0) {
+  for (let k = 1; k <= repeats; k++) {
+    const row = { k };
+    for (const [side, folder] of [['before', before], ['after', jam]]) {
+      if (!folder) continue;
+      const others = settle();
+      const r = run(`standin-noon-${side}-${k}`, node, ['tools/perf.mjs', '--root', folder, '--size', '3840x2160', '--cpu', '4', '--only', 'noon'], { timeout: 4 * 60 * 1000 });
+      const line = r.text.split('\n').find((l) => /^noon slide/.test(l)) || '';
+      const m = /^noon slide: ([\d.]+) fps avg, 1% low ([\d.]+), median [\d.]+ ms, worst ([\d.]+) ms, (\d+) frames over 20 ms/.exec(line);
+      row[side] = m ? { fps: m[1], low: m[2], worst: m[3], late: Number(m[4]), others } : null;
+    }
+    again5.push(row);
+  }
 }
 if (perf.length) checks.push({ name: 'perf', ok: perf.every((p) => p.after && p.after.ok), command: 'node tools/perf.mjs --root dist/jam … (each machine below)', text: perf.map((p) => (p.after ? p.after.lines.join('\n') : '')).join('\n') });
 
@@ -124,7 +157,15 @@ if (standin && standin.after) {
   if (standin.before) { const b = standin.before.lines.map(short).find((x) => x && x.part === 'noon slide'); md += ` Before: ${b ? `${b.fps} fps, ${b.late} late frames` : 'not measured'}.`; }
   md += '\n';
   for (const l of standin.after.late) md += `\n- ${l.trim()}`;
+  if (standin.after.others && standin.after.others.length) md += `\n- Also running on the Mac when this was measured: ${standin.after.others.join(', ')}.`;
   md += '\n';
+}
+if (again5.length) {
+  const cell = (x) => (x ? `${x.fps} fps (1% low ${x.low}), ${x.late} late, worst ${x.worst} ms${x.others && x.others.length ? `; also running: ${x.others.join(', ')}` : ''}` : 'not measured');
+  const clean = (side) => `${again5.filter((r) => r[side] && r[side].late === 0).length} of ${again5.filter((r) => r[side]).length}`;
+  md += `\n### The stand-in's noon slide, measured ${again5.length} times more\n\nThe stand-in is Chrome slowed four times over at 3840x2160, so whatever else the Mac is doing at that moment (other tasks run on it) shows as a stray late frame in either build. Before each run the tool waits, two minutes at most, for other programs to be quiet, and names any that were not. Each line is one more run of \`tools/perf.mjs --size 3840x2160 --cpu 4 --only noon\`, phase 4 and this build in turn.\n\n| Run | Phase 4 | This build |\n|---|---|---|\n`;
+  for (const r of again5) md += `| ${r.k} | ${cell(r.before)} | ${cell(r.after)} |\n`;
+  md += `\nRuns with no late frame: phase 4 ${clean('before')}, this build ${clean('after')}.\n`;
 }
 md += '\n## The noon slide and the near miss: timing against phase 4\n\n';
 md += `\`tools/polish-timing.mjs\` steps the game's own clock a sixtieth of a second at a time through the biggest noon near miss and a staged charge at the lift, and records when each thing happens. **${timing.ok ? 'Identical to phase 4.' : 'DIFFERENT from phase 4: see logs/timing.log.'}**\n\n`;

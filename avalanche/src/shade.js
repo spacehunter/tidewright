@@ -60,6 +60,10 @@ THREE.ShaderChunk.fog_pars_fragment = /* glsl */`
     vec3 ray = world - cameraPosition;
     float dist = length( ray );
     vec3 rd = ray / max( dist, 1e-4 );
+    #ifdef PK_LEAN
+      float amount = pkHaze.x * dist * smoothstep( 14.0, 80.0, dist ) + pkFar * dist * dist;
+      return vec4( pkFog, ( 1.0 - exp( - amount ) ) * pkHaze.w );
+    #else
     float k = rd.y * pkHaze.y;
     float along = abs( k ) > 1e-4 ? ( 1.0 - exp( - dist * k ) ) / k : dist;
     along = min( along, dist * 2.5 ); // (a long look down into a valley still leaves the far side of it to be seen)
@@ -67,6 +71,7 @@ THREE.ShaderChunk.fog_pars_fragment = /* glsl */`
     float f = ( 1.0 - exp( - amount ) ) * pkHaze.w;
     float toSun = pow( max( dot( rd, pkSunDir ), 0.0 ), 5.0 );
     return vec4( mix( pkFog, pkFogSun, toSun ), f );
+    #endif
   }
 #endif`;
 THREE.ShaderChunk.fog_fragment = '';
@@ -105,6 +110,12 @@ THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars
   }`,
 );
 
+// A machine that draws on its processor pays for every sum in every pixel: it is given the same
+// picture with the fine work left out (PK_LEAN: one look at the relief instead of five, no
+// glints, no sheen, the haze without its height). Set once, before any material is built.
+let LEAN = false;
+export const lean = () => LEAN;
+
 function share(shader) {
   const u = shader.uniforms;
   u.pkFog = AIR.fog;
@@ -114,6 +125,7 @@ function share(shader) {
   u.pkFar = AIR.far;
   // the haze is mixed in before the picture is fitted to the screen, in every material
   shader.fragmentShader = shader.fragmentShader.replace('#include <tonemapping_fragment>', '#include <pk_fog>\n#include <tonemapping_fragment>');
+  if (LEAN) shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#define PK_LEAN\n#include <common>');
 }
 // every built-in material takes part without being asked
 THREE.Material.prototype.onBeforeCompile = function onBeforeCompile(shader) { share(shader); };
@@ -222,8 +234,13 @@ const SNOW_SURFACE = /* glsl */`
   #ifdef PK_BOARD
   {
     vec4 pkA = texture2D( pkDetail, vBoard * 0.37 );
-    vec4 pkB = texture2D( pkDetail, vBoard * 1.9 + 0.37 );
-    vec4 pkC = texture2D( pkDetail, vBoard * 0.083 + 0.11 );
+    #ifdef PK_LEAN
+      vec4 pkB = pkA;
+      vec4 pkC = pkA;
+    #else
+      vec4 pkB = texture2D( pkDetail, vBoard * 1.9 + 0.37 );
+      vec4 pkC = texture2D( pkDetail, vBoard * 0.083 + 0.11 );
+    #endif
     vec2 slope = ( pkA.rg - 0.5 ) * 1.9 + ( pkB.rg - 0.5 ) * 0.55;
     vec3 snowCol = mix( vec3( 0.86, 0.91, 1.0 ), vec3( 1.0, 0.995, 0.98 ), 0.35 + 0.65 * pkA.b ) * ( 0.94 + 0.08 * pkC.b );
     pkSnow = 1.0;
@@ -231,18 +248,24 @@ const SNOW_SURFACE = /* glsl */`
     #ifdef PK_TERRAIN
       // rock where it is too steep for snow to lie, with snow on its ledges
       float rock = smoothstep( 0.44, 0.56, vLook.x + ( pkA.b - 0.5 ) * 0.5 + ( pkC.b - 0.5 ) * 0.35 );
-      vec3 flatN = normalize( cross( dFdx( vViewPosition ), dFdy( vViewPosition ) ) );
       vec3 worldP = vPkW;
       float strata = 0.5 + 0.5 * sin( worldP.y * 2.3 + pkC.b * 7.0 + worldP.x * 0.21 );
       vec3 rockCol = mix( vec3( 0.36, 0.33, 0.4 ), vec3( 0.56, 0.5, 0.52 ), strata );
       rockCol = mix( rockCol, vec3( 0.5, 0.4, 0.34 ), 0.35 * pkA.b * ( 1.0 - strata ) );
       vec2 ruv = vec2( worldP.x * 0.8 + worldP.z * 0.6, worldP.y + worldP.z * 0.3 );
-      vec4 rA = texture2D( pkDetail, ruv * vec2( 0.11, 0.05 ) );
-      vec4 rB = texture2D( pkDetail, ruv.yx * vec2( 0.2, 0.43 ) + 0.3 );
+      #ifdef PK_LEAN
+        vec4 rA = pkA;
+        vec4 rB = pkA;
+        vec3 rockN = normal;
+      #else
+        vec3 flatN = normalize( cross( dFdx( vViewPosition ), dFdy( vViewPosition ) ) );
+        vec4 rA = texture2D( pkDetail, ruv * vec2( 0.11, 0.05 ) );
+        vec4 rB = texture2D( pkDetail, ruv.yx * vec2( 0.2, 0.43 ) + 0.3 );
+        vec3 rockN = pkTilt( normalize( mix( normal, flatN, 0.75 ) ), ruv, ( rB.rg - 0.5 ) * 3.2 + ( rA.rg - 0.5 ) * 2.4 );
+        float ledge = smoothstep( 0.6, 0.84, inverseTransformDirection( rockN, viewMatrix ).y + ( rB.b - 0.5 ) * 0.4 );
+        rock *= 1.0 - 0.85 * ledge;
+      #endif
       rockCol *= 0.6 + 0.45 * rB.b + 0.25 * rA.b;
-      vec3 rockN = pkTilt( normalize( mix( normal, flatN, 0.75 ) ), ruv, ( rB.rg - 0.5 ) * 3.2 + ( rA.rg - 0.5 ) * 2.4 );
-      float ledge = smoothstep( 0.6, 0.84, inverseTransformDirection( rockN, viewMatrix ).y + ( rB.b - 0.5 ) * 0.4 );
-      rock *= 1.0 - 0.85 * ledge;
       // the pistes: groomed flat, corduroy down the fall line, a line of the run's colour along each side
       float groomed = 0.0;
       float carved = 0.0;
@@ -261,12 +284,18 @@ const SNOW_SURFACE = /* glsl */`
         edgeTint += pkRunTint[ r ] * e;
         edge = max( edge, e );
       }
-      float cordFreq = 300.0;
-      float cordFade = 1.0 - smoothstep( 0.18, 0.5, fwidth( vBoard.x ) * cordFreq * 0.16 );
-      float cord = sin( vBoard.x * cordFreq );
-      slope = mix( slope, vec2( cos( vBoard.x * cordFreq ) * 0.8 * cordFade, 0.0 ) + ( pkB.rg - 0.5 ) * 0.2, groomed );
-      snowCol = mix( snowCol, vec3( 0.95, 0.97, 1.0 ) * ( 0.97 + 0.03 * cord * cordFade ), groomed );
+      #ifdef PK_LEAN
+        slope *= 1.0 - 0.8 * groomed;
+        snowCol = mix( snowCol, vec3( 0.95, 0.97, 1.0 ), groomed );
+      #else
+        float cordFreq = 300.0;
+        float cordFade = 1.0 - smoothstep( 0.18, 0.5, fwidth( vBoard.x ) * cordFreq * 0.16 );
+        float cord = sin( vBoard.x * cordFreq );
+        slope = mix( slope, vec2( cos( vBoard.x * cordFreq ) * 0.8 * cordFade, 0.0 ) + ( pkB.rg - 0.5 ) * 0.2, groomed );
+        snowCol = mix( snowCol, vec3( 0.95, 0.97, 1.0 ) * ( 0.97 + 0.03 * cord * cordFade ), groomed );
+      #endif
       // what skis have carved today, and where the snowcat went
+      #ifndef PK_LEAN
       vec2 tuv = vec2( vBoard.x / 5.0, ( vBoard.y - 3.6 ) / 6.4 );
       if ( tuv.y > 0.0 && tuv.y < 1.0 && tuv.x > 0.0 && tuv.x < 1.0 ) {
         vec4 tr = texture2D( pkTracks, tuv );
@@ -274,6 +303,7 @@ const SNOW_SURFACE = /* glsl */`
         snowCol *= 1.0 - 0.2 * cut;
         pkCavity *= 1.0 - 0.4 * cut;
       }
+      #endif
       // the lines between the cells: faint, like a patroller's map laid on the snow
       float onBoard = step( -0.02, vBoard.x ) * step( vBoard.x, 5.02 ) * step( -0.02, vBoard.y ) * step( vBoard.y, 7.02 );
       if ( onBoard > 0.01 ) {
@@ -289,7 +319,12 @@ const SNOW_SURFACE = /* glsl */`
       pkCavity *= 0.7 + 0.3 * vLook.y;
       snowCol = mix( snowCol, snowCol * vec3( 0.86, 0.92, 1.0 ), vLook.z * 0.6 );
       diffuseColor.rgb = mix( snowCol, rockCol, rock );
-      normal = normalize( mix( pkTilt( normal, vBoard, slope ), rockN, rock ) );
+      #ifdef PK_LEAN
+        // (the board lies across the mountain and up it: near enough for a relief this small)
+        normal = normalize( normal + ( viewMatrix * vec4( slope.x, 0.0, - slope.y, 0.0 ) ).xyz * ( 0.45 * pkSnow * ( 1.0 - rock ) ) );
+      #else
+        normal = normalize( mix( pkTilt( normal, vBoard, slope ), rockN, rock ) );
+      #endif
       pkSnow = 1.0 - rock;
       pkCavity = mix( pkCavity, 0.7 + 0.3 * rB.b, rock );
       pkGloss = pkWet * 0.5 * pkSnow;
@@ -310,7 +345,11 @@ const SNOW_SURFACE = /* glsl */`
       float crack = 1.0 - smoothstep( cw * 0.35, cw, cl.y );
       vec2 plateTilt = ( vec2( fract( cl.z * 7.13 ), fract( cl.z * 3.71 ) ) - 0.5 ) * 2.2;
       float plateTone = 0.86 + 0.2 * fract( cl.z * 5.3 );
-      float streak = texture2D( pkDetail, vec2( vBoard.x * 2.3, vBoard.y * 0.22 ) ).b;
+      #ifdef PK_LEAN
+        float streak = pkA.b;
+      #else
+        float streak = texture2D( pkDetail, vec2( vBoard.x * 2.3, vBoard.y * 0.22 ) ).b;
+      #endif
       float run = smoothstep( 0.52, 0.72, streak ) * wet;
       slope = slope * mix( 0.6, 0.35, broken ) + mix( ripSlope * ( 1.0 - 0.6 * wet ), plateTilt, broken );
       vec2 inCell = fract( vBoard );
@@ -335,10 +374,14 @@ const SNOW_SURFACE = /* glsl */`
       // snow that has slid: lumps and furrows, running while it moves and frozen where it stops
       vec2 muv = vBoard * 1.35;
       vec2 run = vec2( 0.0, - pkFlowTime );
-      vec4 mA = texture2D( pkDetail, muv + run );
-      vec4 mS = texture2D( pkDetail, muv * 1.3 + 0.5 );
       float moving = smoothstep( 0.0, 0.5, vFlow );
-      vec4 m = mix( mS, mA, moving );
+      #ifdef PK_LEAN
+        vec4 m = texture2D( pkDetail, muv + run * step( 0.25, vFlow ) );
+      #else
+        vec4 mA = texture2D( pkDetail, muv + run );
+        vec4 mS = texture2D( pkDetail, muv * 1.3 + 0.5 );
+        vec4 m = mix( mS, mA, moving );
+      #endif
       vec3 cl = vec3( 0.0 );
       float lump = m.b;
       slope = ( m.rg - 0.5 ) * mix( 5.5, 3.5, moving ) + ( pkB.rg - 0.5 ) * 2.2;
@@ -378,7 +421,7 @@ const SNOW_LIGHT = /* glsl */`
       #endif
       reflectedLight.indirectDiffuse *= pkCavity;
       reflectedLight.directDiffuse *= 0.5 + 0.5 * pkCavity;
-      #if NUM_DIR_LIGHTS > 0
+      #if NUM_DIR_LIGHTS > 0 && !defined( PK_LEAN )
         vec3 pkL = directionalLights[ 0 ].direction;
         vec3 pkSunCol = directionalLights[ 0 ].color;
         float pkLit = dot( reflectedLight.directDiffuse, vec3( 0.34 ) ) / max( dot( diffuseColor.rgb, vec3( 0.34 ) ), 0.08 );
@@ -396,7 +439,7 @@ const SNOW_LIGHT = /* glsl */`
         // a soft sheen where the sun grazes packed or wet snow
         pkExtra += pkSunCol * pkLit * ( pkSnow * 0.05 * pow( pkNH, 14.0 ) + pkGloss * 0.9 * pow( pkNH, 70.0 ) );
       #endif
-      #if NUM_HEMI_LIGHTS > 0
+      #if NUM_HEMI_LIGHTS > 0 && !defined( PK_LEAN )
         float pkRim = pow( 1.0 - saturate( dot( normal, geometryViewDir ) ), 4.0 );
         pkExtra += hemisphereLights[ 0 ].skyColor * pkRim * 0.07 * pkSnow;
       #endif
@@ -509,14 +552,15 @@ const CLOUD_FRAGMENT = /* glsl */`${NOISE_GLSL}
 
 // Draws the pattern textures and puts them where the materials look. Called once, before
 // anything is drawn; costs two small draws and no download.
-export function initShade(renderer) {
+export function initShade(renderer, { lean = false } = {}) {
+  LEAN = lean;
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
   geo.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 2, 0, 0, 2], 2));
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   const draw = (fragmentShader, size) => {
-    const target = new THREE.WebGLRenderTarget(size, size, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping });
-    target.texture.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+    const target = new THREE.WebGLRenderTarget(size, size, { depthBuffer: false, generateMipmaps: true, minFilter: lean ? THREE.LinearMipmapNearestFilter : THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping });
+    target.texture.anisotropy = lean ? 1 : Math.min(4, renderer.capabilities.getMaxAnisotropy());
     const material = new THREE.ShaderMaterial({ vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4( position.xy, 0.0, 1.0 ); }', fragmentShader, depthTest: false, depthWrite: false, toneMapped: false });
     const mesh = new THREE.Mesh(geo, material);
     mesh.frustumCulled = false;

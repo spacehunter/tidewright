@@ -9,7 +9,7 @@ import { COLS, STEEP } from '../../src/rules.js';
 import { surf, surfNormal } from './terrain.js';
 import { BLOCKS_PER_CELL } from './slideplan.js';
 import { SNOW_LOOK } from './world.js';
-import { lambert, AIR } from './kit.js';
+import { lambert, AIR, lean } from './kit.js';
 
 const MAX_BLOCKS = STEEP * COLS * BLOCKS_PER_CELL;
 export const MAX_PUFFS = 300; // free puffs
@@ -31,7 +31,7 @@ const HIDDEN = new THREE.Matrix4().makeScale(0, 0, 0);
 function clodGeometry() {
   // (on a phone a clod is a few pixels across: it is made of a quarter of the triangles there)
   const fine = !(typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches);
-  const geo = new THREE.IcosahedronGeometry(0.5, fine ? 2 : 1); // (its normals are a ball's, so it is lit as a round thing)
+  const geo = new THREE.IcosahedronGeometry(0.5, lean() ? 0 : fine ? 2 : 1); // (its normals are a ball's, so it is lit as a round thing)
   const p = geo.getAttribute('position');
   const col = new Float32Array(p.count * 3);
   const lump = (x, y, z) => Math.sin(x * 5.1 + 1.3) * Math.sin(y * 4.3 + 0.7) * Math.sin(z * 4.7 + 2.1) + 0.5 * Math.sin(x * 9.7 + y * 8.3 + z * 7.9);
@@ -235,6 +235,7 @@ export function createSlideFx(scene, world, mass) {
       varying float vDeep;
       varying vec2 vTurn;
       varying vec2 vSeed;
+      varying float vEdge;
       #include <fog_pars_vertex>
       void main() {
         vUv = uv;
@@ -247,6 +248,9 @@ export function createSlideFx(scene, world, mass) {
         // a billow right at the lens would be one blank sheet: it thins as it reaches the camera,
         // and the ones behind it, which still have a shape, show through
         vCover *= smoothstep( 1.4, 5.0, - mvPosition.z );
+        // a billow that is large on the screen has a wide, ragged edge: drawn as sharply as a far one
+        // it would be a disc
+        vEdge = clamp( iData.x * projectionMatrix[ 1 ][ 1 ] / max( 0.5, - mvPosition.z ) * 0.5, 0.16, 0.32 );
         float c = cos( iData.z );
         float s = sin( iData.z );
         vTurn = vec2( c, s );
@@ -271,11 +275,16 @@ export function createSlideFx(scene, world, mass) {
       varying float vDeep;
       varying vec2 vTurn;
       varying vec2 vSeed;
+      varying float vEdge;
       #include <common>
       #include <fog_pars_fragment>
       float billows( vec2 p ) {
+        #ifdef PK_LEAN
+          return texture2D( noise, p + vec2( 0.0, - time * 0.035 ) ).g;
+        #else
         // (read a little soft, so the seams between billows are folds and not lines)
         return texture2D( noise, p + vec2( 0.0, - time * 0.035 ), 1.6 ).g * 0.62 + texture2D( noise, p * 2.3 + 0.37 - vec2( time * 0.05, 0.0 ), 1.2 ).g * 0.38;
+        #endif
       }
       void main() {
         vec2 q = ( vUv - 0.5 ) * 2.0;
@@ -283,9 +292,26 @@ export function createSlideFx(scene, world, mass) {
         if ( r2 > 1.0 ) discard;
         vec2 p = vUv * 0.36 + vSeed;
         float b = billows( p );
+        #ifdef PK_LEAN
+        {
+          // the same billow in a few sums, for a machine that draws on its processor: one look at
+          // the pattern, lit across by the sun and down into the cloud
+          float thick = ( 1.0 - r2 ) * 1.3 + ( b - 0.5 ) * 1.25 - 0.28 - vWear * 1.2;
+          float seen = clamp( thick * 6.25, 0.0, 1.0 ) * vCover * ( 1.0 - 0.5 * vWear );
+          if ( seen < 0.004 ) discard;
+          vec2 sunIn = vec2( vTurn.x * sunView.x + vTurn.y * sunView.y, - vTurn.y * sunView.x + vTurn.x * sunView.y );
+          float light = clamp( 0.5 + 0.55 * dot( q, sunIn ) + 0.3 * sunView.z + ( b - 0.5 ) * 1.2, 0.0, 1.0 ) * ( 1.0 - 0.42 * vDeep );
+          vec3 c = mix( mix( shade, lit, light ), shade * 1.04, vWear * 0.65 );
+          gl_FragColor = vec4( mix( c, vec3( 0.05, 0.045, 0.045 ), vSoot ), seen );
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+          return;
+        }
+        #endif
         // a ball of powder whose edge is eaten into by the billows, worn to wisps as it ages
-        float dens = ( 1.0 - r2 ) * 1.3 + ( b - 0.5 ) * 1.25 - 0.28 - vWear * 1.2;
-        float cover = smoothstep( 0.0, 0.16, dens ) * vCover;
+        // (towards its rim the billows eat further in, so the rim is never an arc)
+        float dens = ( 1.0 - r2 ) * 1.3 + ( b - 0.5 ) * ( 1.25 + 0.9 * r2 ) - 0.28 - vWear * 1.2;
+        float cover = smoothstep( 0.0, vEdge, dens ) * vCover * ( 1.0 - smoothstep( 0.7, 1.0, r2 ) );
         if ( layered > 0.5 ) {
           // in its own picture nothing hides the powder but this: what stands in front of it, and
           // where it meets the snow it thins away instead of ending in a line

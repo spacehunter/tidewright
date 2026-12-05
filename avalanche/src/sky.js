@@ -3,7 +3,7 @@
 // storm, which stands on the horizon it will come from and grows through the day.
 
 import * as THREE from 'three';
-import { rng, lerp, clamp01, lambert, AIR } from './kit.js';
+import { rng, lerp, clamp01, lambert, AIR, lean } from './kit.js';
 import { surf } from './terrain.js';
 
 const BANK = 22; // billows in one bank of storm cloud
@@ -188,7 +188,8 @@ export function createSky(scene) {
     geo.setIndex(index);
     const ranges = new THREE.Mesh(geo, lambert({ vertexColors: true, side: THREE.DoubleSide }, 'range'));
     ranges.frustumCulled = false;
-    scene.add(ranges);
+    ranges.renderOrder = 1; // after the mountain, which hides most of them: what is hidden is then not worked out
+    if (!lean()) scene.add(ranges); // (seven lines of mountains, each as wide as the screen: too much for a machine that draws on its processor)
     // `tops[n]`, `saddles[n]`: the height of line n's highest top and of its lowest saddle; `steps[n]`: how far
     // down its face shows above the line in front of it, which is where its snow must end and its rock begin
     const DOWN = [0, 1.7, 0.85, 0.48, 0];

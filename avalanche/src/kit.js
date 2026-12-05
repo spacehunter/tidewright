@@ -61,7 +61,7 @@ export function strut(a, b, thick, color) {
 }
 
 // The light's edge and the lit materials live in shade.js with the rest of the look.
-export { SUN, AIR, lambert, sunlit } from './shade.js';
+export { SUN, AIR, lambert, sunlit, lean } from './shade.js';
 
 // Joins shapes into one mesh and keeps each shape's own normals, so round things stay
 // round (a helmet, a shoulder, a log) and boxes keep their edges. A colour per part;

@@ -143,6 +143,7 @@ export function createPost(renderer) {
   const POWDER_LAYER = 1;
   const POWDER_PIXELS = 2.4e6; // as many as a 1080p screen has, and a little over
   let cloud = null; // the powder's mesh (slidefx.js)
+  let lit = false;
   const clearWas = new THREE.Color();
   const draw = (p, to) => { renderer.setRenderTarget(to); renderer.render(p.mesh, camera); };
 
@@ -182,6 +183,9 @@ export function createPost(renderer) {
     renderer.shadowMap.autoUpdate = false;
     renderer.shadowMap.needsUpdate = false;
     if (cloud && cloud.geometry.instanceCount > 0) {
+      // (the lights are in the powder's picture too, though nothing in it is lit by them: a draw
+      // with other lights than the one before makes three.js look every material's program up again)
+      if (!lit) { lit = true; scene.traverse((o) => { if (o.isLight) o.layers.enable(POWDER_LAYER); }); }
       const u = cloud.material.uniforms;
       u.sceneDepth.value = target.depthTexture;
       u.layer.value.set(1 / powder.width, 1 / powder.height, sceneCamera.near, sceneCamera.far);
