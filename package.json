@@ -6,6 +6,9 @@
   "scripts": {
     "test": "node --test test/*.test.js",
     "bots": "node test/bots.js",
+    "bots:season": "node test/model-check.js --seeds 60 --only phase1-first,phase1-seeds,first,winters",
+    "model-check": "node test/model-check.js --seeds 480 --only base,dump,thaw,race,all",
+    "winters": "node tools/verify-winters.js",
     "serve": "npx --yes serve -l 5179 .",
     "standalone": "node tools/make-standalone.js",
     "standalone:avalanche": "node tools/make-avalanche-standalone.js",

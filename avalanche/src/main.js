@@ -7,12 +7,14 @@
 import * as THREE from 'three';
 import {
   COLS, ROWS, STEEP, MOUNTAIN, RUNS, RUN_KEYS, FULL_DAY, RULES,
-  canFire, previewSlide, previewNoon, stormMap,
+  canFire, previewSlide, previewNoon, stormMap, runIncome,
 } from '../../src/rules.js';
-import { stormShort, stormWords } from '../../src/content.js';
+import { FIRST_SEASON, stormShort, stormWords } from '../../src/content.js';
 import * as Season from '../../src/season.js';
 import { coach, dawnGoal, teachingResult } from '../../src/coach.js';
 import { bestDay } from '../../src/solver.js';
+import { dayBest, grade, furthestDawn } from '../../src/score.js';
+import { winter, seedFrom, seedOfTheDay, WINTER_COUNT } from '../../src/winters.js';
 import { surf, surfLift, rayToBoard } from './terrain.js';
 import { createWorld, rng, SNOW_LOOK, DAY } from './world.js';
 import { planSlide } from './slideplan.js';
@@ -107,17 +109,20 @@ const game = {
   tod: 0,
   confirm: false,
   staged: false, // a charge's slide is being watched from the valley
+  practice: null, // the finished season, while one of its dawns is played again for practice
 };
+// the season a saved id stands for: 0 is the first season, anything else a winter's seed
+const specFor = (id) => (id === FIRST_SEASON.id ? FIRST_SEASON : winter(id));
 
 // Where the page may not keep anything (a sandboxed frame, storage switched off) the season
 // lasts as long as the page, and the first screen says so.
 let canSave = true;
 function save() {
-  if (!canSave) return;
+  if (!canSave || game.practice) return; // a practice dawn is never kept
   try { localStorage.setItem(SAVE_KEY, Season.serialize(game.S)); } catch { canSave = false; }
 }
 function load() {
-  try { return Season.deserialize(localStorage.getItem(SAVE_KEY)); } catch { canSave = false; return null; }
+  try { return Season.deserialize(localStorage.getItem(SAVE_KEY), specFor); } catch { canSave = false; return null; }
 }
 function forget() {
   try { localStorage.removeItem(SAVE_KEY); } catch { /* nothing kept, nothing to forget */ }
@@ -131,7 +136,7 @@ function describe(log, before) {
   const bad = [];
   if (log.tower) bad.push(before.towerDown ? 'runs over the lift again' : 'hits the lift');
   for (const i of log.forestLost) bad.push(i === FOREST[0] ? 'flattens the upper forest' : 'flattens the last trees above the lodge');
-  if (!log.tower && log.buried.length) bad.push(`buries the ${list(log.buried.map((k) => RUNS[k].name))} run${log.buried.length > 1 ? 's' : ''}`);
+  if (!log.tower && log.buried.length) bad.push(`buries the ${list(log.buried.map((k) => RUNS[k].name))} run${log.buried.length > 1 ? 's' : ''}${log.buried.includes('k') && Season.raceAt(game.S) ? ' on race day' : ''}`);
   if (bad.length) return { text: `it ${list(bad)}`, bad: true };
   if (log.stops.includes(TOWER - COLS)) return { text: 'it stops one cell above the lift', bad: false };
   if (log.stops.includes(LODGE - COLS)) return { text: before.forest[LODGE - COLS] ? 'it stops in the last trees above the lodge' : 'it stops one cell above the lodge', bad: false };
@@ -152,18 +157,23 @@ function statusText() {
   const S = game.S;
   const s = S.state;
   if (game.phase !== 'dawn') return game.message;
+  const thaw = Season.weatherAt(S) === 'thaw';
   if (game.view === 'noon') {
-    const log = previewNoon(s);
+    const log = previewNoon(s, Season.weatherAt(S));
     const pay = ` Today would pay ${money(Season.tomorrow(S).income)}.`;
-    if (!log) return `<b>At noon</b> nothing lets go: nothing is primed.${pay}`;
-    return `<b>At noon</b> ${plural(log.mass, 'cell')} let${log.mass === 1 ? 's' : ''} go: ${verdict(describe(log, s))}.${log.lodge ? '' : pay}`;
+    if (!log) return `<b>At noon</b> nothing lets go: ${thaw ? 'the slope is bare' : 'nothing is primed'}.${pay}`;
+    return `<b>At noon${thaw ? ', in the thaw,' : ''}</b> ${plural(log.mass, 'cell')} let${log.mass === 1 ? 's' : ''} go: ${verdict(describe(log, s))}.${log.lodge ? '' : pay}`;
   }
   if (game.view === 'tomorrow') {
     const tm = Season.tomorrow(S);
     if (tm.lodge) return '<b>There is no tomorrow:</b> <span class="bad">noon reaches the lodge</span> as the mountain stands.';
     const red = tm.state.snow.filter((v) => v >= RULES.primed).length;
     const amber = tm.state.snow.filter((v) => v === RULES.loaded).length;
-    return `<b>If you press Noon now</b> today pays ${money(tm.income)}, and you wake to this: ${red ? `<span class="bad">${red} primed</span>` : '<span class="good">nothing primed</span>'}, ${amber} loaded.${tm.state.towerDown ? ' The lift is still out.' : ''}`;
+    const thawNext = Season.weatherAt(S, S.dawn + 1) === 'thaw';
+    const what = thawNext
+      ? (red + amber ? `<span class="bad">${plural(red + amber, 'cell')} that all let go at noon, in the thaw</span>` : '<span class="good">a bare slope for the thaw</span>')
+      : `${red ? `<span class="bad">${red} primed</span>` : '<span class="good">nothing primed</span>'}, ${amber} loaded`;
+    return `<b>If you press Noon now</b> today pays ${money(tm.income)}, and you wake to this: ${what}.${Season.raceAt(S, S.dawn + 1) ? ' It is race day.' : ''}${tm.state.towerDown ? ' The lift is still out.' : ''}`;
   }
   const shown = shownCell();
   if (shown >= 0) {
@@ -182,6 +192,28 @@ function statusText() {
   return `${plural(s.charges, 'charge')} left.`;
 }
 
+const thawToday = (S) => Season.weatherAt(S) === 'thaw';
+// "Dawn 5 of 12", and the seed of a winter that has one
+function dawnTitle(S) {
+  return `Dawn ${S.dawn} <small>of ${Season.DAWNS}${S.spec.id ? ` · seed ${S.spec.id}` : ''}</small>`;
+}
+// what is coming: tonight's storm, tomorrow's weather, race day while it is on the notice board
+function forecastLine(S, kind) {
+  const parts = [];
+  if (kind) parts.push(`❄ Tonight: <b>${stormShort(kind)}</b>`);
+  if (Season.carriesOver(S) && Season.weatherAt(S, S.dawn + 1) === 'thaw') parts.push('☀ Tomorrow: <b>the thaw</b>');
+  const race = Season.raceIn(S);
+  if (race > 0) parts.push(`⚑ <b>Race day</b> ${race === 1 ? 'tomorrow' : `in ${race} dawns`}`);
+  if (!parts.length && S.dawn === Season.DAWNS) return 'The last day: no storm to plan for.';
+  return parts.join(' · ');
+}
+// the marks of the season on the mountain: the thaw's wet snow, the race course
+function showSeasonMarks(S, dawn = S.dawn) {
+  world.setThaw(Season.weatherAt(S, dawn) === 'thaw');
+  const race = Season.raceIn(S, dawn);
+  world.setRace(race === 0 ? 2 : race > 0 ? 1 : 0);
+}
+
 // Everything on the page that follows from the game: called after every change.
 function refresh() {
   const S = game.S;
@@ -193,13 +225,16 @@ function refresh() {
   document.body.classList.toggle('cinema', game.staged || ['noon', 'result', 'night'].includes(game.phase));
   document.body.classList.toggle('keys', game.input === 'keys');
 
-  $('dawnno').innerHTML = `Dawn ${S.dawn} <small>of ${Season.DAWNS}</small>`;
-  $('bank').textContent = money(S.bank);
+  $('dawnno').innerHTML = dawnTitle(S);
+  $('bank').textContent = game.practice ? 'practice' : money(S.bank);
+  const tag = game.practice ? ['practice', 'PRACTICE'] : thawToday(S) ? ['thaw', 'THAW'] : Season.raceAt(S) ? ['race', 'RACE DAY'] : null;
+  $('daytag').hidden = !tag;
+  if (tag) { $('daytag').className = tag[0]; $('daytag').textContent = tag[1]; }
   const tip = coach(S, { input: game.input, shown: shownCell(), view: game.view, sawTomorrow: game.sawTomorrow });
   if (dawn || game.phase === 'busy') {
     if (tip) game.lastTip = tip.text;
     // while a coached charge runs, the coach's last line stays up
-    $('goal').innerHTML = tip ? tip.text : (game.phase === 'busy' && Season.isTeaching(S.dawn) && S.dawn < 3 && game.lastTip) || dawnGoal(S.dawn, Season.DAWNS);
+    $('goal').innerHTML = tip ? tip.text : (game.phase === 'busy' && S.spec.id === 0 && S.dawn < 3 && game.lastTip) || dawnGoal(S);
   }
   status(statusText());
 
@@ -207,25 +242,26 @@ function refresh() {
   $('charges').querySelectorAll('i').forEach((p, k) => p.classList.toggle('used', k >= left));
   $('charges').setAttribute('aria-label', `${plural(left, 'charge')} left`);
   $('noon').classList.toggle('ready', dawn && (left === 0 || Boolean(tip && tip.button === 'noon')));
-  $('noonview').hidden = S.dawn < 2;
-  $('tomorrow').hidden = !Season.carriesOver(S.dawn);
+  $('noon').querySelector('span').textContent = thawToday(S) ? 'red and amber let go' : 'the red lets go';
+  $('noonview').hidden = S.spec.id === 0 && S.dawn < 2;
+  $('tomorrow').hidden = !Season.carriesOver(S);
   $('noonview').setAttribute('aria-pressed', String(game.view === 'noon'));
   $('tomorrow').setAttribute('aria-pressed', String(game.view === 'tomorrow'));
   for (const id of ['noonview', 'tomorrow', 'retrydawn']) $(id).classList.toggle('pulse', Boolean(dawn && tip && tip.button === id));
   $('retrydawn').hidden = !(Season.canRetry(S) && S.shots.length > 0);
-  const kind = Season.stormAfter(S.dawn);
+  const kind = Season.stormAfter(S);
   const viewing = dawn ? game.view : 'board';
   $('forecast').className = viewing === 'board' ? '' : viewing;
   $('forecast').innerHTML = viewing === 'noon' ? '<b>NOON VIEW</b> what noon does as the mountain stands'
     : viewing === 'tomorrow' ? (Season.tomorrow(S).lodge ? '<b>NO TOMORROW</b> noon reaches the lodge' : '<b>TOMORROW’S DAWN</b> if you press Noon now')
-      : kind ? `❄ Tonight: <b>${stormShort(kind)}</b>` : S.dawn === Season.DAWNS ? 'The last day: no storm to plan for.' : '';
-  $('keys').textContent = `Arrows move · Enter fires · N noon${S.dawn < 2 ? '' : ' · V noon view'}${Season.carriesOver(S.dawn) ? ' · T tomorrow' : ''} · M sound · R ${Season.canRetry(S) ? 'retry' : 'restart'}`;
+      : forecastLine(S, kind);
+  $('keys').textContent = `Arrows move · Enter fires · N noon${$('noonview').hidden ? '' : ' · V noon view'}${Season.carriesOver(S) ? ' · T tomorrow' : ''} · M sound · R ${Season.canRetry(S) ? 'retry' : 'restart'}`;
 
   // on the mountain: the preview, the frames, the forecast
   const view = dawn ? game.view : 'board';
   const shown = shownCell();
   if (view === 'noon') {
-    const log = previewNoon(s);
+    const log = previewNoon(s, Season.weatherAt(S));
     if (log) preview.show(log, -1, s); else preview.clear();
   } else if (view === 'tomorrow') {
     const tm = Season.tomorrow(S);
@@ -251,7 +287,7 @@ function showBoard(state) {
 }
 function showForecast() {
   const S = game.S;
-  const kind = Season.stormAfter(S.dawn);
+  const kind = Season.stormAfter(S);
   if (game.staged || (game.phase !== 'dawn' && game.phase !== 'busy')) return storm.showForecast(null);
   if (game.view === 'tomorrow') {
     const tm = Season.tomorrow(S);
@@ -267,8 +303,8 @@ function showForecast() {
 function setView(view) {
   if (game.phase !== 'dawn') return;
   const S = game.S;
-  if (view === 'noon' && S.dawn < 2) return;
-  if (view === 'tomorrow' && !Season.carriesOver(S.dawn)) return;
+  if (view === 'noon' && $('noonview').hidden) return;
+  if (view === 'tomorrow' && !Season.carriesOver(S)) return;
   if (game.view === view) view = 'board';
   const was = game.view;
   game.view = view;
@@ -278,12 +314,14 @@ function setView(view) {
     game.sawTomorrow = true;
     const tm = Season.tomorrow(S);
     if (!tm.lodge) {
+      showSeasonMarks(S, S.dawn + 1);
       showBoard(tm.state);
       mass.peek(tm.state.debris);
       fx.clods.visible = false;
       for (const k of RUN_KEYS) world.setRunClosed(k, false);
     }
   } else if (was === 'tomorrow') {
+    showSeasonMarks(S);
     showBoard(S.state);
     mass.peek(null);
     fx.clods.visible = true;
@@ -929,7 +967,7 @@ function showResult() {
     detail.push('A slide reached it. The season ends here.');
     // was there anything to be done this morning? If not, say when it was lost
     const yesterday = S.log[S.log.length - 1];
-    if (!Season.isTeaching(S.dawn) && yesterday && bestDay(S.start) === null) detail.push(`No plan could have saved it this morning: it was lost yesterday, on a ${money(yesterday.income)} day.`);
+    if (!Season.isTeaching(S) && !game.practice && yesterday && bestDay(S.start, Season.weatherAt(S), Season.raceAt(S)) === null) detail.push(`No plan could have saved it this morning: it was lost yesterday, on a ${money(yesterday.income)} day.`);
   } else if (hitToday) {
     headline = 'The lift is down.';
     detail.push(`${noonLog && noonLog.tower ? `The noon slide reached the tower with ${noonLog.flow[TOWER]} still in it.` : 'A slide came down on the tower.'} No lift, no skiers: nothing today, nothing tomorrow.`);
@@ -937,7 +975,8 @@ function showResult() {
     headline = 'The lift is still out.';
     detail.push('Nothing today. It runs again tomorrow.');
   } else {
-    headline = day.income === FULL_DAY ? 'Every run is open.' : day.open.length ? 'The lift is turning.' : 'Every run is buried.';
+    headline = day.open.length === RUN_KEYS.length ? 'Every run is open.' : day.open.length ? 'The lift is turning.' : 'Every run is buried.';
+    if (Season.raceAt(S)) detail.push(day.open.includes('k') ? 'The race is run: Black pays double.' : 'No race today: the Black run is buried.');
     const near = (cell, what) => {
       if (!noonLog) return;
       const stop = noonLog.stops.find((i) => colOf(i) === colOf(cell));
@@ -949,6 +988,7 @@ function showResult() {
     near(TOWER, 'lift');
     near(LODGE, 'lodge');
     if (noonLog === null) detail.push('Nothing came down at noon.');
+    else if (noonLog && thawToday(S)) detail.push(`The thaw brought down ${noonLog.mass === 1 ? 'the last cell' : `all ${noonLog.mass} cells`} that were left.`);
     if (day.closed.length && day.open.length) detail.push(`${list(day.closed.map((k) => RUNS[k].name))} ${day.closed.length > 1 ? 'are' : 'is'} buried and stay${day.closed.length > 1 ? '' : 's'} shut today.`);
   }
   const lost = FOREST.filter((i) => S.start.forest[i] && !s.forest[i]);
@@ -958,18 +998,40 @@ function showResult() {
   $('runs').innerHTML = RUN_KEYS.map((k) => {
     const open = day.open.includes(k);
     const why = s.lodgeHit ? 'closed' : s.towerDown ? 'no lift' : 'buried';
-    return `<li class="${k}${open ? '' : ' shut'}"><i></i>${RUNS[k].name}<b>${open ? money(RUNS[k].income) : why}</b></li>`;
+    return `<li class="${k}${open ? '' : ' shut'}"><i></i>${RUNS[k].name}<b>${open ? money(runIncome(k, Season.raceAt(S))) : why}</b></li>`;
   }).join('');
-  const lesson = teachingResult(S);
-  $('lesson').innerHTML = !lesson ? '' : lesson.met ? `<span class="good">Goal met.</span> ${lesson.tomorrow || ''}` : `<span class="bad">Goal missed.</span> ${lesson.tomorrow || ''} ${lesson.hint}`;
-  $('total').innerHTML = `<b>${money(day.income)}</b> of ${money(FULL_DAY)} today<span>Bank ${money(S.bank + day.income)}</span>`;
+  const lesson = S.spec.id === 0 && !game.practice ? teachingResult(S) : null;
+  // what the dawn could have paid, by the solver: the most on a line that keeps the lodge tomorrow too
+  const best = lesson || s.lodgeHit ? null : dayBest(S);
+  game.dayBest = best ? best.income : null;
+  let par = '';
+  if (best && !best.doomed) {
+    if (day.income < best.income) par = `This dawn could pay <b>${money(best.income)}</b> with the lodge safe tomorrow.`;
+    else if (day.income === best.income && best.income < Season.dayPossible(S)) par = `<span class="good">${money(best.income)} is the most this dawn could pay.</span>`;
+    else if (day.income > best.income) par = `<span class="bad">More than the dawn can safely pay:</span> the careful best was ${money(best.income)}.`;
+  }
+  if (game.practice) {
+    // a practice dawn is scored the way it was picked: today, and what the mountain it leaves can pay tomorrow
+    const was = game.practice.worst;
+    let then = null;
+    if (Season.carriesOver(S) && !s.lodgeHit) {
+      const tm = Season.tomorrow(S); // noon has gone: only the night and its storm are left
+      const next = tm.lodge ? null : bestDay(tm.state, Season.weatherAt(S, S.dawn + 1), Season.raceAt(S, S.dawn + 1));
+      then = next ? next.income : 0;
+    }
+    par = then === null
+      ? `Practice: ${money(day.income)} this time. In the season: ${money(was.income)}.`
+      : `Practice: ${money(day.income)} today, and tomorrow could then pay ${money(then)}. In the season: ${money(was.income)}, then ${money(was.worth - was.income)}.`;
+  }
+  $('lesson').innerHTML = lesson ? (lesson.met ? `<span class="good">Goal met.</span> ${lesson.tomorrow || ''}` : `<span class="bad">Goal missed.</span> ${lesson.tomorrow || ''} ${lesson.hint}`) : par;
+  $('total').innerHTML = `<b>${money(day.income)}</b> of ${money(Season.dayPossible(S))} today<span>${game.practice ? 'Nothing is banked' : `Bank ${money(S.bank + day.income)}`}</span>`;
   const last = s.lodgeHit || S.dawn >= Season.DAWNS;
   $('retry').hidden = !Season.canRetry(S);
-  $('next').textContent = last ? 'The season' : Season.isTeaching(S.dawn + 1) ? `Dawn ${S.dawn + 1}` : 'Night falls';
+  $('next').textContent = game.practice ? 'Back to the season' : last ? 'The season' : S.dawn + 1 <= S.spec.boards.length && S.dawn + 1 <= S.spec.retry ? `Dawn ${S.dawn + 1}` : 'Night falls';
   const retryFirst = Boolean(lesson && !lesson.met);
   $('retry').classList.toggle('primary', retryFirst);
   $('next').classList.toggle('primary', !retryFirst);
-  $('result').className = `show ${good ? 'good' : 'bad'}`;
+  $('result').className = `show ${good ? 'good' : 'bad'}${game.practice ? ' practice' : ''}`;
   refresh();
   showForecast();
   // lift the mountain clear of the card, so what happened can still be seen
@@ -981,7 +1043,7 @@ function showResult() {
   if (good) {
     setLift(0.6, 1, 0.8);
     audio.play('wind', 0.8, 1.5);
-    after(0.35, () => audio.play('till', day.income / FULL_DAY));
+    after(0.35, () => audio.play('till', Math.min(1, day.income / FULL_DAY)));
   } else {
     audio.play('wind', 1.1, 2);
   }
@@ -1010,6 +1072,7 @@ function enterDawn() {
   fx.clods.visible = true;
   mass.setDebris(S.state.debris);
   storm.stop();
+  showSeasonMarks(S);
   showBoard(S.state);
   for (const k of RUN_KEYS) world.setRunClosed(k, S.phase === 'dawn' ? S.buried.includes(k) : S.day.closed.includes(k) && !S.state.lodgeHit);
   world.setTimeOfDay(game.tod);
@@ -1024,6 +1087,7 @@ function enterDawn() {
   audio.play('wind', 1, 0.5);
   audio.play('rumble', 0, 0);
   rumbleSent = -1;
+  if (S.phase === 'over') { refresh(); showForecast(); return; } // a finished season: the summary goes on top
   if (game.phase === 'result') { showResult(); setPose(resultView); return; } // a season saved after its Noon
   refresh();
   showForecast();
@@ -1040,6 +1104,7 @@ function retryDawn() {
 // ---- night: the piles sink, the storm loads the mountain, the next dawn comes up -------------------------
 async function goNext() {
   if (game.phase !== 'result') return;
+  if (game.practice) { endPractice(); return; }
   const S = game.S;
   const step = Season.next(S);
   save();
@@ -1099,41 +1164,67 @@ async function night({ from, to, storm: kind }) {
   }
   world.setSnow(to.snow);
   audio.play('wind', 1, 2);
-  $('dawnno').innerHTML = `Dawn ${S.dawn} <small>of ${Season.DAWNS}</small>`;
+  $('dawnno').innerHTML = dawnTitle(S);
   await tween(2.2, (k) => { game.tod = lerp(DAY.night, DAY.nextDawn, k); });
   game.tod = 0;
   hurry = 1;
 }
 
 // ---- the season's end -------------------------------------------------------------------------------------
+const MEDAL_WORDS = { gold: 'Gold medal', silver: 'Silver medal', bronze: 'Bronze medal', none: 'No medal' };
 function showSummary() {
   const S = game.S;
   const sum = Season.summary(S);
+  const mark = grade(sum);
   game.phase = 'over';
   game.message = '';
+  game.grade = mark.medal;
   $('summary').classList.toggle('lost', !sum.lodgeStands);
   $('sumtitle').textContent = sum.lodgeStands ? 'The season is over. The lodge stands.' : `The lodge was lost at Dawn ${sum.lostAt}.`;
-  $('sumbank').innerHTML = `Banked <b>${money(sum.bank)}</b> of ${money(sum.possible)} possible`;
-  $('sumnote').textContent = sum.lodgeStands
-    ? `${sum.days.filter((d) => d.income === FULL_DAY).length} of ${Season.DAWNS} days with every run open.`
-    : `${Season.DAWNS - sum.played} dawn${Season.DAWNS - sum.played === 1 ? '' : 's'} never came.`;
+  $('summedal').className = mark.medal;
+  $('summedal').textContent = mark.perfect ? 'Gold medal · a perfect season' : MEDAL_WORDS[mark.medal];
+  $('sumbank').innerHTML = `Banked <b>${money(sum.bank)}</b> of the ${money(sum.best)} the best line banks (${Math.floor(mark.share * 100)}%)`;
+  const full = sum.days.filter((d) => d.open.length === RUN_KEYS.length).length;
+  $('sumnote').textContent = `${sum.lodgeStands ? `${full} of ${Season.DAWNS} days with every run open.` : `${plural(Season.DAWNS - sum.played, 'dawn')} never came. A lost lodge earns no medal.`} Gold from 90% of the best, silver from 70%, bronze from 50%.${S.spec.id ? ` This winter is seed ${S.spec.id}.` : ''}`;
   let cells = '';
   for (let d = 1; d <= Season.DAWNS; d++) {
     const day = sum.days.find((x) => x.dawn === d);
-    if (!day) cells += `<li class="unplayed">Dawn ${d}<b>–</b></li>`;
-    else cells += `<li class="${day.lodgeLost ? 'lost' : day.income === FULL_DAY ? 'full' : day.income === 0 ? 'zero' : ''}">Dawn ${d}<b>${day.lodgeLost ? 'lodge' : money(day.income)}</b></li>`;
+    const race = S.spec.race === d ? ' race' : '';
+    if (!day) cells += `<li class="unplayed${race}">${d}<b>–</b></li>`;
+    else cells += `<li class="${day.lodgeLost ? 'lost' : day.open.length === RUN_KEYS.length ? 'full' : day.income === 0 ? 'zero' : ''}${race}">${d}<b>${day.lodgeLost ? 'lodge' : money(day.income)}</b></li>`;
   }
   $('sumdays').innerHTML = cells;
+  // the dawn where the line played and the solver's best were furthest apart, ready to be played
+  // again. The search takes a moment, so the card is up first.
+  game.worst = undefined;
+  $('sumworst').hidden = true;
+  setTimeout(() => {
+    if (game.S !== S || game.phase !== 'over') return;
+    const worst = furthestDawn(S);
+    game.worst = worst;
+    $('sumworst').hidden = !worst;
+    if (!worst) return;
+    $('sumworsttext').innerHTML = worst.lodgeLost
+      ? `<b>Dawn ${worst.dawn}</b> cost the lodge. It could still be kept that morning.`
+      : worst.worth === worst.income && worst.best === worst.bestToday
+        ? `<b>Dawn ${worst.dawn}</b> is where you were furthest from the best: you banked ${money(worst.income)}, the best line ${money(worst.best)}.`
+        : `<b>Dawn ${worst.dawn}</b> is where you were furthest from the best: your day and the next were worth ${money(worst.worth)}, the best line ${money(worst.best)}.`;
+    $('replay').textContent = `Replay Dawn ${worst.dawn}`;
+  }, 60);
+  $('again').textContent = S.spec.id ? `Play seed ${S.spec.id} again` : 'Play again';
+  $('result').className = '';
   $('summary').classList.add('show');
   refresh();
   showForecast();
   audio.play('wind', 0.9, 1.5);
   setLift(sum.lodgeStands && S.state.towerDown === 0 ? 0.4 : 0, 1, 1);
-  if (sum.lodgeStands) after(0.4, () => audio.play('till', Math.max(0.3, sum.bank / sum.possible)));
+  if (sum.lodgeStands) after(0.4, () => audio.play('till', Math.max(0.3, Math.min(1, mark.share))));
 }
 
-function newSeason() {
-  game.S = Season.newSeason();
+// a new season: the first one, or the winter of a seed
+function newSeason(spec = FIRST_SEASON) {
+  game.practice = null;
+  game.S = Season.newSeason(spec);
   save();
   $('summary').classList.remove('show');
   $('intro').classList.remove('show');
@@ -1141,11 +1232,75 @@ function newSeason() {
   enterDawn();
   audio.play('tick', 1.2);
 }
+const sameSeason = () => newSeason(game.practice ? game.practice.S.spec : game.S.spec);
 
 function continueSeason() {
   $('intro').classList.remove('show');
   if (game.S.phase === 'over') { enterDawn(); showSummary(); return; }
   enterDawn();
+}
+
+// ---- a winter by its seed ---------------------------------------------------------------------------
+function playSeed() {
+  const field = $('seed');
+  const seed = seedFrom(field.value) || seedFrom(field.placeholder);
+  const spec = winter(seed);
+  if (!spec) return;
+  field.value = String(seed);
+  field.blur();
+  newSeason(spec);
+}
+// the first screen again, to pick another winter: the field holds one that is not this one
+function chooseWinter() {
+  if (game.phase !== 'over') return;
+  let seed = seedOfTheDay();
+  if (seed === game.S.spec.id) seed = (seed % WINTER_COUNT) + 1;
+  $('seed').value = String(seed);
+  $('summary').classList.remove('show');
+  showIntro();
+}
+function showIntro() {
+  const S = game.S;
+  const sum = Season.summary(S);
+  const kept = S.log.length > 0 || S.shots.length > 0 || S.phase !== 'dawn' || S.spec.id !== 0;
+  $('saved').hidden = !(kept || !canSave);
+  if (kept) {
+    const which = S.spec.id ? `Seed ${S.spec.id}` : 'The first season';
+    $('saved').textContent = S.phase === 'over'
+      ? `${which}, your last: ${money(sum.bank)} banked${sum.lodgeStands ? '' : `, the lodge lost at Dawn ${sum.lostAt}`}.`
+      : `Saved: ${which.toLowerCase()}, Dawn ${S.dawn} of ${Season.DAWNS}, ${money(S.bank)} banked.`;
+  } else if (!canSave) {
+    $('saved').textContent = 'This page cannot save here: your season lasts until you close it.';
+  }
+  $('continue').hidden = !kept || S.phase === 'over';
+  $('continue').textContent = `Continue at Dawn ${S.dawn}`;
+  $('start').textContent = kept ? 'The first season' : 'Start the season';
+  $('start').classList.toggle('primary', $('continue').hidden);
+  $('seed').placeholder = String(seedOfTheDay());
+  $('seednote').textContent = `Seeds 1 to ${WINTER_COUNT}: each a different winter, the same for everyone who types it. No coaching. Today’s is ${seedOfTheDay()}.`;
+  game.phase = 'intro';
+  $('intro').classList.add('show');
+  refresh();
+}
+
+// ---- one dawn of a finished season, played again for practice ------------------------------------------
+function startPractice() {
+  if (game.phase !== 'over' || !game.worst) return;
+  const R = Season.replayDawn(game.S, game.worst.dawn);
+  if (!R) return;
+  game.practice = { S: game.S, worst: game.worst };
+  game.S = R;
+  $('summary').classList.remove('show');
+  enterDawn();
+  audio.play('tick', 1.2);
+}
+function endPractice() {
+  game.S = game.practice.S;
+  game.practice = null;
+  $('result').className = '';
+  resultSettled = false;
+  enterDawn();
+  showSummary();
 }
 
 function askRestart() {
@@ -1239,16 +1394,21 @@ button('retry', retryDawn);
 button('next', goNext);
 button('mute', toggleMute);
 button('restart', askRestart);
-button('start', newSeason);
+button('start', () => newSeason());
 button('continue', continueSeason);
-button('again', newSeason);
-button('confirm-yes', () => { forget(); newSeason(); });
+button('again', sameSeason);
+button('another', chooseWinter);
+button('replay', startPractice);
+$('seedrow').addEventListener('submit', (e) => { e.preventDefault(); audio.unlock(); playSeed(); });
+button('confirm-yes', () => { forget(); sameSeason(); });
 button('confirm-no', closeConfirm);
 
 // the keyboard does everything the pointer does
 const MOVES = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1], a: [-1, 0], d: [1, 0], w: [0, -1], s: [0, 1] };
 window.addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
+  // typing a seed: the letters are for the field (Enter submits its form, Escape leaves it)
+  if (e.target && e.target.tagName === 'INPUT') { if (e.key === 'Escape') e.target.blur(); return; }
   const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
   const go = key === 'Enter' || key === ' ';
   // a button that has the focus takes Enter and Space itself
@@ -1256,11 +1416,11 @@ window.addEventListener('keydown', (e) => {
   const done = () => { e.preventDefault(); audio.unlock(); };
   if (key === 'm') { done(); toggleMute(); return; }
   if (game.confirm) {
-    if (key === 'Escape' || key === 'n') { done(); closeConfirm(); } else if (go || key === 'y') { done(); forget(); newSeason(); }
+    if (key === 'Escape' || key === 'n') { done(); closeConfirm(); } else if (go || key === 'y') { done(); forget(); sameSeason(); }
     return;
   }
-  if (game.phase === 'intro') { if (go) { done(); if (!$('continue').hidden) continueSeason(); else newSeason(); } return; }
-  if (game.phase === 'over') { if (go) { done(); newSeason(); } return; }
+  if (game.phase === 'intro') { if (go) { done(); if (!$('continue').hidden) continueSeason(); else newSeason(); } else if (key === 's') { done(); $('seed').focus(); $('seed').select(); } return; }
+  if (game.phase === 'over') { if (go) { done(); sameSeason(); } else if (key === 'w') { done(); chooseWinter(); } else if (key === 'p' && game.worst) { done(); startPractice(); } return; }
   if (game.phase === 'night') { if (go) { done(); hurry = 6; } return; }
   if (game.phase === 'result') {
     if (go) { done(); if ($('retry').classList.contains('primary')) retryDawn(); else goNext(); } else if (key === 'r') { done(); if (Season.canRetry(game.S)) retryDawn(); else askRestart(); } else if (key === 'n' && !e.repeat) { done(); goNext(); }
@@ -1277,7 +1437,8 @@ window.addEventListener('keydown', (e) => {
 });
 
 // nothing on the page should zoom, scroll, select or open a menu
-for (const type of ['gesturestart', 'gesturechange', 'dblclick', 'contextmenu', 'selectstart']) document.addEventListener(type, (e) => e.preventDefault());
+// (the seed field is the one place where text is typed and selected)
+for (const type of ['gesturestart', 'gesturechange', 'dblclick', 'contextmenu', 'selectstart']) document.addEventListener(type, (e) => { if (!(e.target && e.target.tagName === 'INPUT')) e.preventDefault(); });
 document.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
 window.addEventListener('resize', resize);
 window.addEventListener('orientationchange', resize);
@@ -1331,21 +1492,7 @@ function frame(dt, realMs) {
 world.lift.onClank = () => { if (liftLevel > 0.02 && game.phase !== 'intro') audio.play('clank', Math.min(1.3, liftLevel * 1.6)); };
 {
   const saved = load();
-  if (saved) {
-    game.S = saved;
-    const sum = Season.summary(saved);
-    $('saved').hidden = false;
-    $('saved').textContent = saved.phase === 'over'
-      ? `Your last season: ${money(sum.bank)} banked${sum.lodgeStands ? '' : `, the lodge lost at Dawn ${sum.lostAt}`}.`
-      : `Saved: Dawn ${saved.dawn} of ${Season.DAWNS}, ${money(saved.bank)} banked.`;
-    $('continue').hidden = saved.phase === 'over';
-    $('continue').textContent = `Continue at Dawn ${saved.dawn}`;
-    $('start').textContent = 'New season';
-    $('start').classList.toggle('primary', saved.phase === 'over');
-  } else if (!canSave) {
-    $('saved').hidden = false;
-    $('saved').textContent = 'This page cannot save here: your season lasts until you close it.';
-  }
+  if (saved) game.S = saved;
 }
 resize();
 // the first screen: the mountain as the season holds it, behind the card
@@ -1356,8 +1503,9 @@ resize();
   game.tod = 0;
   world.setTimeOfDay(0);
   setPose(overview);
-  $('intro').classList.add('show');
-  refresh();
+  showSeasonMarks(S);
+  showBoard(S.state);
+  showIntro();
   audio.play('wind', 1, 0.4);
   audio.play('lift', 0, 1, 0.4);
 }
@@ -1394,6 +1542,7 @@ if (CAPTURE) {
 // What the tests look at and drive.
 window.__pk = {
   game, world, fx, mass, storm, audio, fpsLog, runs, Season,
+  winters: WINTER_COUNT,
   capture: CAPTURE,
   saveKey: SAVE_KEY,
   canSave: () => canSave,

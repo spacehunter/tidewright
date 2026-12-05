@@ -20,7 +20,10 @@ export const RULES = Object.freeze({
   towerDownDays: 2, // today and tomorrow
   chargesPerDawn: 3, // charges do not keep
   debrisSettle: 1, // layers lost per night off the pistes
+  raceFactor: 2, // on race day the Black run pays this many times its income
 });
+export const RACE_RUN = 'k';
+export const WEATHERS = Object.freeze(['sun', 'cold', 'thaw']);
 
 export const RUNS = Object.freeze({
   g: Object.freeze({ name: 'Green', income: 2 }),
@@ -127,7 +130,13 @@ export function cloneState(s) {
 
 // Everything that decides how the rest of a dawn can go.
 export function stateKey(s) {
-  return `${s.snow.join('')}|${s.debris.join('')}|${s.forest.join('')}|${s.towerDown}|${s.charges}`;
+  // snow and debris as two base-3 numbers, the forest as bits: short, and quick to make
+  let snow = 0;
+  for (let i = 0; i < STEEP * COLS; i++) snow = snow * 3 + s.snow[i];
+  let debris = 0;
+  let forest = 0;
+  for (let i = STEEP * COLS; i < N; i++) { debris = debris * 3 + s.debris[i]; forest = forest * 2 + s.forest[i]; }
+  return `${snow}|${debris}|${forest}|${s.towerDown}|${s.charges}`;
 }
 
 // Build a state from four strings of snow digits, ridge row first, e.g. ['02200', ...].
@@ -144,13 +153,15 @@ export const canFire = (s, i) => rowOf(i) < STEEP && s.snow[i] >= RULES.loaded;
 
 // One slide: a charge on one cell, or the noon release of many.
 // Changes `s` and returns what happened.
+const RELEASED = new Uint8Array(N); // scratch, reused by every slide
+const INC = new Int16Array(N);
 export function slide(s, starts) {
   const { fall, feat, neighbours } = MOUNTAIN;
-  const released = new Array(N).fill(false);
+  const released = RELEASED.fill(0);
   const stack = [];
   const release = (i) => {
     if (!released[i] && s.snow[i] >= RULES.loaded) {
-      released[i] = true;
+      released[i] = 1;
       stack.push(i);
     }
   };
@@ -164,10 +175,11 @@ export function slide(s, starts) {
   for (const i of starts) release(i);
   spread();
   // every loaded or primed cell the slide flows into joins it (repeat until nothing new)
+  const inc = INC;
   let changed = true;
   while (changed) {
     changed = false;
-    const inc = new Array(N).fill(0);
+    inc.fill(0);
     for (let i = 0; i < STEEP * COLS; i++) {
       let out = inc[i];
       if (inc[i] > 0 && !released[i] && s.snow[i] >= RULES.loaded) {
@@ -192,7 +204,7 @@ export function slide(s, starts) {
     mass: 0, // number of cells that let go
     offBottom: 0,
   };
-  const inc = new Array(N).fill(0);
+  inc.fill(0);
   for (let i = 0; i < N; i++) {
     if (rowOf(i) < STEEP) {
       let out = inc[i];
@@ -256,8 +268,9 @@ export function fireCharge(s, i) {
   return slide(s, [i]);
 }
 
-// What lets go by itself at noon. The prototype only has 'sun' days;
-// 'cold' (nothing goes) and 'thaw' (loaded goes too) are in the checked model.
+// What lets go by itself at noon: every primed cell on a sun day, loaded snow as well in a
+// thaw. ('cold', when nothing lets go, is in the checked model; the cold snap did not pass
+// the model check and no season has one: see docs/PHASE2_RESULTS.md.)
 export function noonStarts(s, weather = 'sun') {
   const threshold = weather === 'cold' ? 99 : weather === 'thaw' ? RULES.loaded : RULES.primed;
   const list = [];
@@ -270,9 +283,13 @@ export function previewNoon(s, weather = 'sun') {
   return starts.length ? previewSlide(s, starts) : null;
 }
 
+// What a run pays today: on race day the Black run pays double.
+export const runIncome = (k, race = false) => RUNS[k].income * (race && k === RACE_RUN ? RULES.raceFactor : 1);
+export const fullDay = (race = false) => RUN_KEYS.reduce((sum, k) => sum + runIncome(k, race), 0);
+
 // Noon, then the resort opens. `dawnBuried` lists the runs this dawn's charges already entered.
 // Changes `s` (the noon slide) and returns the day's result. Does not touch s.bank.
-export function openResort(s, weather = 'sun', dawnBuried = []) {
+export function openResort(s, weather = 'sun', dawnBuried = [], race = false) {
   const starts = noonStarts(s, weather);
   const noonLog = starts.length ? slide(s, starts) : null;
   const closed = new Set(dawnBuried);
@@ -282,7 +299,7 @@ export function openResort(s, weather = 'sun', dawnBuried = []) {
   if (!s.lodgeHit && s.towerDown === 0) {
     for (const k of RUN_KEYS) {
       if (!closed.has(k)) {
-        income += RUNS[k].income;
+        income += runIncome(k, race);
         open.push(k);
       }
     }
@@ -320,7 +337,7 @@ export function stormMap(kind) {
 
 // Play a whole dawn in one call: the shots in order, then noon. Works on a copy.
 // A shot that is not legal when its turn comes is skipped, as in the model.
-export function playDawn(s0, shots, weather = 'sun') {
+export function playDawn(s0, shots, weather = 'sun', race = false) {
   const s = cloneState(s0);
   const buried = [];
   const logs = [];
@@ -331,6 +348,6 @@ export function playDawn(s0, shots, weather = 'sun') {
     for (const k of log.buried) if (!buried.includes(k)) buried.push(k);
     if (s.lodgeHit) return { state: s, income: 0, open: [], closed: buried, logs, noonLog: null, lodgeLost: true };
   }
-  const day = openResort(s, weather, buried);
+  const day = openResort(s, weather, buried, race);
   return { state: s, income: day.income, open: day.open, closed: day.closed, logs, noonLog: day.noonLog, lodgeLost: s.lodgeHit };
 }

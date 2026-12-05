@@ -2,7 +2,7 @@
 
 Avalanche control as a turn-based puzzle with no dice: each dawn you get three charges to decide what the mountain will do at noon, and tonight's storm is already on the forecast. An entry for OpenGame Game Jam #1. The design is [docs/powder_keg_deep_dive.html](docs/powder_keg_deep_dive.html); the build plan is [docs/PLAN.md](docs/PLAN.md).
 
-Two things are in this repository: the game, a whole season on a 3D mountain, in `avalanche/` (see [below](#the-game-a-whole-season-on-the-mountain)), and the flat prototype the rules were first played on, at the root.
+Two things are in this repository: the game, whole seasons on a 3D mountain, in `avalanche/` (see [below](#the-game-a-whole-season-on-the-mountain)), and the flat prototype the rules were first played on, at the root. What the bots say about the game's depth is in [docs/PHASE2_RESULTS.md](docs/PHASE2_RESULTS.md).
 
 ## The flat prototype
 
@@ -66,16 +66,33 @@ node test/e2e/play.mjs   # plays the whole page by taps in headless Chromium (ne
 
 ## The game: a whole season on the mountain
 
-`avalanche/` is Powder Keg as it will be played: the whole season on a low-poly three.js mountain, with sound made in the browser. It is phase 1 of the build plan in [docs/PLAN.md](docs/PLAN.md). The rules are not touched: every slide comes from `src/rules.js`, and every step from dawn to dawn from `src/season.js`.
+`avalanche/` is Powder Keg as it will be played: the whole season on a low-poly three.js mountain, with sound made in the browser. Phases 1 and 2 of the build plan in [docs/PLAN.md](docs/PLAN.md) are in it. Every slide comes from `src/rules.js`, and every step from dawn to dawn from `src/season.js`.
 
 ```
 npx serve .                                 # then open /avalanche/
 node tools/make-avalanche-standalone.js     # writes dist/powder-keg-avalanche.html, everything in one file
 ```
 
-**The season.** Twelve dawns. Dawn 1, 2 and 3 are fixed boards with coaching and can be played again. From Dawn 3 the mountain carries over: a fired charge and a pressed Noon stand. The boards and storms are season 18 of the model that checked the rules (the deep dive's Dawn 6 and Dawn 8 are this season). A slide into the lodge ends the season at once; otherwise it ends after Dawn 12 with a summary (banked against the $108k possible, lodge standing or not) and Play again. The season is saved in localStorage after every charge, Noon and night, and nothing else is stored. Where the page may not store anything (a sandboxed frame, storage switched off) the season lasts as long as the page, and the first screen says so.
+**The season.** Twelve dawns. In the first season Dawn 1, 2 and 3 are fixed boards with coaching and can be played again; from Dawn 3 the mountain carries over: a fired charge and a pressed Noon stand. A slide into the lodge ends the season at once; otherwise it ends after Dawn 12 with a summary. The season is saved in localStorage after every charge, Noon and night, and nothing else is stored. Where the page may not store anything (a sandboxed frame, storage switched off) the season lasts as long as the page, and the first screen says so.
 
-**A dawn.** Preview a slide, fire up to three charges, press Noon, watch the red come down, read the result (runs opened, income, damage), then night falls, old debris sinks, the storm loads the cells it was forecast for, and the next dawn comes up. Snowflakes on the slope mark tonight's storm. **Noon view** shows what noon does as the mountain stands. **Tomorrow** shows the dawn you would wake to if you pressed Noon now.
+**A dawn.** Preview a slide, fire up to three charges, press Noon, watch the red come down, read the result (runs opened, income, damage, and what the dawn could have paid), then night falls, old debris sinks, the storm loads the cells it was forecast for, and the next dawn comes up. Snowflakes on the slope mark tonight's storm. **Noon view** shows what noon does as the mountain stands. **Tomorrow** shows the dawn you would wake to if you pressed Noon now.
+
+**The season has an arc.** Each idea arrives on a dawn of its own, with a line or two of coaching under the dawn's number, and everything that varies is on the forecast before it happens:
+
+| Dawn (first season) | What is new | How it shows |
+| --- | --- | --- |
+| 1, 2, 3 | Loaded snow and the preview; primed snow and noon; the forecast and the kept mountain | coached tap by tap |
+| 4, 5 | Storms from one side or one height | snowflakes on the cells tonight's storm hits |
+| 6, 7, 8 | Two storms at once: where they overlap a cell goes up two steps | two snowflakes on a cell |
+| 8, 9, 10 | **Race day** at Dawn 10, on the notice board two dawns ahead: the Black run pays double ($8k), a full day $13k | gates go up on the Black run at the notice, a finish arch on the day; a RACE DAY tag; the forecast counts the dawns |
+| 10, 11 | **The dump**: every cell goes up a step overnight | "the dump" on the forecast, a snowflake on all twenty cells, the Tomorrow view |
+| 11, 12 | **The thaw** on the last morning, forecast the day before: at noon loaded snow lets go as well as primed | a THAW tag; amber snow cracks and breathes like the red; the Noon view and the Noon button count it; the Tomorrow view of the day before shows it |
+
+These three extras are the ones that passed the model check; the cold snap and the exploder of the deep dive did not and are not in the game ([docs/PHASE2_RESULTS.md](docs/PHASE2_RESULTS.md)).
+
+**Scoring.** Every season is solved from end to end before it is offered (`tools/verify-winters.js`), so the most any line of play can bank with the lodge standing is known: $110k of the first season's $112k. The summary sets the bank against that best: **gold** from 90% of it, **silver** from 70%, **bronze** from 50%, and no medal for a lost lodge. Each result card says what the dawn could have paid on a line that still keeps the lodge tomorrow. The summary also names the dawn where the line played and the solver's best were furthest apart over two days, and **Replay** plays that dawn again for practice: nothing is banked or saved.
+
+**Seeds.** Besides the first season there are 80 winters, each drawn from a seed (`src/generator.js`): the mountain is kept from Dawn 1, there is no coaching, and race day, the dump and the thaw fall on different dawns. Type a seed on the first screen (a number from 1 to 80; anything else is turned into one) and Play; the seed is shown beside the dawn's number and on the summary, so a winter can be played again or shared by typing it. The field offers the seed of the day, which is the same for everyone on that date without any server. Every winter in the list passed the same checks as the first season: the planning bot keeps the lodge, firing nothing does not get you through, and the search found its best line and proved nothing banks more.
 
 | | Touch | Mouse | Keyboard |
 | --- | --- | --- | --- |
@@ -83,7 +100,9 @@ node tools/make-avalanche-standalone.js     # writes dist/powder-keg-avalanche.h
 | Fire | tap it again | click | Enter or Space |
 | Noon | Noon button | Noon button | N |
 | Noon view, Tomorrow | buttons | buttons | V, T (Esc leaves) |
-| Sound, restart | buttons, top right | buttons | M, R (R is Retry on a teaching dawn) |
+| Sound, restart | buttons, top right | buttons | M, R (R is Retry on a teaching or practice dawn) |
+| A winter by its seed | tap the field, type, Play | click the field, type, Play | S, type, Enter |
+| At the summary | Play again, Another winter, Replay | the same buttons | Enter, W, P |
 
 A wide window gets a console down its left side and the mountain in the rest; a phone in portrait gets text above and controls below.
 
@@ -91,40 +110,57 @@ A wide window gets a console down its left side and the mountain in the rest; a 
 
 | Path | What |
 | --- | --- |
-| `src/season.js` | The season as a pure module: dawns, charges, Noon, night, Tomorrow, the summary, saving. |
-| `src/coach.js` | The coaching of the three teaching dawns and their goals. Pure. |
-| `avalanche/src/main.js` | The page: input, the dawn, noon staged at the lift or the lodge, result, night, summary. |
+| `src/season.js` | The season as a pure module: a season's description (boards, storms, weather, race day, best), dawns, charges, Noon, night, Tomorrow, the summary, a dawn replayed for practice, saving. |
+| `src/content.js` | The teaching boards and the first season. |
+| `src/generator.js` | A season from a seed. |
+| `src/winters.js` | The list of winters that can be played by seed, each with the best its solved line banks; what a typed seed means; the seed of the day. |
+| `src/solver.js` | Full search of a dawn, the bots, and the whole-season search with a bound (`bestSeason`). |
+| `src/score.js` | What a dawn could pay, a dawn's worth over two days, the medal, the dawn furthest from the best. |
+| `src/coach.js` | The coaching of the three teaching dawns and their goals, and the line each dawn opens with. Pure. |
+| `avalanche/src/main.js` | The page: input, the dawn, noon staged at the lift or the lodge, result, night, summary, seeds, practice. |
 | `avalanche/src/terrain.js` | The shape of the mountain: board coordinates to world positions. |
-| `avalanche/src/world.js` | Terrain, the twenty snow slabs, pistes, forest, lodge, the lift, sky and light round the clock. |
+| `avalanche/src/world.js` | Terrain, the twenty snow slabs (and their look in a thaw), pistes, race gates, forest, lodge, the lift, sky and light round the clock. |
 | `avalanche/src/slideplan.js` | Turns a slide's log from the rules into timings and a path and resting place for every share of its snow. Pure, tested. |
 | `avalanche/src/snowmass.js` | The snow that has left its slab, as one surface: it flows, heaps up and lies as debris. |
 | `avalanche/src/slidefx.js` | Draws a plan: the snow mass, the clods on it, the lit powder cloud. |
 | `avalanche/src/storm.js` | The forecast marks and the night's snowfall. |
 | `avalanche/src/preview.js` | The fan, sizes, stop bars and warning ring of a preview; the keyboard's cursor; the coach's mark. |
 | `avalanche/src/audio.js` | Every sound, synthesised with WebAudio; can render a performance offline. |
+| `tools/verify-winters.js` | Solves the first season and the winters and writes the list and the best lines. |
+| `tools/record-season.mjs` | Records the end of a season as a video with sound. |
 | `vendor/three/` | three.js 0.184 (minified ES modules) and its MIT licence. |
 
 Tests:
 
 ```
-npm test                         # rules, document, season, coach, the drawn plans
+npm test                         # rules, document, season, extras, scoring and seeds, coach, the drawn plans
+npm run bots:season              # the bot table: phase 1's season and seeds, the first season, the winters
+npm run model-check              # 480 seasons with and without each extra (a few minutes)
+npm run winters -- --count 80    # solve winters and write the list (seeds already solved are kept)
 npm run e2e:season               # bots play whole seasons through the page (needs Playwright)
 ```
 
-- `test/season.test.js` plays the season with every kind of player: the planner banks $101k of $108k and keeps the lodge, the greedy player banks $65k, and the players that solve only today, always fire the top or fire nothing lose the lodge at Dawn 8 or 9. Every slide of every one of those seasons is checked against its drawn plan, and a season is saved and loaded at every step.
-- `test/coach.test.js` follows the coach tap by tap, by touch, mouse and keys, and checks the goals.
+- `test/rules.test.js` checks each rule sentence, the thaw and race day among them, and compares 250 random dawns with the checked model.
+- `test/season.test.js` plays phase 1's season (the checked model's season 18: the planner $101k, the deep dive's Dawn 8 board) and the first season with every kind of player: the planner banks $105k of the best $110k and takes gold, the players that look at today only bank $68k, and the careless lose the lodge at Dawn 9. Every slide of every one of those seasons is checked against its drawn plan, and a season is saved and loaded at every step.
+- `test/extras.test.js` covers seeded seasons, race day and the thaw as a season plays them, and the whole-season search against a walk of every line.
+- `test/score.test.js` covers the medals, the dawn's best, the dawn furthest from the best, practice dawns, typed seeds, and replays the solved best line of the first season and of every winter in the list.
+- `test/coach.test.js` follows the coach tap by tap, by touch, mouse and keys, checks the goals, and that each idea of a season is said on its dawn.
 - `test/avalanche-plan.test.js` walks every way Dawn 3 can be played and checks the drawn plan against the rules.
-- `test/e2e/season.mjs` plays whole seasons through the real page: a planning bot and a greedy bot by taps at 390x844 and by mouse and by keyboard at 1280x720, and three players that lose the lodge. After every charge, Noon and night the page's season, every slide's size in every cell and what is drawn are compared with `src/season.js` run alongside. It covers a teaching dawn played again, a reload in mid-season, mute, restart and Play again, the layout at 360x640, 430x932, 1920x1080 and 3440x1440, a live resize in mid-slide, the console, the frame rate through the biggest noon slide and the time to the first frame. `--software` runs it on software GL, `--file` on the single-file build, `--only seasons,lodge,layout,resize,fps` picks parts.
+- `test/model-check.js` is the bot check an extra has to pass before it is in the game.
+- `test/e2e/season.mjs` plays whole seasons through the real page: the first season and two winters, each by taps at 390x844 and by mouse and by keyboard at 1280x720, then the solver's best line (gold, a perfect season), the today-only player (bronze) and players who lose the lodge (no medal). After every charge, Noon and night the page's season, every slide's size in every cell and what is drawn are compared with `src/season.js` run alongside. It covers a seed typed in, the marks of race day, the dump and the thaw, a teaching dawn played again, reloads in mid-season, mute, restart, Play again, Another winter, the practice replay, the layout at 360x640, 430x932, 1920x1080 and 3440x1440, a live resize in mid-slide, the console, the frame rate through the biggest noon slide and the time to the first frame. `--software` runs it on software GL, `--file` on the single-file build, `--only first,winters,grades,layout,resize,fps` picks parts.
 
 Choices made where the deep dive leaves a gap:
 
 - **Dawn 3 is both a teaching dawn and the first kept mountain.** It can be played again from its result card; what is left when night falls carries into Dawn 4.
-- **Every dawn pays into the bank**, so the season's possible income is 12 days at $9k, $108k. A teaching dawn played again is banked once, as last played.
+- **Every dawn pays into the bank**, so a season's nominal income is 12 days at $9k plus Black's second $4k on race day, $112k. A teaching dawn played again is banked once, as last played.
+- **Medals are measured against the solver's best line, not the nominal $112k**, so a season whose best is $107k is not harder to medal in than one where a full bluebird season exists. Bronze from 50% is added to the deep dive's silver and gold. A bank equal to the best is marked "a perfect season".
+- **Seeds are a list, not any number.** A season's best income has to be known for its medals to be fair, and the exact search takes from a second to minutes, so winters are solved ahead and listed; a draw the search could not finish, or that failed a check, is thrown away and the seed drawn again. A typed number outside the list wraps round into it.
+- **The dawn "furthest from the solver's best" is ranked over two days** (the day's income plus the most the next dawn can then pay), as the deep dive ranks plans; a dawn that paid in full and doomed the next one is found that way.
+- **The thaw comes only on the last morning** (a thaw in mid-season wipes the mountain clean and helped the today-only players more than the planner: see the results).
 - **No Take back.** The deep dive says a fired charge cannot be recalled; the flat prototype allowed it. Here a charge stands, and the teaching dawns have Retry.
 - **A charge that takes out the lift does not end the dawn**: the remaining charges still shape tomorrow. A charge into the lodge ends the season at once.
-- **Sun days only.** Cold snaps and thaws are in the rules and the checked model but not in this season; they belong with the other season extras in phase 2.
 - **A mouse click fires at once** (the hover is the preview); a finger taps twice.
-- **Play again starts at Dawn 1**, teaching dawns included.
+- **Play again plays the same season again from Dawn 1** (in the first season, teaching dawns included); **Another winter** goes to the first screen with a seed in the field.
 - **The night can be hurried** with a tap or Enter. Noon cannot.
 - The result card says when a lost lodge was already lost the day before (no plan of that morning could have saved it), as the flat prototype does.
 

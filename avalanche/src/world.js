@@ -64,6 +64,8 @@ export const SNOW_LOOK = [
   { thick: 0.52, color: 0xe4472f, glow: 0x5c0a00 }, // primed: a thick red slab, cracked
 ];
 
+const THAW_LOOK = { color: 0xffb03a, glow: 0x8a4400 }; // loaded snow in a thaw: still amber, but cracked and breathing like the red
+
 const PISTE = {
   g: { color: 0x1f9d55, name: 'Green' },
   b: { color: 0x1f6fd6, name: 'Blue' },
@@ -313,6 +315,11 @@ export function createWorld(scene) {
     s.crack.geometry.computeBoundingSphere();
   }
   world.slabs = slabs;
+  // In a thaw the loaded snow will let go at noon too: it cracks and breathes like the red.
+  world.thaw = false;
+  const lookOf = (state) => (world.thaw && state === 1 ? THAW_LOOK : SNOW_LOOK[state]);
+  const goesAtNoon = (state) => state === 2 || (world.thaw && state === 1);
+  world.setThaw = (on) => { world.thaw = Boolean(on); };
   world.setSnow = (snow) => {
     for (const s of slabs) {
       const state = snow[s.i];
@@ -320,9 +327,9 @@ export function createWorld(scene) {
       s.thick = SNOW_LOOK[state].thick;
       s.gape = 0.03;
       s.mesh.visible = state > 0;
-      s.crack.visible = state === 2;
-      s.mat.color.set(SNOW_LOOK[state].color);
-      s.mat.emissive.set(SNOW_LOOK[state].glow);
+      s.crack.visible = goesAtNoon(state);
+      s.mat.color.set(lookOf(state).color);
+      s.mat.emissive.set(lookOf(state).glow);
       s.lit = 0;
       if (state > 0) shapeSlab(s);
     }
@@ -346,7 +353,7 @@ export function createWorld(scene) {
   world.hideSlab = (i) => { slabs[i].mesh.visible = false; slabs[i].crack.visible = false; slabs[i].state = 0; };
   // the fracture opening across the primed band just before it lets go
   world.gapeCracks = (amount) => {
-    for (const s of slabs) if (s.state === 2 && s.crack.visible) { s.gape = 0.03 + amount * 0.09; shapeSlab(s); }
+    for (const s of slabs) if (goesAtNoon(s.state) && s.crack.visible) { s.gape = 0.03 + amount * 0.09; shapeSlab(s); }
   };
   world.highlight = (set) => { for (const s of slabs) s.lit = set && set.has(s.i) ? 1 : 0; };
 
@@ -443,6 +450,52 @@ export function createWorld(scene) {
     }
   }
   world.setRunClosed = (key, closed) => { world.runs[key].cross.visible = closed; };
+
+  // ---- race day: gates down the Black run, and a finish arch on the day ---------------------
+  {
+    const c = MOUNTAIN.runs.k[0] % COLS;
+    const v0 = Math.floor(MOUNTAIN.runs.k[0] / COLS);
+    const gates = [];
+    const up = V3(0, 1, 0);
+    for (let k = 0; k < 7; k++) {
+      const v = v0 + 0.25 + k * 0.5;
+      const u = c + (k % 2 ? 0.7 : 0.3);
+      const at = surf(u, v, V3());
+      const colour = k % 2 ? 0x2a6be0 : 0xe02a1c;
+      gates.push({ geo: box(0.05, 0.62, 0.05), color: colour, matrix: place(at.x, at.y + 0.31, at.z) });
+      gates.push({ geo: box(0.26, 0.2, 0.03), color: colour, matrix: place(at.x + 0.13, at.y + 0.5, at.z) });
+    }
+    const gateMesh = new THREE.Mesh(mergeParts(gates), new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x2a1410, emissiveIntensity: 0.6 }));
+    gateMesh.castShadow = true;
+    gateMesh.visible = false;
+    scene.add(gateMesh);
+    // the finish: two posts and a chequered banner across the foot of the run
+    const chk = document.createElement('canvas');
+    chk.width = 64; chk.height = 16;
+    const g = chk.getContext('2d');
+    for (let x = 0; x < 8; x++) for (let y = 0; y < 2; y++) { g.fillStyle = (x + y) % 2 ? '#14161c' : '#ffffff'; g.fillRect(x * 8, y * 8, 8, 8); }
+    const chkTex = new THREE.CanvasTexture(chk);
+    chkTex.colorSpace = THREE.SRGBColorSpace;
+    const arch = new THREE.Group();
+    const foot = surf(c + 0.5, v0 + 2.05, V3());
+    arch.position.copy(foot);
+    const postMat = new THREE.MeshLambertMaterial({ color: 0xe9edf5 });
+    for (const side of [-1, 1]) {
+      const post = new THREE.Mesh(box(0.07, 1.25, 0.07), postMat);
+      post.position.set(side * 0.46, 0.62, 0);
+      arch.add(post);
+    }
+    const banner = new THREE.Mesh(box(0.99, 0.26, 0.04), new THREE.MeshBasicMaterial({ map: chkTex }));
+    banner.position.set(0, 1.12, 0);
+    arch.add(banner);
+    arch.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+    arch.visible = false;
+    scene.add(arch);
+    up.set(0, 1, 0);
+    // 0: no race in sight; 1: announced, the course is being set; 2: race day
+    world.race = 0;
+    world.setRace = (stage) => { world.race = stage; gateMesh.visible = stage > 0; arch.visible = stage > 1; };
+  }
 
   // ---- the forest ----------------------------------------------------------------------
   const trees = [];
@@ -761,7 +814,7 @@ export function createWorld(scene) {
     // primed slabs breathe; cells in a preview glow
     for (const s of slabs) {
       if (!s.mesh.visible) continue;
-      const pulse = s.state === 2 ? 0.75 + 0.5 * (0.5 + 0.5 * Math.sin(t * 3.2 + s.c * 0.7)) : 1;
+      const pulse = goesAtNoon(s.state) ? 0.75 + 0.5 * (0.5 + 0.5 * Math.sin(t * 3.2 + s.c * 0.7)) : 1;
       s.mat.emissiveIntensity = pulse + s.lit * (0.9 + 0.5 * Math.sin(t * 7));
     }
     // the lodge windows glow at first light and at night and pale by noon; a wrecked lodge is dark

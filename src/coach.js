@@ -5,7 +5,7 @@
 
 import { FULL_DAY, cellIndex, cloneState, night, stormMap } from './rules.js';
 import { bestDay } from './solver.js';
-import { stormAfter } from './season.js';
+import { DAWNS, stormAfter, weatherAt, raceIn, carriesOver } from './season.js';
 
 // how each way of playing says "look at this" and "fire"
 const WORDS = {
@@ -14,21 +14,45 @@ const WORDS = {
   keys: { look: 'Move to', fire: 'Press Enter to fire.' },
 };
 
-// One line under each dawn's number: what the dawn asks.
-export function dawnGoal(dawn, dawns) {
-  if (dawn === 1) return 'Bring down all three loaded cells. Keep every run open.';
-  if (dawn === 2) return 'Make the noon slide stop short of the lift.';
-  if (dawn === 3) return 'Open every run, and leave nothing for tonight’s storm to turn red.';
-  if (dawn === 4) return 'From here the mountain carries over and Noon stands. Look at Tomorrow before you press it.';
-  if (dawn === dawns) return 'The last dawn of the season. Open the runs. Keep the lodge.';
+// One or two lines under each dawn's number: what is new today, and what the forecast asks.
+// Each idea of the season is said on the dawn it arrives: the forecast and the kept mountain,
+// a storm from two sides, race day from its notice on, the dump, the thaw.
+export function dawnGoal(S) {
+  const dawn = S.dawn;
+  const first = S.spec.id === 0;
+  if (S.practice) return 'Practice: this dawn again, for nothing. Try the line you did not take.';
+  if (first && dawn === 1) return 'Bring down all three loaded cells. Keep every run open.';
+  if (first && dawn === 2) return 'Make the noon slide stop short of the lift.';
+  if (first && dawn === 3) return 'Open every run, and leave nothing for tonight’s storm to turn red.';
+  const storm = stormAfter(S);
+  const race = raceIn(S);
+  const lines = [];
+  // today
+  if (weatherAt(S) === 'thaw') lines.push('<b>The thaw.</b> At noon the amber snow lets go too: all you leave comes down. A pile two deep stops two cells.');
+  else if (race === 0) lines.push('<b>Race day.</b> Black pays double today: $8k if it opens.');
+  else if (first && dawn === 4) lines.push('From here the mountain carries over and Noon stands. Look at Tomorrow before you press it.');
+  else if (dawn === 1) lines.push('The mountain carries over from the first dawn, and Noon stands. Look at Tomorrow before you press it.');
+  // tonight and after
+  if (storm === 'A') lines.push('<b>The dump tonight:</b> every cell goes up a step. Amber that touches turns into one red band.');
+  else if (weatherAt(S, dawn + 1) === 'thaw' && carriesOver(S)) lines.push('<b>Tomorrow the thaw:</b> all that is left comes down at noon. Thin it out above the lift and the lodge today.');
+  else if (race === 2) lines.push('<b>Race day in two dawns:</b> Black will pay double. Start clearing the Horn above it.');
+  else if (race === 1) lines.push('<b>Race day tomorrow:</b> Black pays double. Leave nothing above it for tonight’s storm to turn red.');
+  else if (storm.includes('+') && isFirstTwoFront(S)) lines.push('<b>Two storms at once tonight.</b> Where they overlap, a cell goes up two steps: settled straight to red.');
+  if (weatherAt(S, dawn + 1) === 'thaw' && storm === 'A') lines[lines.length - 1] = '<b>The dump tonight</b>, and the thaw tomorrow: every cell goes up a step, then all of it comes down. Choose what to lose.';
+  if (lines.length) return lines.slice(0, 2).join(' ');
+  if (dawn === DAWNS) return 'The last dawn of the season. Open the runs. Keep the lodge.';
   return 'Three charges. Open the runs. Keep the lodge.';
+}
+function isFirstTwoFront(S) {
+  for (let d = 1; d < S.dawn; d++) if (stormAfter(S, d).includes('+')) return false;
+  return true;
 }
 
 // `ui`: { input: 'touch' | 'mouse' | 'keys', shown: the cell whose preview is up (or -1),
 //         view: 'board' | 'noon' | 'tomorrow', sawTomorrow: has the Tomorrow view been opened this dawn }
 // Returns { text, cell?, button? } or null when there is nothing to say.
 export function coach(S, ui) {
-  if (S.phase !== 'dawn' || S.dawn > 3) return null;
+  if (S.phase !== 'dawn' || S.dawn > 3 || S.spec.id !== 0 || S.practice) return null;
   const w = WORDS[ui.input] || WORDS.touch;
   const s = S.state;
   const sel = ui.shown;
@@ -74,7 +98,7 @@ export function coach(S, ui) {
 
 // After Noon on a teaching dawn: was the dawn's goal met, and if not, a hint.
 export function teachingResult(S) {
-  if (S.dawn > 3 || !S.day) return null;
+  if (S.dawn > 3 || !S.day || S.spec.id !== 0 || S.practice) return null;
   const s = S.state;
   const income = S.day.income;
   if (S.dawn === 1) {
@@ -85,7 +109,7 @@ export function teachingResult(S) {
     return { met: income === FULL_DAY, hint: 'Don’t shoot the red or the cell under it. Take the lowest amber cell away, then let noon work.' };
   }
   const t = cloneState(s);
-  night(t, stormMap(stormAfter(S.dawn)));
+  night(t, stormMap(stormAfter(S)));
   const best = bestDay(t);
   const clean = Boolean(best) && best.income === FULL_DAY && best.shots.length === 0;
   const met = income === FULL_DAY && clean;

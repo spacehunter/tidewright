@@ -17,6 +17,7 @@
   <div id="titlerow">
     <h1 id="dawnno">Dawn 1 <small>of 12</small></h1>
     <span id="bank" aria-label="Banked so far">$0k</span>
+    <span id="daytag" hidden></span>
   </div>
   <p id="goal"></p>
   <p id="status" aria-live="polite"></p>
@@ -80,15 +81,24 @@
     <button id="start" type="button" class="primary">Start the season</button>
   </div>
   <p class="small">Twelve dawns. The first three teach and can be played again. Sound starts with your first tap.</p>
+  <form id="seedrow" autocomplete="off">
+    <label for="seed">Another winter, by its seed</label>
+    <input id="seed" name="seed" type="text" inputmode="numeric" maxlength="12" spellcheck="false" autocapitalize="off" aria-describedby="seednote">
+    <button id="playseed" type="submit">Play</button>
+  </form>
+  <p class="small" id="seednote"></p>
 </section>
 
 <section id="summary" class="card" aria-labelledby="sumtitle">
   <h1 id="sumtitle"></h1>
+  <p id="summedal"></p>
   <p id="sumbank"></p>
   <p id="sumnote"></p>
   <ol id="sumdays"></ol>
+  <p id="sumworst" hidden><span id="sumworsttext"></span> <button id="replay" type="button">Replay it</button></p>
   <div class="buttons">
     <button id="again" type="button" class="primary">Play again</button>
+    <button id="another" type="button">Another winter</button>
   </div>
 </section>
 

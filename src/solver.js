@@ -3,42 +3,45 @@
 
 import {
   N, COLS, STEEP, RULES, MOUNTAIN, rowOf,
-  cloneState, stateKey, slide, fireCharge, openResort, night, stormMap, playDawn,
+  RUN_KEYS, cloneState, stateKey, stateFromRows, runIncome,
+  fireCharge, openResort, night, stormMap, playDawn,
 } from './rules.js';
 
+// the cells a charge can be fired on now
 export function legalShots(s) {
   const list = [];
-  for (let i = 0; i < STEEP * COLS; i++) if (s.snow[i] >= RULES.loaded) list.push(i);
+  if (s.charges > 0) for (let i = 0; i < STEEP * COLS; i++) if (s.snow[i] >= RULES.loaded) list.push(i);
   return list;
 }
 
 // Every distinct way a dawn can end (shots in order, then noon), one entry per
 // distinct board. Plans whose charge hits the lodge are left out: nobody picks them.
-export function enumerateDawn(s0, weather = 'sun') {
+export function enumerateDawn(s0, weather = 'sun', race = false) {
   const found = new Map(); // key -> { shots, s (before noon), buried }
   const seen = new Map();
+  const bit = { g: 1, b: 2, k: 4 };
   const walk = (s, shots, buried) => {
-    const key = `${stateKey(s)}|${[...buried].sort().join('')}`;
-    if (seen.has(key) && seen.get(key) <= shots.length) return;
+    const key = `${stateKey(s)}|${buried}`;
+    const known = seen.get(key);
+    if (known !== undefined && known <= shots.length) return;
     seen.set(key, shots.length);
     found.set(key, { shots: shots.slice(), s, buried });
-    if (s.charges <= 0) return;
     for (const i of legalShots(s)) {
       const t = cloneState(s);
       const log = fireCharge(t, i);
       if (t.lodgeHit) continue;
-      const b = new Set(buried);
-      for (const k of log.buried) b.add(k);
+      let b = buried;
+      for (const k of log.buried) b |= bit[k];
       shots.push(i);
       walk(t, shots, b);
       shots.pop();
     }
   };
-  walk(cloneState(s0), [], new Set());
+  walk(cloneState(s0), [], 0);
   const results = [];
   for (const v of found.values()) {
-    const state = cloneState(v.s);
-    const day = openResort(state, weather, [...v.buried]);
+    const state = v.s; // each board was reached once and is not walked again
+    const day = openResort(state, weather, RUN_KEYS.filter((k) => v.buried & bit[k]), race);
     results.push({
       shots: v.shots, state, income: day.income, open: day.open,
       lodgeLost: state.lodgeHit, towerHit: state.towerDown === RULES.towerDownDays, noonLog: day.noonLog,
@@ -49,9 +52,9 @@ export function enumerateDawn(s0, weather = 'sun') {
 
 // The best income a dawn can still pay with the lodge standing, or null when
 // every plan loses the lodge. Ties go to the plan with fewer charges.
-export function bestDay(s, weather = 'sun') {
+export function bestDay(s, weather = 'sun', race = false) {
   let best = null;
-  for (const o of enumerateDawn(s, weather)) {
+  for (const o of enumerateDawn(s, weather, race)) {
     if (o.lodgeLost) continue;
     if (!best || o.income > best.income || (o.income === best.income && o.shots.length < best.shots.length)) best = o;
   }
@@ -70,13 +73,12 @@ export function worry(s) {
 function habit(s0, score) {
   const s = cloneState(s0);
   const shots = [];
-  while (s.charges > 0) {
+  for (;;) {
     const order = legalShots(s).map((i) => ({ i, v: score(i, s) })).sort((a, b) => b.v - a.v);
     let fired = false;
     for (const { i } of order) {
       const t = cloneState(s);
-      t.charges -= 1;
-      slide(t, [i]);
+      fireCharge(t, i);
       if (t.lodgeHit) continue;
       shots.push(i);
       Object.assign(s, t);
@@ -88,15 +90,19 @@ function habit(s0, score) {
   return shots;
 }
 
-// Each bot takes (state, ctx) and returns this dawn's shots.
-// ctx = { weather, nextStorm (steps per cell, or undefined), nextWeather }
-export const bots = {
+// Each plan takes (state, ctx) and returns { shots, v }: this dawn's shots and how good the
+// player thinks the dawn then looks.
+// ctx = { weather, race (is today race day), nextStorm (steps per cell, or undefined: no tomorrow),
+//         nextWeather, nextRace }
+const dayValue = (o) => o.income * 10 - worry(o.state) - (o.state.towerDown ? 60 : 0) + 0.5 * o.state.charges - 0.01 * o.shots.length;
+
+export const plans = {
   // fires nothing
-  idle: () => [],
+  idle: () => ({ shots: [], v: 0 }),
   // habit: always the reddest, highest cell
-  topdown: (s) => habit(s, (i, st) => st.snow[i] * 100 - rowOf(i)),
+  topdown: (s) => ({ shots: habit(s, (i, st) => st.snow[i] * 100 - rowOf(i)), v: 0 }),
   // habit: always undercut the lowest loaded cell
-  undercut: (s) => habit(s, (i, st) => rowOf(i) * 100 + st.snow[i]),
+  undercut: (s) => ({ shots: habit(s, (i, st) => rowOf(i) * 100 + st.snow[i]), v: 0 }),
   // takes the best-looking preview, one shot at a time
   greedy: (s0, ctx) => {
     let s = cloneState(s0);
@@ -104,11 +110,11 @@ export const bots = {
     const buried = new Set();
     const lookNow = (st, b) => {
       const t = cloneState(st);
-      const day = openResort(t, ctx.weather, [...b]);
+      const day = openResort(t, ctx.weather, [...b], ctx.race);
       return t.lodgeHit ? -1e6 : day.income * 10 - worry(t);
     };
     let current = lookNow(s, buried);
-    while (s.charges > 0) {
+    for (;;) {
       let best = null;
       for (const i of legalShots(s)) {
         const t = cloneState(s);
@@ -125,24 +131,23 @@ export const bots = {
       current = best.v;
       for (const k of best.b) buried.add(k);
     }
-    return shots;
+    return { shots, v: current };
   },
   // solves today perfectly, ignores the forecast
   planner: (s, ctx) => {
     let best = null;
-    for (const o of enumerateDawn(s, ctx.weather)) {
+    for (const o of enumerateDawn(s, ctx.weather, ctx.race)) {
       if (o.lodgeLost) continue;
-      const v = o.income * 10 - worry(o.state) - (o.state.towerDown ? 60 : 0) + 0.5 * o.state.charges - 0.01 * o.shots.length;
+      const v = dayValue(o);
       if (!best || v > best.v) best = { v, shots: o.shots };
     }
-    return best ? best.shots : [];
+    return best || { shots: [], v: -1e6 };
   },
   // solves today and reads tonight's forecast: full search of tomorrow on the best of today's results
   planner2: (s, ctx) => {
-    const value = (o) => o.income * 10 - worry(o.state) - (o.state.towerDown ? 60 : 0) + 0.5 * o.state.charges - 0.01 * o.shots.length;
-    const outs = enumerateDawn(s, ctx.weather).filter((o) => !o.lodgeLost);
-    if (!outs.length) return [];
-    for (const o of outs) o.v1 = value(o);
+    const outs = enumerateDawn(s, ctx.weather, ctx.race).filter((o) => !o.lodgeLost);
+    if (!outs.length) return { shots: [], v: -1e6 };
+    for (const o of outs) o.v1 = dayValue(o);
     outs.sort((a, b) => b.v1 - a.v1);
     const keep = new Set(outs.slice(0, ctx.K || 40));
     const byIncome = {};
@@ -159,9 +164,9 @@ export const bots = {
         const key = stateKey(t);
         if (!memo.has(key)) {
           let b2 = -200; // no plan survives tomorrow
-          for (const p of enumerateDawn(t, ctx.nextWeather)) {
+          for (const p of enumerateDawn(t, ctx.nextWeather, ctx.nextRace)) {
             if (p.lodgeLost) continue;
-            const v = value(p);
+            const v = dayValue(p);
             if (v > b2) b2 = v;
           }
           memo.set(key, b2);
@@ -171,9 +176,12 @@ export const bots = {
       const v = o.income * 10 + v2 - (o.state.towerDown ? 30 : 0) - 0.01 * o.shots.length;
       if (!best || v > best.v) best = { v, shots: o.shots };
     }
-    return best.shots;
+    return best;
   },
 };
+
+// Each bot takes (state, ctx) and returns this dawn's shots.
+export const bots = Object.fromEntries(Object.entries(plans).map(([name, plan]) => [name, (s, ctx) => plan(s, ctx).shots]));
 
 // Play a run of connected dawns with one bot. `storms[d]` falls on the night after dawn d;
 // the storm after the last dawn is forecast but never lands.
@@ -220,4 +228,85 @@ export function bestRun(start, storms, weather = 'sun') {
     return best;
   };
   return solve(cloneState(start), 0);
+}
+
+// ---- a whole season, solved ---------------------------------------------------------------
+// The most a season can bank with the lodge standing at the end, and a line of play that
+// banks it: full search with a bound (a branch is dropped once even full days from there on
+// could not reach the target), the target lowered a step at a time from "every run open on
+// every day" until a line is found. Returns { best, line } with line[dawn - 1] = this dawn's shots,
+// null if no line keeps the lodge, or { gaveUp: true } after `maxNodes` boards.
+export function bestSeason(spec, { maxNodes = Infinity, floor = 0 } = {}) {
+  const DAWNS = spec.weather.length - 1;
+  const race = (d) => spec.race === d;
+  const full = (d) => RUN_KEYS.reduce((sum, k) => sum + runIncome(k, race(d)), 0);
+  const rest = new Array(DAWNS + 2).fill(0); // rest[d]: the most dawns d..last could pay
+  for (let d = DAWNS; d >= 1; d--) rest[d] = rest[d + 1] + full(d);
+  const first = spec.boards.length; // the mountain is kept from this dawn on
+  const line = [];
+  let fixed = 0;
+  for (let d = 1; d < first; d++) {
+    const day = bestDay(stateFromRows(spec.boards[d - 1]), spec.weather[d], race(d));
+    if (!day) return null;
+    fixed += day.income;
+    line.push(day.shots);
+  }
+  const memo = new Map(); // key -> { val, shots, next } when solved, { below } when known to be under a target
+  let nodes = 0;
+  const GAVE_UP = Symbol('gave up');
+  // the best total from dawn d on if it is at least `need`, else -1
+  const solve = (s, d, need) => {
+    if (need > rest[d]) return -1;
+    const key = `${d}#${stateKey(s)}`;
+    const known = memo.get(key);
+    if (known) {
+      if (known.val !== undefined) return known.val >= need ? known.val : -1;
+      if (known.below <= need) return -1;
+    }
+    if (++nodes > maxNodes) throw GAVE_UP;
+    let found = null;
+    let target = need;
+    // one entry per board the night leaves behind: the plan that pays most for it
+    const children = new Map();
+    for (const o of enumerateDawn(s, spec.weather[d], race(d))) {
+      if (o.lodgeLost) continue;
+      const t = o.state;
+      if (d < DAWNS) night(t, stormMap(spec.storms[d]));
+      const k = d < DAWNS ? stateKey(t) : '';
+      const c = children.get(k);
+      if (!c || o.income > c.income) children.set(k, { income: o.income, t, shots: o.shots, key: k });
+    }
+    const list = [...children.values()].sort((a, b) => b.income - a.income || worry(a.t) - worry(b.t));
+    for (const c of list) {
+      if (c.income + rest[d + 1] < target) break; // sorted: no later child can reach it either
+      let total = c.income;
+      if (d < DAWNS) {
+        const r = solve(c.t, d + 1, target - c.income);
+        if (r < 0) continue;
+        total += r;
+      }
+      if (total >= target) {
+        found = { val: total, shots: c.shots, next: d < DAWNS ? `${d + 1}#${c.key}` : null };
+        target = total + 1;
+      }
+    }
+    if (found) { memo.set(key, found); return found.val; }
+    memo.set(key, { below: Math.min(need, known && known.below !== undefined ? known.below : Infinity) });
+    return -1;
+  };
+  const start = stateFromRows(spec.boards[first - 1]);
+  start.day = first;
+  const startKey = `${first}#${stateKey(start)}`;
+  try {
+    for (let need = rest[first]; need >= Math.max(0, floor - fixed); need--) {
+      if (solve(start, first, need) >= 0) break;
+    }
+  } catch (err) {
+    if (err === GAVE_UP) return { gaveUp: true, nodes };
+    throw err;
+  }
+  const top = memo.get(startKey);
+  if (!top || top.val === undefined) return null;
+  for (let key = startKey; key; key = memo.get(key).next) line.push(memo.get(key).shots);
+  return { best: fixed + top.val, line, nodes };
 }
