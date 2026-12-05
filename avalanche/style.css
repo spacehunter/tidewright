@@ -554,7 +554,9 @@ body.arrive #bar { animation-delay: 0.84s; }
 #emblem { position: relative; width: 6.2em; height: 6.2em; margin: 0 auto -0.1em; }
 #emblem svg { display: block; width: 100%; height: 100%; overflow: visible; }
 #em-art { filter: drop-shadow(0 0.25em 0.6em rgba(2, 5, 28, 0.5)); }
-#em-spark { position: absolute; left: 0; top: 0; transform-origin: 53.33% 8%; will-change: transform, opacity; animation: spark 1.6s ease-in-out infinite; }
+#em-spark { position: absolute; left: 0; top: 0; transform-origin: 53.33% 8%; }
+/* (it turns only while the title is up: a turning picture under the cards would be drawn again every frame of the game) */
+#intro.show #em-spark { will-change: transform, opacity; animation: spark 1.6s ease-in-out infinite; }
 @keyframes spark { 50% { transform: scale(0.62) rotate(45deg); opacity: 0.75; } }
 #introplace {
   display: flex;

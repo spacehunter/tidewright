@@ -21,7 +21,7 @@ import { surf, surfLift, rayToBoard } from './terrain.js';
 import { createWorld, SNOW_LOOK, DAY } from './world.js';
 import { rng } from './kit.js';
 import { initShade, AIR } from './shade.js';
-import { createPost } from './post.js';
+import { createPost, postWorks } from './post.js';
 import { planSlide } from './slideplan.js';
 import { createSnowMass } from './snowmass.js';
 import { createSlideFx } from './slidefx.js';
@@ -65,7 +65,12 @@ let renderer;
 let SOFTWARE = QUALITY_ASK === 'low';
 try {
   const attrs = { alpha: true, depth: true, stencil: false, premultipliedAlpha: true, preserveDrawingBuffer: false, powerPreference: 'high-performance' };
-  let gl = SOFTWARE ? null : canvas.getContext('webgl2', { ...attrs, antialias: true, failIfMajorPerformanceCaveat: true });
+  // (where the frame goes through post.js the scene's edges are smoothed in its own picture, and
+  // the canvas takes one flat draw: smoothing the canvas as well is paid for in every frame, a
+  // millisecond of a 4K one, and seen in none. That is fixed when the context is made, so
+  // whether post.js can run is asked first.)
+  const flat = !SOFTWARE && params.get('post') !== '0' && postWorks();
+  let gl = SOFTWARE ? null : canvas.getContext('webgl2', { ...attrs, antialias: !flat, failIfMajorPerformanceCaveat: true });
   if (!gl) {
     SOFTWARE = true;
     gl = canvas.getContext('webgl2', { ...attrs, antialias: false });
@@ -83,7 +88,12 @@ const MAX_RATIO = 2;
 const quality = ladder({ dpr: window.devicePixelRatio || 1, maxRatio: MAX_RATIO, software: SOFTWARE });
 const governor = createGovernor(quality);
 let pixelRatio = quality.steps[quality.start].ratio;
-renderer.setPixelRatio(pixelRatio);
+// The biggest picture drawn is a wide desktop's (3440x1440 and a little over). A larger window,
+// a 4K screen, is drawn at about four fifths and spread to fit: the card's time for a frame
+// follows the count of pixels, and past this size the eye gains less than the frame loses.
+const MAX_PIXELS = 5.2e6;
+const drawn = (w = Math.max(1, window.innerWidth), h = Math.max(1, window.innerHeight)) => Math.min(pixelRatio, Math.sqrt(MAX_PIXELS / (w * h)));
+renderer.setPixelRatio(drawn());
 renderer.shadowMap.enabled = !SOFTWARE; // decided before any shader is built, so nothing is built twice
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.CustomToneMapping; // shade.js: the brightest snow rolls off instead of clipping
@@ -94,7 +104,7 @@ const post = SOFTWARE || params.get('post') === '0' ? null : createPost(renderer
 renderer.info.autoReset = false; // (a frame is several draws of the renderer with post.js: its counts are a whole frame's)
 const draw = () => { renderer.info.reset(); if (post) post.render(scene, camera); else renderer.render(scene, camera); };
 if (post) $('white').style.visibility = 'hidden'; // (the cut inside the powder is drawn as cloud by post.js; the page's own white is for machines without it)
-const sizePost = (w, h) => { if (post) post.setSize(w * pixelRatio, h * pixelRatio, pixelRatio); };
+const sizePost = (w, h) => { const r = drawn(w, h); if (post) post.setSize(w * r, h * r, r); };
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(34, 1, 0.3, 500);
@@ -991,10 +1001,10 @@ function applyCamera(dt) {
 function resize() {
   const w = Math.max(1, window.innerWidth);
   const h = Math.max(1, window.innerHeight);
-  renderer.setPixelRatio(pixelRatio);
+  renderer.setPixelRatio(drawn(w, h));
   renderer.setSize(w, h, false);
   sizePost(w, h);
-  spray.resize(h * pixelRatio * 1.6);
+  spray.resize(h * drawn(w, h) * 1.6);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
   fitOverview();
@@ -1003,7 +1013,7 @@ function resize() {
 
 // ---- noon ----------------------------------------------------------------------------------------
 let white = 0; // how white the picture is: 1 at the cut inside the powder
-const setWhite = (a) => { white = a; $('white').style.opacity = a.toFixed(3); if (post) post.setWhite(a); };
+const setWhite = (a) => { white = a; if (post) post.setWhite(a); else $('white').style.opacity = a.toFixed(3); };
 
 // what a noon slide is watched from: down by the lift, down by the lodge, or from above
 function stageTarget(plan, before) {
@@ -1239,6 +1249,7 @@ async function noon() {
     watch.pos.lerp(band, 0.3);
   }
   cameraDriver = () => {};
+  after(0.4, () => { if (game.phase === 'noon' && game.S === S) fillResult(); }); // (the result's card is written now, out of sight: see fillResult)
   await tween(2.8, (k) => {
     game.tod = lerp(tod0, DAY.noon, k);
     mixPose(from, watch, k);
@@ -1279,14 +1290,15 @@ async function noon() {
 }
 
 // ---- the day's result ---------------------------------------------------------------------------------
-function showResult() {
-  const T0 = performance.now();
+// The day's result is settled the moment Noon is pressed (the rules run at once; the slide is
+// their picture). Its words and numbers are written into the card then, out of sight, in a quiet
+// frame while the light comes round to noon (noon()), so that the frame the result arrives in has
+// only to show it: on a slow machine writing and laying out the card was that frame's longest job.
+let filled = null; // what the card was last filled for, and what showing it needs
+function fillResult() {
   const S = game.S;
   const s = S.state;
   const day = S.day;
-  game.phase = 'result';
-  game.message = '';
-  fpsLog.recording = false;
   const noonLog = game.noonLog;
   const hitToday = s.towerDown === RULES.towerDownDays;
   const good = day.income > 0;
@@ -1363,6 +1375,19 @@ function showResult() {
   const retryFirst = Boolean(lesson && !lesson.met);
   $('retry').classList.toggle('primary', retryFirst);
   $('next').classList.toggle('primary', !retryFirst);
+  filled = { S, dawn: S.dawn, day, practice: game.practice, good, lesson };
+  return filled;
+}
+function showResult() {
+  const T0 = performance.now();
+  const S = game.S;
+  const s = S.state;
+  const day = S.day;
+  game.phase = 'result';
+  game.message = '';
+  fpsLog.recording = false;
+  const { good, lesson } = filled && filled.S === S && filled.dawn === S.dawn && filled.day === day && filled.practice === game.practice ? filled : fillResult();
+  filled = null;
   $('result').className = `show ${good ? 'good' : 'bad'}${game.practice ? ' practice' : ''}`;
   refresh();
   showForecast();
@@ -2069,10 +2094,10 @@ function applyQuality(level) {
   const q = quality.steps[level];
   if (q.ratio !== pixelRatio) {
     pixelRatio = q.ratio;
-    renderer.setPixelRatio(pixelRatio);
+    renderer.setPixelRatio(drawn());
     renderer.setSize(Math.max(1, window.innerWidth), Math.max(1, window.innerHeight), false);
     sizePost(Math.max(1, window.innerWidth), Math.max(1, window.innerHeight));
-    spray.resize(window.innerHeight * pixelRatio * 1.6);
+    spray.resize(window.innerHeight * drawn() * 1.6);
   }
   if (renderer.shadowMap.enabled) {
     // fewer redraws of the shadow map, then a smaller one, then none (the light stays as it
@@ -2239,12 +2264,19 @@ function warm() {
   if (warmed) return;
   warmed = true;
   rehearse();
+  // (everything is drawn this once, in sight of the camera or not: a thing first seen when the
+  // view cuts to the valley in the middle of a slide would be sent to the graphics card in that frame)
   const hidden = [];
-  scene.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true; } });
+  const culled = [];
+  scene.traverse((o) => {
+    if (!o.visible) { hidden.push(o); o.visible = true; }
+    if (o.frustumCulled) { culled.push(o); o.frustumCulled = false; }
+  });
   fx.warm(true);
   draw();
   fx.warm(false);
   for (const o of hidden) o.visible = false;
+  for (const o of culled) o.frustumCulled = true;
   fpsLog.warmMs = performance.now();
   governor.rest(900);
 }

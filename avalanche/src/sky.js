@@ -272,6 +272,9 @@ export function createSky(scene) {
       varying vec2 vTurn;
       varying vec2 vSeed;
       float billows( vec2 p ) {
+        #ifdef PK_LEAN
+          return texture2D( noise, p + vec2( time * 0.004, 0.0 ) ).g; // (one look at the pattern on a machine that draws on its processor)
+        #endif
         return texture2D( noise, p + vec2( time * 0.004, 0.0 ), 1.4 ).g * 0.6 + texture2D( noise, p * 2.1 + 0.41 - vec2( time * 0.007, 0.0 ), 1.0 ).g * 0.4;
       }
       void main() {
@@ -286,10 +289,14 @@ export function createSky(scene) {
         float cover = smoothstep( 0.0, 0.22, dens ) * vCover;
         if ( cover < 0.006 ) discard;
         vec2 sun2 = vec2( vTurn.x * sunView.x + vTurn.y * sunView.y, - vTurn.y * sunView.x + vTurn.x * sunView.y );
+        #ifdef PK_LEAN
+          float sunlit = clamp( 0.45 + 0.5 * dot( q, sun2 ) + 0.3 * sunView.z + ( b - 0.5 ) * 1.3 + q.y * 0.25, 0.0, 1.0 ) * ( 1.0 - 0.8 * vDark );
+        #else
         float towards = billows( p + sun2 * 0.03 );
         float ball = dot( vec3( q, sqrt( max( 0.0, 1.0 - r2 ) ) ), vec3( sun2, sunView.z ) );
         float d = ball * 0.9 + ( b - towards ) * 3.4 + q.y * 0.45;
         float sunlit = smoothstep( -0.35, 0.7, d ) * ( 1.0 - 0.8 * vDark );
+        #endif
         // its belly is in its own shade
         sunlit *= mix( 0.4, 1.0, smoothstep( -0.5, 0.45, q.y ) );
         vec3 col = mix( shade * ( 1.0 - 0.45 * vDark ), lit, sunlit );

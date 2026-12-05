@@ -3,6 +3,7 @@
 // only the ridge, and the line of sunlight comes down the mountain as the day goes on.
 
 import * as THREE from 'three';
+import { lean as LEAN } from './shade.js';
 
 const _p = new THREE.Vector3();
 
@@ -21,12 +22,54 @@ export function rng(seed) {
 export const lerp = (a, b, t) => a + (b - a) * t;
 export const clamp01 = (t) => (t < 0 ? 0 : t > 1 ? 1 : t);
 
+// A machine that draws on its processor pays for every triangle, and at the size it draws
+// nobody can count the sides of a pole. There a round part is rebuilt with fewer sides before
+// it is joined: a pole of three, a limb of four with flat ends, a ball of four by two. Only a
+// part still exactly as three.js made it is rebuilt: one whose corners a model has moved
+// (a bent ski, a fir's skirt) is left as it is.
+const fewer = (n) => (n >= 12 ? Math.ceil(n / 2) : n > 4 ? 4 : n);
+function plain(geo) {
+  if (!LEAN()) return geo;
+  const p = geo.parameters;
+  if (!p) return geo;
+  let made = null;
+  let same = null;
+  if (geo.type === 'CylinderGeometry' || geo.type === 'ConeGeometry') {
+    if (p.radialSegments <= 4 && p.heightSegments <= 1) return geo;
+    const top = geo.type === 'ConeGeometry' ? 0 : p.radiusTop;
+    const bottom = geo.type === 'ConeGeometry' ? p.radius : p.radiusBottom;
+    const thin = Math.max(top, bottom) < 0.045; // a pole: three sides and no ends
+    same = () => (geo.type === 'ConeGeometry' ? new THREE.ConeGeometry(p.radius, p.height, p.radialSegments, p.heightSegments, p.openEnded, p.thetaStart, p.thetaLength) : new THREE.CylinderGeometry(p.radiusTop, p.radiusBottom, p.height, p.radialSegments, p.heightSegments, p.openEnded, p.thetaStart, p.thetaLength));
+    made = () => new THREE.CylinderGeometry(top, bottom, p.height, thin ? 3 : fewer(p.radialSegments), 1, p.openEnded || thin, p.thetaStart, p.thetaLength);
+  } else if (geo.type === 'CapsuleGeometry') {
+    same = () => new THREE.CapsuleGeometry(p.radius, p.height, p.capSegments, p.radialSegments, p.heightSegments);
+    made = () => new THREE.CylinderGeometry(p.radius, p.radius, p.height + p.radius * 1.4, 4, 1, false);
+  } else if (geo.type === 'SphereGeometry') {
+    if (p.widthSegments <= 5 && p.heightSegments <= 3) return geo;
+    same = () => new THREE.SphereGeometry(p.radius, p.widthSegments, p.heightSegments, p.phiStart, p.phiLength, p.thetaStart, p.thetaLength);
+    made = () => new THREE.SphereGeometry(p.radius, Math.max(4, Math.ceil(p.widthSegments / 2)), Math.max(2, Math.ceil(p.heightSegments / 2)), p.phiStart, p.phiLength, p.thetaStart, p.thetaLength);
+  } else if (geo.type === 'TorusGeometry') {
+    same = () => new THREE.TorusGeometry(p.radius, p.tube, p.radialSegments, p.tubularSegments, p.arc);
+    made = () => new THREE.TorusGeometry(p.radius, p.tube, 3, Math.max(5, Math.ceil(p.tubularSegments / 2)), p.arc);
+  } else return geo;
+  const fresh = same();
+  const a = geo.getAttribute('position').array;
+  const b = fresh.getAttribute('position').array;
+  let untouched = a.length === b.length;
+  for (let k = 0; untouched && k < a.length; k++) if (a[k] !== b[k]) untouched = false;
+  fresh.dispose();
+  if (!untouched) return geo;
+  geo.dispose();
+  return made();
+}
+
 // Joins simple shapes into one flat-shaded mesh with a colour per part.
 export function mergeParts(parts) {
   const pos = [];
   const col = [];
   const c = new THREE.Color();
   for (const part of parts) {
+    part.geo = plain(part.geo);
     const g = part.geo.index ? part.geo.toNonIndexed() : part.geo;
     const p = g.getAttribute('position');
     c.set(part.color);
@@ -74,6 +117,7 @@ export function mergeSmooth(parts) {
   const n = new THREE.Vector3();
   const m3 = new THREE.Matrix3();
   for (const part of parts) {
+    part.geo = plain(part.geo);
     const g = part.geo.index ? part.geo.toNonIndexed() : part.geo;
     if (!g.getAttribute('normal') || part.flat) g.computeVertexNormals();
     const p = g.getAttribute('position');

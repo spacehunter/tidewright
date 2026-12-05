@@ -5,7 +5,7 @@
 // snow lying on them. Nothing is loaded: it is all made when the page starts.
 
 import * as THREE from 'three';
-import { mergeSmooth, place, box, ball, rng, lerp } from './kit.js';
+import { mergeSmooth, place, box, ball, rng, lerp, lean } from './kit.js';
 
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const UP = V3(0, 1, 0);
@@ -39,7 +39,10 @@ function beam(a, b, w, d, color) {
 }
 const blob = (x, y, z, sx, sy, sz, color, w = 8, h = 5) => ({ geo: ball(1, w, h), matrix: place(x, y, z, 0, 0, 0, sx, sy, sz), color });
 // a smooth sheet over a grid of points: lying snow, a mound, a drift
+// (a machine that draws on its processor gets every other line of the grid, the rims kept)
+const thin = (v) => (v.length < 9 ? v : v.length < 13 ? [v[0], v[1], v[(v.length - 1) / 2], v[v.length - 2], v[v.length - 1]] : [v[0], v[1], v[3], v[6], v[9], v[11], v[12]]);
 function sheet(sv, tv, f, color) {
+  if (lean()) { sv = thin(sv); tv = thin(tv); }
   const pos = [];
   const idx = [];
   for (const t of tv) for (const s of sv) { const p = f(s, t); pos.push(p[0], p[1], p[2]); }
@@ -77,7 +80,7 @@ const TINT = 0xffffff; // takes the instance's colour (shade.js: 'figure')
 
 // a ski: flat, its tip turned up and narrowed
 function skiGeo(len = 0.8, w = 0.062) {
-  const g = new THREE.BoxGeometry(w, 0.016, len, 1, 1, 8);
+  const g = new THREE.BoxGeometry(w, 0.016, len, 1, 1, lean() ? 2 : 8);
   const p = g.getAttribute('position');
   for (let k = 0; k < p.count; k++) {
     let f = Math.min(1, Math.max(0, p.getZ(k) / len + 0.5));
@@ -98,14 +101,56 @@ function skis(parts, ankleX, y, z, dir = V3(0, 0, 1), color = SKI, len = 0.8, w 
   for (const sgn of [1, -1]) {
     const m = new THREE.Matrix4().makeBasis(xAxis, yAxis, zAxis).setPosition(sgn * ankleX, y, z);
     parts.push({ geo: skiGeo(len, w), matrix: m, color });
-    parts.push({ geo: box(0.05, 0.02, 0.1), matrix: m.clone().multiply(place(0, 0.016, -0.03)), color: 0xc9ced8 }); // the binding
+    if (!lean()) parts.push({ geo: box(0.05, 0.02, 0.1), matrix: m.clone().multiply(place(0, 0.016, -0.03)), color: 0xc9ced8 }); // the binding
   }
 }
 // A person from the places of their joints (the right side; the left mirrors it unless
 // `j.L` says otherwise). `c`: the colours; `o`: helmet or hat, goggles, poles, a pack.
+// a three-sided bar with no ends: a limb on a machine that draws on its processor
+function stick(a, b, r, color) {
+  a = P(a); b = P(b);
+  const dir = V3().subVectors(b, a);
+  const len = Math.max(1e-4, dir.length());
+  const q = new THREE.Quaternion().setFromUnitVectors(UP, dir.normalize());
+  return { geo: new THREE.CylinderGeometry(r, r, len, 3, 1, true), matrix: new THREE.Matrix4().compose(V3().addVectors(a, b).multiplyScalar(0.5), q, V3(1, 1, 1)), color };
+}
+// The same person in about a quarter of the triangles, for a machine that draws on its
+// processor: the joints stay where they are, so the pose and the outline are the same.
+function leanPerson(j, col, o) {
+  const parts = [];
+  const at = (name, sgn) => { const p = (sgn < 0 && j.L && j.L[name]) || j[name]; return V3(p[0] * sgn, p[1], p[2]); };
+  const foot = (j.footDir || V3(0, 0, 1)).clone().normalize();
+  const q = new THREE.Quaternion().setFromUnitVectors(V3(0, 0, 1), foot);
+  for (const sgn of [1, -1]) {
+    const ankle = at('ankle', sgn);
+    const knee = at('knee', sgn);
+    const hand = at('hand', sgn);
+    parts.push({ geo: box(0.1, 0.1, 0.19), matrix: new THREE.Matrix4().compose(ankle.clone().addScaledVector(foot, 0.028).add(V3(0, -0.02, 0)), q, V3(1, 1, 1)), color: col.boot });
+    parts.push(stick(ankle, knee, 0.058, col.trousers), stick(knee, at('hip', sgn), 0.068, col.trousers));
+    parts.push(stick(at('shoulder', sgn), at('elbow', sgn), 0.054, col.jacket), stick(at('elbow', sgn), hand, 0.05, col.jacket));
+    if (o.poles) parts.push(stick(at('pole', sgn), hand.clone().add(V3(0, 0.03, 0)), 0.012, 0x30343f));
+  }
+  const pelvis = P(j.pelvis);
+  const neck = P(j.neck);
+  const head = P(j.head);
+  const spine = V3().subVectors(neck, pelvis);
+  const len = spine.length();
+  spine.normalize();
+  parts.push({ geo: new THREE.CylinderGeometry(0.1, 0.105, len + 0.08, 4), matrix: new THREE.Matrix4().compose(V3().lerpVectors(pelvis, neck, 0.5), new THREE.Quaternion().setFromUnitVectors(UP, spine), V3(1.3, 1, 0.98)), color: col.jacket });
+  if (col.hem) parts.push({ geo: new THREE.CylinderGeometry(0.11, 0.11, 0.07, 4, 1, true), matrix: new THREE.Matrix4().compose(pelvis.clone().addScaledVector(spine, 0.0), new THREE.Quaternion().setFromUnitVectors(UP, spine), V3(1.3, 1, 0.98)), color: col.hem });
+  parts.push({ geo: ball(0.08, 4, 2), matrix: place(head.x, head.y, head.z), color: SKIN });
+  const tilt = j.headTilt || 0;
+  parts.push({ geo: new THREE.SphereGeometry(0.094, 4, 2, 0, Math.PI * 2, 0, Math.PI * 0.6), matrix: place(head.x, head.y + 0.008, head.z - 0.008, (o.hat ? -0.18 : -0.3) + tilt), color: o.hat || col.helmet });
+  if (o.pack) {
+    const back = V3().crossVectors(V3(1, 0, 0), spine).normalize();
+    parts.push({ geo: box(0.17, 0.24, 0.12), matrix: new THREE.Matrix4().compose(V3().lerpVectors(pelvis, neck, 0.6).addScaledVector(back, -0.12), new THREE.Quaternion().setFromUnitVectors(UP, spine), V3(1, 1, 1)), color: o.pack });
+  }
+  return parts;
+}
 function person(j, c = {}, o = {}) {
   const parts = [];
   const col = { jacket: TINT, trousers: TROUSERS, boot: BOOT, glove: GLOVE, helmet: 0x2a2e3a, goggles: 0xff9a2a, ...c };
+  if (lean()) return leanPerson(j, col, o);
   const at = (name, sgn) => { const p = (sgn < 0 && j.L && j.L[name]) || j[name]; return V3(p[0] * sgn, p[1], p[2]); };
   const foot = (j.footDir || V3(0, 0, 1)).clone().normalize();
   const n = o.fine ? 10 : o.coarse ? 6 : 8; // how round the limbs are (coarse: the ones only ever seen small)
@@ -291,7 +336,91 @@ const LAMP = 0xfff3d2;
 // a lit room behind them, a deep roof on purlins with snow lying thick on it and icicles
 // along its eaves. Its ridge runs back from the front (+z). Returns the lit parts apart
 // from the rest, so the windows can glow.
+// The same chalet for a machine that draws on its processor: each storey one block, its
+// windows lit panes in dark frames on the wall, the roof two slabs under their snow.
+function leanChalet(o) {
+  const { W, D, baseH, H, RH } = o;
+  const over = o.over ?? 0.28;
+  const gOver = o.gOver ?? 0.28;
+  const gBack = o.gBack ?? gOver;
+  const zRoof = (gOver - gBack) / 2;
+  const c = { stone: [0x8d8f99, 0x7f818c, 0x979aa4], timber: [0x8f5d3d, 0x7f5135], gable: [0x7a4c31, 0x86573a], dark: 0x4a2f22, roof: 0x3d2a22, frame: 0x3b2418, shutter: 0x2f5a44, ...(o.colors || {}) };
+  const parts = [];
+  const glow = [];
+  const walls = { front: place(0, 0, D / 2), back: place(0, 0, -D / 2, 0, Math.PI, 0), right: place(W / 2, 0, 0, 0, Math.PI / 2, 0), left: place(-W / 2, 0, 0, 0, -Math.PI / 2, 0) };
+  const opens = { front: [], back: [], right: [], left: [], gable: [], ...(o.opens || {}) };
+  parts.push(B(W + 0.1, baseH + 0.25, D + 0.1, 0, (baseH - 0.25) / 2, 0, c.stone[0]));
+  parts.push(B(W, H - baseH, D, 0, (H + baseH) / 2, 0, c.timber[0]));
+  parts.push(B(W + 0.09, 0.05, D + 0.09, 0, baseH, 0, c.dark));
+  {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute([-W / 2, H, D / 2, W / 2, H, D / 2, 0, H + RH, D / 2, W / 2, H, -D / 2, -W / 2, H, -D / 2, 0, H + RH, -D / 2], 3));
+    g.computeVertexNormals();
+    parts.push({ geo: g, color: c.gable[0] });
+  }
+  for (const side of ['front', 'right', 'left', 'back', 'gable']) {
+    const m = walls[side === 'gable' ? 'front' : side];
+    const local = [];
+    const lit = [];
+    for (const op of opens[side] || []) {
+      const w = op.x1 - op.x0;
+      const h = op.y1 - op.y0;
+      const x = (op.x0 + op.x1) / 2;
+      const y = (op.y0 + op.y1) / 2;
+      const z = op.y1 <= baseH ? 0.05 : 0; // the stone storey stands out further
+      local.push(B(w + 0.056, h + 0.056, 0.02, x, y, z, c.frame));
+      lit.push(B(w, h, 0.02, x, y, z + 0.008, ROOM_HI));
+      if (op.shutters) for (const s of [-1, 1]) local.push(B(w * 0.44, h + 0.028, 0.018, x + s * (w / 2 + 0.028 + w * 0.24), y, 0.01, c.shutter));
+    }
+    parts.push(...moved(local, m));
+    glow.push(...moved(lit, m));
+  }
+  const half = W / 2 + over;
+  const a = Math.atan2(RH, W / 2);
+  const tan = Math.tan(a);
+  const slope = half / Math.cos(a) + 0.03;
+  const roofD = D + gOver + gBack;
+  const yRidge = H + RH;
+  for (const s of [-1, 1]) parts.push(B(slope, 0.05, roofD, s * (half / 2), yRidge - tan * (half / 2) + 0.028 / Math.cos(a), zRoof, c.roof, 0, 0, -s * a));
+  const st = o.snow ?? 0.15;
+  const sHalf = half + 0.035;
+  const sD = roofD / 2 + 0.04;
+  const top = yRidge + 0.055 / Math.cos(a);
+  parts.push(sheet(EDGE, EDGE_S, (s, t) => {
+    const x = s * sHalf;
+    return [x, top - tan * (Math.sqrt(x * x + 0.012) - 0.11) - 0.035 + (st + 0.035) * rounded(s, t), zRoof + t * sD];
+  }, SNOW));
+  let chimneyTop = null;
+  if (o.chimney) {
+    const [cx, cz] = o.chimney;
+    const y0 = yRidge - tan * Math.abs(cx) - 0.1;
+    const h = 0.62;
+    parts.push(B(0.24, h, 0.24, cx, y0 + h / 2, cz, 0x7b7d86));
+    parts.push(B(0.34, 0.09, 0.34, cx, y0 + h + 0.045, cz, SNOW));
+    chimneyTop = V3(cx, y0 + h + 0.2, cz);
+  }
+  if (o.balcony) {
+    const bd = o.balcony;
+    const bw = W + 0.26;
+    const y = baseH + 0.02;
+    const z0 = D / 2;
+    parts.push(B(bw, 0.045, bd, 0, y, z0 + bd / 2, c.dark));
+    parts.push(B(bw, 0.2, 0.016, 0, y + 0.125, z0 + bd - 0.02, c.timber[0]));
+    parts.push(B(bw, 0.05, 0.05, 0, y + 0.25, z0 + bd - 0.02, SNOW));
+    for (const s of [-1, 1]) parts.push(B(0.016, 0.24, bd, s * (bw / 2 - 0.02), y + 0.12, z0 + bd / 2, c.timber[1]));
+  }
+  if (o.door) {
+    const [dx, dw, dh] = o.door;
+    const z = D / 2 + 0.052;
+    parts.push(B(dw + 0.07, dh + 0.04, 0.03, dx, dh / 2, z - 0.004, c.frame));
+    parts.push(B(dw, dh, 0.03, dx, dh / 2 - 0.01, z + 0.006, 0x7c5038));
+    parts.push(B(dw + 0.22, 0.05, 0.2, dx, 0, z + 0.1, 0x9a9ca6));
+    glow.push({ geo: ball(0.035, 4, 2), matrix: place(dx + dw / 2 + 0.11, dh + 0.02, z + 0.03), color: LAMP });
+  }
+  return { parts, glow, chimneyTop, c, yRidge, half, roofD };
+}
 export function chalet(o) {
+  if (lean()) return leanChalet(o);
   const { W, D, baseH, H, RH } = o;
   const over = o.over ?? 0.28;
   const gOver = o.gOver ?? 0.28;
@@ -490,7 +619,8 @@ export function lodgeParts() {
   {
     const x = -W / 2 - 0.16;
     let n = 0;
-    for (let row = 0; row < 4; row++) {
+    if (lean()) p.push(B(0.3, 0.3, 0.52, x, 0.11, -0.2, 0x9a6a48)); // (one block of it on a machine that draws on its processor)
+    else for (let row = 0; row < 4; row++) {
       for (let k = 0; k < 6 - row; k++) {
         const z = -0.42 + (k + row * 0.5) * 0.095;
         p.push({ geo: new THREE.CylinderGeometry(0.045, 0.045, 0.3, 6), matrix: place(x, 0.0 + row * 0.08, z, 0, 0, Math.PI / 2), color: [0x9a6a48, 0x86583a, 0xa87a54][n++ % 3] });

@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { COLS, MOUNTAIN, RUN_KEYS } from '../../src/rules.js';
 import { surf, surfNormal } from './terrain.js';
-import { rng, mergeSmooth, place, box, lerp, clamp01, lambert } from './kit.js';
+import { rng, mergeSmooth, place, box, lerp, clamp01, lambert, lean } from './kit.js';
 import { LODGE, lodgeParts, wreckParts, hutParts, lampParts, snowcatParts, skierGeo, patrollerGeo, crowdGeo, ridersGeo, gateParts, archParts } from './models.js';
 
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -193,7 +193,7 @@ export function createResort(scene, world) {
 
   // ---- smoke from the lodge's chimney: a few soft lumps, rising and thinning ---------------------
   const SMOKE = 7;
-  const smoke = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.5, 2), new THREE.MeshLambertMaterial({ color: 0xe9edf5, transparent: true, opacity: 0.36, depthWrite: false }), SMOKE);
+  const smoke = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.5, lean() ? 0 : 2), new THREE.MeshLambertMaterial({ color: 0xe9edf5, transparent: true, opacity: 0.36, depthWrite: false }), SMOKE);
   smoke.frustumCulled = false;
   smoke.renderOrder = 7;
   scene.add(smoke);

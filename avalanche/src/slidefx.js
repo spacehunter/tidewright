@@ -254,7 +254,7 @@ export function createSlideFx(scene, world, mass) {
         float c = cos( iData.z );
         float s = sin( iData.z );
         vTurn = vec2( c, s );
-        mvPosition.xy += vec2( c * position.x - s * position.y, s * position.x + c * position.y ) * iData.x * 1.25;
+        mvPosition.xy += vec2( c * position.x - s * position.y, s * position.x + c * position.y ) * iData.x * ${lean() ? '1.0' : '1.25'};
         gl_Position = projectionMatrix * mvPosition;
         if ( vCover < 0.003 ) gl_Position = vec4( 2.0, 2.0, 2.0, 1.0 ); // nothing to see: cost nothing
         #include <fog_vertex>
@@ -397,11 +397,12 @@ export function createSlideFx(scene, world, mass) {
   const order = [];
   const _eye = new THREE.Vector3();
   const _fwd = new THREE.Vector3();
+  const LEAN = lean();
   function drawPuffs(camera) {
     order.length = 0;
     for (let k = 0; k < MAX_PUFFS; k++) {
       const p = puffs[k];
-      if (p.life <= 0) continue;
+      if (p.life <= 0 || (LEAN && k % 3 === 2)) continue; // (a machine that draws on its processor pays for every pixel of powder: two billows in three there)
       const f = p.age / p.life;
       const fadeIn = Math.min(1, p.age / 0.14);
       const o = drawn[k];
@@ -551,7 +552,7 @@ export function createSlideFx(scene, world, mass) {
           const speed = Math.max(1.6, st.speed || 2) * (0.75 + rand() * 0.6);
           fx.puff(_p, _vel.copy(_dir).multiplyScalar(speed).setY(_dir.y * speed + 0.3), { life: 1.3 + 0.35 * mm + rand() * 1.2, size0: size, size1: size * (1.6 + rand() * 0.6), alpha, drag: 0.7, rise: 0.25 + rand() * 0.45, deep });
         } else {
-          if (noses < MAX_NOSE) {
+          if (noses < MAX_NOSE && !(LEAN && k % 3 === 2)) {
             const o = nose[noses++];
             o.x = _p.x; o.y = _p.y; o.z = _p.z; o.size = size * swell; o.alpha = alpha; o.rot = p.phase + t * p.turn; o.soot = 0; o.wear = 0; o.deep = deep;
           }

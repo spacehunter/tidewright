@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { COLS, ROWS, STEEP, MOUNTAIN, RUN_KEYS } from '../../src/rules.js';
 import { surf, surfNormal, surfLift, noise2, smooth, vFromZ, uFromX, wallRib, TERRAIN_V } from './terrain.js';
-import { rng, mergeParts, place, box, strut, lerp, lambert, SUN, AIR } from './kit.js';
+import { rng, mergeParts, place, box, strut, lerp, lambert, lean, SUN, AIR } from './kit.js';
 import { createSky } from './sky.js';
 import { createResort } from './resort.js';
 import { treeGeo, stumpGeo, pylonGeo, footingParts, chairGeo, stationParts, bullwheelGeo, polePart, signGeo } from './models.js';
@@ -148,7 +148,7 @@ export function createWorld(scene) {
   // from where the point is on the board and from three numbers worked out here per corner:
   // how rocky, how deep in a hollow, how far into a gully.
   {
-    const STEP = 0.25;
+    const STEP = lean() ? 0.5 : 0.25; // (a machine that draws on its processor pays for every triangle: a quarter as many there)
     const U0 = -14;
     const nu = Math.round((COLS + 28) / STEP) + 1;
     const nv = Math.round((TERRAIN_V.max - TERRAIN_V.min) / STEP) + 1;
@@ -180,6 +180,9 @@ export function createWorld(scene) {
     geo.computeVertexNormals();
     const nrm = geo.getAttribute('normal');
     const at = (i, j) => h[Math.min(nv - 1, Math.max(0, j)) * nu + Math.min(nu - 1, Math.max(0, i))];
+    const far = Math.round(1 / STEP);
+    const mid = Math.round(0.75 / STEP);
+    const NEAR = [[far, 0], [-far, 0], [0, far], [0, -far], [mid, mid], [-mid, mid], [mid, -mid], [-mid, -mid]]; // a ring one cell's width away
     for (let j = 0; j < nv; j++) {
       for (let i = 0; i < nu; i++) {
         const k = j * nu + i;
@@ -198,7 +201,7 @@ export function createWorld(scene) {
         look[k * 3] = rock * off;
         // a hollow: lower than the ground round it
         let round = 0;
-        for (const [di, dj] of [[4, 0], [-4, 0], [0, 4], [0, -4], [3, 3], [-3, 3], [3, -3], [-3, -3]]) round += at(i + di, j + dj);
+        for (const [di, dj] of NEAR) round += at(i + di, j + dj);
         const hollow = Math.max(0, Math.min(1, (round / 8 - h[k]) * 1.5));
         look[k * 3 + 1] = 1 - hollow;
         look[k * 3 + 2] = (1 - rib) * smooth(0.2, 1.2, outU);

@@ -35,22 +35,38 @@ export const AIR = {
 // ---- the haze: replaces three.js's fog in every material ----------------------------------
 THREE.ShaderChunk.fog_pars_vertex = /* glsl */`
 #ifdef USE_FOG
-  varying float vFogDepth;
-  varying vec3 vPkW;
+  #ifdef PK_LEAN
+    uniform vec4 pkHaze;
+    uniform float pkFar;
+    varying float vPkHaze;
+  #else
+    varying float vFogDepth;
+    varying vec3 vPkW;
+  #endif
 #endif`;
 THREE.ShaderChunk.fog_vertex = /* glsl */`
 #ifdef USE_FOG
-  vFogDepth = - mvPosition.z;
-  vPkW = cameraPosition + mvPosition.xyz * mat3( viewMatrix );
+  #ifdef PK_LEAN
+    // (a machine that draws on its processor works the haze out at each corner, not in each pixel,
+    // and carries nothing else down to the pixels for it)
+    float pkDist = length( mvPosition.xyz );
+    vPkHaze = ( 1.0 - exp( - ( pkHaze.x * pkDist * smoothstep( 14.0, 80.0, pkDist ) + pkFar * pkDist * pkDist ) ) ) * pkHaze.w;
+  #else
+    vFogDepth = - mvPosition.z;
+    vPkW = cameraPosition + mvPosition.xyz * mat3( viewMatrix );
+  #endif
 #endif`;
 THREE.ShaderChunk.fog_pars_fragment = /* glsl */`
 #ifdef USE_FOG
   uniform vec3 fogColor;
   uniform float fogNear;
   uniform float fogFar;
+  uniform vec3 pkFog;
+  #ifdef PK_LEAN
+    varying float vPkHaze;
+  #else
   varying float vFogDepth;
   varying vec3 vPkW;
-  uniform vec3 pkFog;
   uniform vec3 pkFogSun;
   uniform vec3 pkSunDir;
   uniform vec4 pkHaze;
@@ -60,10 +76,6 @@ THREE.ShaderChunk.fog_pars_fragment = /* glsl */`
     vec3 ray = world - cameraPosition;
     float dist = length( ray );
     vec3 rd = ray / max( dist, 1e-4 );
-    #ifdef PK_LEAN
-      float amount = pkHaze.x * dist * smoothstep( 14.0, 80.0, dist ) + pkFar * dist * dist;
-      return vec4( pkFog, ( 1.0 - exp( - amount ) ) * pkHaze.w );
-    #else
     float k = rd.y * pkHaze.y;
     float along = abs( k ) > 1e-4 ? ( 1.0 - exp( - dist * k ) ) / k : dist;
     along = min( along, dist * 2.5 ); // (a long look down into a valley still leaves the far side of it to be seen)
@@ -71,12 +83,15 @@ THREE.ShaderChunk.fog_pars_fragment = /* glsl */`
     float f = ( 1.0 - exp( - amount ) ) * pkHaze.w;
     float toSun = pow( max( dot( rd, pkSunDir ), 0.0 ), 5.0 );
     return vec4( mix( pkFog, pkFogSun, toSun ), f );
-    #endif
   }
+  #endif
 #endif`;
 THREE.ShaderChunk.fog_fragment = '';
 THREE.ShaderChunk.pk_fog = /* glsl */`
 #ifdef USE_FOG
+  #ifdef PK_LEAN
+    gl_FragColor.rgb = mix( gl_FragColor.rgb, pkFog, vPkHaze );
+  #else
   {
     vec4 pkA = pkAir( vPkW );
     #ifdef PK_RANGE
@@ -85,6 +100,7 @@ THREE.ShaderChunk.pk_fog = /* glsl */`
     #endif
     gl_FragColor.rgb = mix( gl_FragColor.rgb, pkA.rgb, pkA.a );
   }
+  #endif
 #endif`;
 
 // ---- the brightest snow rolls off softly instead of clipping --------------------------------
@@ -125,7 +141,10 @@ function share(shader) {
   u.pkFar = AIR.far;
   // the haze is mixed in before the picture is fitted to the screen, in every material
   shader.fragmentShader = shader.fragmentShader.replace('#include <tonemapping_fragment>', '#include <pk_fog>\n#include <tonemapping_fragment>');
-  if (LEAN) shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#define PK_LEAN\n#include <common>');
+  if (LEAN) {
+    shader.fragmentShader = shader.fragmentShader.includes('#include <common>') ? shader.fragmentShader.replace('#include <common>', '#define PK_LEAN\n#include <common>') : `#define PK_LEAN\n${shader.fragmentShader}`;
+    shader.vertexShader = `#define PK_LEAN\n${shader.vertexShader}`;
+  }
 }
 // every built-in material takes part without being asked
 THREE.Material.prototype.onBeforeCompile = function onBeforeCompile(shader) { share(shader); };
@@ -140,7 +159,11 @@ const SNOW_PARS_VERTEX = /* glsl */`
   #endif
   #ifdef PK_TERRAIN
     attribute vec3 look; // rock, hollows, how much it belongs to the board
-    varying vec3 vLook;
+    #ifdef PK_LEAN
+      varying vec4 vLean; // its colour and the shade in its hollows, worked out here
+    #else
+      varying vec3 vLook;
+    #endif
   #endif
   #ifdef PK_MASS
     attribute float flow;
@@ -163,7 +186,16 @@ const SNOW_VERTEX = /* glsl */`
     vBoard = board;
   #endif
   #ifdef PK_TERRAIN
-    vLook = look;
+    #ifdef PK_LEAN
+    {
+      float rock = smoothstep( 0.44, 0.56, look.x + 0.1 );
+      vec3 snow = vec3( 0.955, 0.964, 0.975 );
+      snow = mix( snow, snow * vec3( 0.86, 0.92, 1.0 ), look.z * 0.6 );
+      vLean = vec4( mix( snow, vec3( 0.486, 0.434, 0.465 ), rock ), mix( 0.7 + 0.3 * look.y, 0.886, rock ) );
+    }
+    #else
+      vLook = look;
+    #endif
   #endif
   #ifdef PK_MASS
     vFlow = flow;
@@ -201,7 +233,11 @@ const SNOW_PARS_FRAGMENT = /* glsl */`
     }
   #endif
   #ifdef PK_TERRAIN
-    varying vec3 vLook;
+    #ifdef PK_LEAN
+      varying vec4 vLean;
+    #else
+      varying vec3 vLook;
+    #endif
     uniform sampler2D pkTracks;
     uniform vec4 pkRuns[ 3 ];
     uniform vec3 pkRunTint[ 3 ];
@@ -231,7 +267,36 @@ const SNOW_PARS_FRAGMENT = /* glsl */`
 
 // the surface, worked out where three.js has just read the normal
 const SNOW_SURFACE = /* glsl */`
-  #ifdef PK_BOARD
+  #if defined( PK_LEAN ) && defined( PK_TERRAIN )
+  {
+    // The mountain is most of the picture. On a machine that draws on its processor its snow,
+    // rock and hollows are worked out at each corner (SNOW_VERTEX), and a pixel adds only what
+    // must be sharp: the pistes and the lines between the cells, and those only on the board.
+    vec3 leanCol = vLean.rgb;
+    pkCavity = vLean.a;
+    pkSnow = 1.0;
+    if ( vBoard.x > -0.02 && vBoard.x < 5.02 && vBoard.y > -0.02 && vBoard.y < 9.7 ) {
+      float groomed = 0.0;
+      vec3 edgeTint = vec3( 0.0 );
+      float edge = 0.0;
+      for ( int r = 0; r < 3; r ++ ) {
+        float x = vBoard.x - pkRuns[ r ].x;
+        float along = step( pkRuns[ r ].y, vBoard.y ) * clamp( ( pkRuns[ r ].z - vBoard.y ) * 2.0, 0.0, 1.0 );
+        groomed = max( groomed, step( 0.11, x ) * step( x, 0.89 ) * along );
+        float e = step( abs( abs( x - 0.5 ) - 0.415 ), 0.03 ) * along;
+        edgeTint += pkRunTint[ r ] * e;
+        edge = max( edge, e );
+      }
+      leanCol = mix( leanCol, vec3( 0.95, 0.97, 1.0 ), groomed );
+      if ( vBoard.y < 7.02 ) {
+        vec2 near = step( abs( fract( vBoard + 0.5 ) - 0.5 ), 0.008 + fwidth( vBoard ) * 0.6 );
+        leanCol = mix( leanCol, vec3( 0.42, 0.53, 0.78 ), max( near.x, near.y ) * ( vBoard.y < 4.0 ? 0.34 : 0.5 ) * ( 1.0 - groomed * 0.5 ) );
+      }
+      leanCol = mix( leanCol, edgeTint, min( 1.0, edge ) * 0.9 );
+    }
+    diffuseColor.rgb = leanCol;
+  }
+  #elif defined( PK_BOARD )
   {
     vec4 pkA = texture2D( pkDetail, vBoard * 0.37 );
     #ifdef PK_LEAN
@@ -253,18 +318,12 @@ const SNOW_SURFACE = /* glsl */`
       vec3 rockCol = mix( vec3( 0.36, 0.33, 0.4 ), vec3( 0.56, 0.5, 0.52 ), strata );
       rockCol = mix( rockCol, vec3( 0.5, 0.4, 0.34 ), 0.35 * pkA.b * ( 1.0 - strata ) );
       vec2 ruv = vec2( worldP.x * 0.8 + worldP.z * 0.6, worldP.y + worldP.z * 0.3 );
-      #ifdef PK_LEAN
-        vec4 rA = pkA;
-        vec4 rB = pkA;
-        vec3 rockN = normal;
-      #else
-        vec3 flatN = normalize( cross( dFdx( vViewPosition ), dFdy( vViewPosition ) ) );
-        vec4 rA = texture2D( pkDetail, ruv * vec2( 0.11, 0.05 ) );
-        vec4 rB = texture2D( pkDetail, ruv.yx * vec2( 0.2, 0.43 ) + 0.3 );
-        vec3 rockN = pkTilt( normalize( mix( normal, flatN, 0.75 ) ), ruv, ( rB.rg - 0.5 ) * 3.2 + ( rA.rg - 0.5 ) * 2.4 );
-        float ledge = smoothstep( 0.6, 0.84, inverseTransformDirection( rockN, viewMatrix ).y + ( rB.b - 0.5 ) * 0.4 );
-        rock *= 1.0 - 0.85 * ledge;
-      #endif
+      vec3 flatN = normalize( cross( dFdx( vViewPosition ), dFdy( vViewPosition ) ) );
+      vec4 rA = texture2D( pkDetail, ruv * vec2( 0.11, 0.05 ) );
+      vec4 rB = texture2D( pkDetail, ruv.yx * vec2( 0.2, 0.43 ) + 0.3 );
+      vec3 rockN = pkTilt( normalize( mix( normal, flatN, 0.75 ) ), ruv, ( rB.rg - 0.5 ) * 3.2 + ( rA.rg - 0.5 ) * 2.4 );
+      float ledge = smoothstep( 0.6, 0.84, inverseTransformDirection( rockN, viewMatrix ).y + ( rB.b - 0.5 ) * 0.4 );
+      rock *= 1.0 - 0.85 * ledge;
       rockCol *= 0.6 + 0.45 * rB.b + 0.25 * rA.b;
       // the pistes: groomed flat, corduroy down the fall line, a line of the run's colour along each side
       float groomed = 0.0;
@@ -284,18 +343,12 @@ const SNOW_SURFACE = /* glsl */`
         edgeTint += pkRunTint[ r ] * e;
         edge = max( edge, e );
       }
-      #ifdef PK_LEAN
-        slope *= 1.0 - 0.8 * groomed;
-        snowCol = mix( snowCol, vec3( 0.95, 0.97, 1.0 ), groomed );
-      #else
-        float cordFreq = 300.0;
-        float cordFade = 1.0 - smoothstep( 0.18, 0.5, fwidth( vBoard.x ) * cordFreq * 0.16 );
-        float cord = sin( vBoard.x * cordFreq );
-        slope = mix( slope, vec2( cos( vBoard.x * cordFreq ) * 0.8 * cordFade, 0.0 ) + ( pkB.rg - 0.5 ) * 0.2, groomed );
-        snowCol = mix( snowCol, vec3( 0.95, 0.97, 1.0 ) * ( 0.97 + 0.03 * cord * cordFade ), groomed );
-      #endif
+      float cordFreq = 300.0;
+      float cordFade = 1.0 - smoothstep( 0.18, 0.5, fwidth( vBoard.x ) * cordFreq * 0.16 );
+      float cord = sin( vBoard.x * cordFreq );
+      slope = mix( slope, vec2( cos( vBoard.x * cordFreq ) * 0.8 * cordFade, 0.0 ) + ( pkB.rg - 0.5 ) * 0.2, groomed );
+      snowCol = mix( snowCol, vec3( 0.95, 0.97, 1.0 ) * ( 0.97 + 0.03 * cord * cordFade ), groomed );
       // what skis have carved today, and where the snowcat went
-      #ifndef PK_LEAN
       vec2 tuv = vec2( vBoard.x / 5.0, ( vBoard.y - 3.6 ) / 6.4 );
       if ( tuv.y > 0.0 && tuv.y < 1.0 && tuv.x > 0.0 && tuv.x < 1.0 ) {
         vec4 tr = texture2D( pkTracks, tuv );
@@ -303,7 +356,6 @@ const SNOW_SURFACE = /* glsl */`
         snowCol *= 1.0 - 0.2 * cut;
         pkCavity *= 1.0 - 0.4 * cut;
       }
-      #endif
       // the lines between the cells: faint, like a patroller's map laid on the snow
       float onBoard = step( -0.02, vBoard.x ) * step( vBoard.x, 5.02 ) * step( -0.02, vBoard.y ) * step( vBoard.y, 7.02 );
       if ( onBoard > 0.01 ) {
@@ -319,12 +371,7 @@ const SNOW_SURFACE = /* glsl */`
       pkCavity *= 0.7 + 0.3 * vLook.y;
       snowCol = mix( snowCol, snowCol * vec3( 0.86, 0.92, 1.0 ), vLook.z * 0.6 );
       diffuseColor.rgb = mix( snowCol, rockCol, rock );
-      #ifdef PK_LEAN
-        // (the board lies across the mountain and up it: near enough for a relief this small)
-        normal = normalize( normal + ( viewMatrix * vec4( slope.x, 0.0, - slope.y, 0.0 ) ).xyz * ( 0.45 * pkSnow * ( 1.0 - rock ) ) );
-      #else
-        normal = normalize( mix( pkTilt( normal, vBoard, slope ), rockN, rock ) );
-      #endif
+      normal = normalize( mix( pkTilt( normal, vBoard, slope ), rockN, rock ) );
       pkSnow = 1.0 - rock;
       pkCavity = mix( pkCavity, 0.7 + 0.3 * rB.b, rock );
       pkGloss = pkWet * 0.5 * pkSnow;

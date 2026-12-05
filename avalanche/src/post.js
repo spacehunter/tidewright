@@ -97,6 +97,28 @@ const FINAL = /* glsl */`
 
 const LEVELS = 4;
 
+// Can this machine draw the frame this way? Asked of a throwaway context before the page's own
+// is made (main.js): a canvas whose scene is smoothed here should not be smoothed again itself.
+export function postWorks() {
+  try {
+    const gl = document.createElement('canvas').getContext('webgl2', { antialias: false, depth: false, stencil: false, failIfMajorPerformanceCaveat: true });
+    if (!gl) return false;
+    let ok = Boolean(gl.getExtension('EXT_color_buffer_float'));
+    if (ok) {
+      const rb = gl.createRenderbuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, gl.createFramebuffer());
+      gl.bindRenderbuffer(gl.RENDERBUFFER, rb);
+      gl.renderbufferStorageMultisample(gl.RENDERBUFFER, 4, gl.R11F_G11F_B10F, 4, 4);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, rb);
+      ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    }
+    const lose = gl.getExtension('WEBGL_lose_context');
+    if (lose) lose.loseContext();
+    return ok;
+  } catch (err) {
+    return false;
+  }
+}
 // null where the graphics card cannot draw into a picture of that kind
 export function createPost(renderer) {
   if (!renderer.extensions.has('EXT_color_buffer_float')) return null;
