@@ -54,7 +54,17 @@ function busy() {
     .map((m) => `${m[2].split('/').pop().slice(0, 28)} ${Math.round(Number(m[1]))}%`);
 }
 // Wait (two minutes at most) for the machine to be quiet before a stand-in measurement; says what was still running.
-function settle(limit = 120) {
+// (A step that is only read back from the run before is not waited for: what was running then is read back with it.)
+function settle(name, limit = 120) {
+  const note = join(logs, `${name}.others.json`);
+  if (again && !again.some((w) => name.includes(w)) && existsSync(join(logs, `${name}.json`))) {
+    try { return JSON.parse(readFileSync(note, 'utf8')); } catch { return []; }
+  }
+  const b = settleNow(limit);
+  writeFileSync(note, JSON.stringify(b));
+  return b;
+}
+function settleNow(limit) {
   let b = busy();
   for (let waited = 0; b.length && waited < limit; waited += 5) { spawnSync('sleep', ['5']); b = busy(); }
   return b;
@@ -93,7 +103,7 @@ for (const m of machines) {
   for (const [side, folder] of [['before', before], ['after', jam]]) {
     if (!folder) continue;
     const json = join(logs, `perf-${m.key}-${side}.json`);
-    const others = m.key === 'standin' ? settle() : [];
+    const others = m.key === 'standin' ? settle(`perf-${m.key}-${side}`) : [];
     const r = run(`perf-${m.key}-${side}`, node, ['tools/perf.mjs', '--root', folder, ...m.argv, '--out', json], { timeout: 12 * 60 * 1000 });
     row[side] = { ok: r.ok, lines: r.text.trim().split('\n').filter((l) => /^(load|title|dawn|noon slide|night storm|chrome|webkit|pixel)/.test(l)), late: r.text.split('\n').filter((l) => /long frames/.test(l)) };
     row[side].others = others;
@@ -110,7 +120,7 @@ if (!skip.has('standin') && repeats > 0) {
     const row = { k };
     for (const [side, folder] of [['before', before], ['after', jam]]) {
       if (!folder) continue;
-      const others = settle();
+      const others = settle(`standin-noon-${side}-${k}`);
       const r = run(`standin-noon-${side}-${k}`, node, ['tools/perf.mjs', '--root', folder, '--size', '3840x2160', '--cpu', '4', '--only', 'noon'], { timeout: 4 * 60 * 1000 });
       const line = r.text.split('\n').find((l) => /^noon slide/.test(l)) || '';
       const m = /^noon slide: ([\d.]+) fps avg, 1% low ([\d.]+), median [\d.]+ ms, worst ([\d.]+) ms, (\d+) frames over 20 ms/.exec(line);
