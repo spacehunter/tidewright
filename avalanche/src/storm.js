@@ -107,6 +107,11 @@ export function createStorm(scene, rand) {
   storm.end = () => { goal = 0; };
   storm.stop = () => { goal = 0; level = 0; points.visible = false; points.material.opacity = 0; nearPoints.visible = false; };
   storm.level = () => level;
+  // a machine that is struggling draws a share of the flakes (the first of each set: they are all alike)
+  storm.setDetail = (share) => {
+    geo.setDrawRange(0, Math.max(40, Math.round(FLAKES * share)));
+    nearGeo.setDrawRange(0, Math.max(20, Math.round(NEAR * share)));
+  };
 
   // near the camera: big soft flakes across the whole picture, so the night's weather is felt
   const NEAR = 150;

@@ -66,12 +66,19 @@ node test/e2e/play.mjs   # plays the whole page by taps in headless Chromium (ne
 
 ## The game: a whole season on the mountain
 
-`avalanche/` is Powder Keg as it will be played: the whole season on a low-poly three.js mountain, with sound and music made in the browser. Phases 1 to 3 of the build plan in [docs/PLAN.md](docs/PLAN.md) are in it. Every slide comes from `src/rules.js`, and every step from dawn to dawn from `src/season.js`.
+`avalanche/` is Powder Keg as it will be played: the whole season on a low-poly three.js mountain, with sound and music made in the browser. Phases 1 to 4 of the build plan in [docs/PLAN.md](docs/PLAN.md) are in it. Every slide comes from `src/rules.js`, and every step from dawn to dawn from `src/season.js`.
 
 ```
-npx serve .                                 # then open /avalanche/
-node tools/make-avalanche-standalone.js     # writes dist/powder-keg-avalanche.html, everything in one file
+npx serve .          # the source, as it is written: then open /avalanche/
+npm install          # once: esbuild, for the build only
+npm run build        # dist/jam/ (the folder to upload), dist/powder-keg-jam.zip and dist/powder-keg-avalanche.html (one file)
 ```
+
+**The build.** The source stays ES modules that run without a build step. `npm run build` (`tools/build.mjs`) makes the folder that is uploaded to the jam: `index.html` at its root, one minified script with three.js inside, the styles with the three fonts inside them, and `LICENSES.txt`. Four files, 884 kB (292 kB gzipped or zipped) where phase 3's page loaded 31 files and 1,211 kB. It asks the network for nothing, has no source maps, and runs from a server, from a sandboxed frame and straight off a disk. The requirements of the jam, each with how it was checked, are in [docs/JAM-CHECKLIST.md](docs/JAM-CHECKLIST.md); the measurements are in [docs/PHASE4_RESULTS.md](docs/PHASE4_RESULTS.md).
+
+**How much it draws.** The page watches its own frame times and steps down a ladder when they run long (`avalanche/src/quality.js`): fewer pixels first, then shadows redrawn less often, less powder, simpler clouds, a smaller shadow map, fewer scenery trees, and at the foot no shadows at all and less than half the pixels. A step that could be seen as a change (clouds, trees, shadows) is never taken while a slide is watched from the valley, except under the white of the cut inside the powder. One long frame, a tab coming back or a resize is not taken for a slow machine; a browser that holds every page to thirty frames a second is recognised and left at full quality. A machine with no graphics card starts at the foot of the ladder. `?quality=N` holds step N, `?quality=low` starts at the foot.
+
+**Saving.** The season and the sound settings are kept in `localStorage`. Where the page is refused its storage (a sandboxed frame, a private window that blocks it), the game finds out as it starts, keeps the season in memory, and says so once on the first screen: "This page cannot save here: your season lasts until you close it."
 
 **The season.** Twelve dawns. In the first season Dawn 1, 2 and 3 are fixed boards with coaching and can be played again; from Dawn 3 the mountain carries over: a fired charge and a pressed Noon stand. A slide into the lodge ends the season at once; otherwise it ends after Dawn 12 with a summary. The season is saved in localStorage after every charge, Noon and night; the only other thing kept is the sound settings (levels, mute, story notes). Where the page may not store anything (a sandboxed frame, storage switched off) the season lasts as long as the page, and the first screen says so.
 
@@ -120,7 +127,7 @@ These three extras are the ones that passed the model check; the cold snap and t
 
 A wide window gets a console down its left side and the mountain in the rest; a phone in portrait gets text above and controls below.
 
-`?speed=4` runs the clock faster and `?capture=1` stops it so a test can step it frame by frame (both for testing).
+`?speed=4` runs the clock faster, `?capture=1` stops it so a test can step it frame by frame, and `?quality=N` holds a step of the quality ladder (all for testing).
 
 | Path | What |
 | --- | --- |
@@ -145,8 +152,11 @@ A wide window gets a console down its left side and the mountain in the rest; a 
 | `avalanche/src/slidefx.js` | Draws a plan: the snow mass, the clods on it, the lit powder cloud. |
 | `avalanche/src/storm.js` | The forecast marks and the night's snowfall. |
 | `avalanche/src/preview.js` | The fan, sizes, stop bars and warning ring of a preview; the keyboard's cursor; the coach's mark. |
+| `avalanche/src/quality.js` | The quality ladder for a screen, and the governor that reads frame times and says which step to stand on. Pure, tested. |
 | `avalanche/src/audio.js` | Every sound, synthesised with WebAudio, with separate sound and music levels; can render a performance offline. |
 | `avalanche/src/music.js` | The music's notes for each part of the day. Pure. |
+| `tools/build.mjs` | Builds the folder to upload (`dist/jam/`), its ZIP and the single-file game, and checks that nothing in them points outside. |
+| `tools/perf.mjs` | Measures a served folder: cold load to the first frame, and frame times through the title, a dawn, the biggest noon slide and the night storm, in Chrome, WebKit, software GL or Chrome on a phone over adb, at any window size and processor slowdown. |
 | `tools/verify-winters.js` | Solves the first season and the winters and writes the list and the best lines. |
 | `tools/record-season.mjs` | Records the season's key moments as a video with sound, by taps or by mouse. |
 | `tools/shots.mjs` | Stills of the key moments at any window size, from this checkout or an earlier one, for comparing. |
@@ -162,6 +172,10 @@ npm run bots:season              # the bot table: phase 1's season and seeds, th
 npm run model-check              # 480 seasons with and without each extra (a few minutes)
 npm run winters -- --count 80    # solve winters and write the list (seeds already solved are kept)
 npm run e2e:season               # bots play whole seasons through the page (needs Playwright)
+npm run e2e:build                # the same through the built folder, in Chrome (add --browser webkit for Safari's engine)
+npm run e2e:jam                  # the built folder as the jam's reviewer meets it
+npm run e2e:android              # the built folder in Chrome on a phone over adb, by real taps
+npm run perf                     # load and frame times of the built folder at 1920x1080
 node tools/audio-check.mjs       # every sound and the music rendered and measured (needs Playwright)
 ```
 
@@ -173,8 +187,12 @@ node tools/audio-check.mjs       # every sound and the music rendered and measur
 - `test/story.test.js` checks that the notebook has a page for every dawn, that no line is long, that the notes shrink when the forest goes, who speaks each evening, the two endings, and that the title and names are spelled out in `src/names.js` only.
 - `test/music.test.js` checks the music's notes: the key, the motif, sparse dawns, the same notes for the same seed.
 - `test/avalanche-plan.test.js` walks every way Dawn 3 can be played and checks the drawn plan against the rules.
+- `test/quality.test.js` checks the quality ladder and its governor: no step at sixty or a hundred and twenty frames a second, a single stall ignored, how soon a slow machine is met, nothing that can be seen while a slide is watched, a thirty-frame cap told from a struggling machine.
 - `test/model-check.js` is the bot check an extra has to pass before it is in the game.
 - `test/e2e/season.mjs` plays whole seasons through the real page: the first season and two winters, each by taps at 390x844 and by mouse and by keyboard at 1280x720, then the solver's best line (gold, a perfect season), the today-only player (bronze) and players who lose the lodge (no medal). After every charge, Noon and night the page's season, every slide's size in every cell and what is drawn are compared with `src/season.js` run alongside. It covers the title screen, the notebook's page at each dawn and the evening's lines in each night (shown, and skipped), skiers on exactly the runs that opened, the pause menu and its settings (the clock stands, both levels move and are kept), How to play and Credits, both endings, a seed typed in on the title screen and from the pause menu, the marks of race day, the dump and the thaw, a teaching dawn played again, reloads in mid-season, the title screen and Continue in mid-season, mute, restart, Play again, Another winter, the practice replay, the layout at 360x640, 430x932, 1920x1080 and 3440x1440, a live resize in mid-slide, the console, the frame rate through the biggest noon slide and the time to the first frame. `--software` runs it on software GL, `--file` on the single-file build, `--only first,winters,grades,menus,layout,resize,fps` picks parts.
+- `test/e2e/jam.mjs` meets the built folder as the jam's reviewer will: served with every other host unreachable and opened straight off the disk; saving outside a frame, inside a sandboxed frame where storage throws, and with storage that refuses writes; the teaching dawns by mouse only, keys only and both; clicks beside the canvas, the right button and the wheel; the jam's five window sizes and two smaller ones, and one page resized 63 times at every moment of a dawn; browser zoom from 80 to 150%; a hidden tab; sound only after the first input; every step of the quality ladder, and that long frames during the near miss at the lift only bring steps nobody can see; a player who presses only Enter, Space and the arrows. In Chrome and in WebKit.
+- `test/e2e/android.mjs` drives Chrome on a phone over adb with the phone's own taps: first-tap sound, no zoom on a double tap or a pinch, no text selected by a long press, no reload on a pull down, the first dawns compared with the rules, Home and back, the phone turned on its side, a clean console; and records the screen.
+- `test/helpers/quiet.js` keeps WebKit's test pages silent at the speaker (it has no mute switch); the sound still runs and is measured inside the page.
 
 Choices made where the deep dive leaves a gap:
 

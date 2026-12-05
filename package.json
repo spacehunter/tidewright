@@ -11,7 +11,14 @@
     "winters": "node tools/verify-winters.js",
     "serve": "npx --yes serve -l 5179 .",
     "standalone": "node tools/make-standalone.js",
-    "standalone:avalanche": "node tools/make-avalanche-standalone.js",
-    "e2e:season": "node test/e2e/season.mjs"
+    "build": "node tools/build.mjs",
+    "e2e:season": "node test/e2e/season.mjs",
+    "e2e:build": "node tools/build.mjs --quiet && node test/e2e/season.mjs --build dist/jam --browser chrome",
+    "e2e:jam": "node tools/build.mjs --quiet && node test/e2e/jam.mjs --build dist/jam",
+    "e2e:android": "node tools/build.mjs --quiet && node test/e2e/android.mjs --build dist/jam",
+    "perf": "node tools/build.mjs --quiet && node tools/perf.mjs --root dist/jam --size 1920x1080"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
   }
 }

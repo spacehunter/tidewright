@@ -27,9 +27,11 @@ import { createPreview } from './preview.js';
 import { createStorm } from './storm.js';
 import { createSpray } from './spray.js';
 import { createAudio } from './audio.js';
+import { ladder, createGovernor } from './quality.js';
 
 const params = new URLSearchParams(location.search);
 const CAPTURE = params.has('capture'); // a test drives the clock frame by frame; no live sound
+const FIXED_QUALITY = params.has('quality') && params.get('quality') !== 'low'; // "?quality=3" holds one step of the ladder (for testing)
 const SPEED = Math.min(12, Math.max(0.25, Number(params.get('speed')) || 1)); // the clock runs faster (tests)
 const SAVE_KEY = 'powder-keg-season';
 const SETTINGS_KEY = 'powder-keg-settings';
@@ -53,17 +55,34 @@ const capital = (text) => text[0].toUpperCase() + text.slice(1);
 
 // ---- renderer, scene ---------------------------------------------------------------
 const canvas = $('view');
+// A machine with a graphics card gets smoothed edges and shadows. One that draws on its
+// processor (the browser says so when asked for a context that must not be slow) gets
+// neither, and starts well down the quality ladder: there every pixel is paid for in full.
+const QUALITY_ASK = params.get('quality'); // "low" draws as a machine without a graphics card would (for testing)
 let renderer;
+let SOFTWARE = QUALITY_ASK === 'low';
 try {
-  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  const attrs = { alpha: true, depth: true, stencil: false, premultipliedAlpha: true, preserveDrawingBuffer: false, powerPreference: 'high-performance' };
+  let gl = SOFTWARE ? null : canvas.getContext('webgl2', { ...attrs, antialias: true, failIfMajorPerformanceCaveat: true });
+  if (!gl) {
+    SOFTWARE = true;
+    gl = canvas.getContext('webgl2', { ...attrs, antialias: false });
+  }
+  if (!gl) throw new Error('no WebGL 2');
+  const info = gl.getExtension('WEBGL_debug_renderer_info');
+  const name = info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : '';
+  if (/swiftshader|llvmpipe|softpipe|software|basic render/i.test(name)) SOFTWARE = true;
+  renderer = new THREE.WebGLRenderer({ canvas, context: gl });
 } catch (err) {
   $('failed').hidden = false;
   throw err;
 }
 const MAX_RATIO = 2;
-let pixelRatio = Math.min(window.devicePixelRatio || 1, MAX_RATIO);
+const quality = ladder({ dpr: window.devicePixelRatio || 1, maxRatio: MAX_RATIO, software: SOFTWARE });
+const governor = createGovernor(quality);
+let pixelRatio = quality.steps[quality.start].ratio;
 renderer.setPixelRatio(pixelRatio);
-renderer.shadowMap.enabled = true;
+renderer.shadowMap.enabled = !SOFTWARE; // decided before any shader is built, so nothing is built twice
 renderer.shadowMap.type = THREE.PCFShadowMap;
 
 const scene = new THREE.Scene();
@@ -123,33 +142,49 @@ const game = {
 // the season a saved id stands for: 0 is the first season, anything else a winter's seed
 const specFor = (id) => (id === FIRST_SEASON.id ? FIRST_SEASON : winter(id));
 
-// Where the page may not keep anything (a sandboxed frame, storage switched off) the season
-// lasts as long as the page, and the first screen says so.
-let canSave = true;
+// Where the page may not keep anything (a sandboxed frame, storage switched off or full) the
+// season lasts as long as the page, and the first screen says so, once. Whether it may is
+// found out here, by writing and removing one key: reading can work where writing does not,
+// and in a sandboxed frame even naming `localStorage` throws.
+const store = (() => {
+  try {
+    const s = window.localStorage;
+    s.setItem('powder-keg-probe', '1');
+    s.removeItem('powder-keg-probe');
+    return s;
+  } catch {
+    return null;
+  }
+})();
+let canSave = store !== null;
 function save() {
   if (!canSave || game.practice) return; // a practice dawn is never kept
-  try { localStorage.setItem(SAVE_KEY, Season.serialize(game.S)); } catch { canSave = false; }
+  try { store.setItem(SAVE_KEY, Season.serialize(game.S)); } catch { canSave = false; }
 }
 function load() {
-  try { return Season.deserialize(localStorage.getItem(SAVE_KEY), specFor); } catch { canSave = false; return null; }
+  if (!canSave) return null;
+  try { return Season.deserialize(store.getItem(SAVE_KEY), specFor); } catch { return null; }
 }
 function forget() {
-  try { localStorage.removeItem(SAVE_KEY); } catch { /* nothing kept, nothing to forget */ }
+  if (!canSave) return;
+  try { store.removeItem(SAVE_KEY); } catch { /* nothing kept, nothing to forget */ }
 }
 
 // ---- settings: the sound and music levels, mute, the story notes ---------------------------
 // Kept in this browser beside the season, and nowhere else.
 const settings = { sound: 0.8, music: 0.6, muted: false, story: true };
 function loadSettings() {
+  if (!store) return;
   try {
-    const kept = JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null');
+    const kept = JSON.parse(store.getItem(SETTINGS_KEY) || 'null');
     if (!kept || typeof kept !== 'object') return;
     for (const k of ['sound', 'music']) if (typeof kept[k] === 'number') settings[k] = clamp01(kept[k]);
     for (const k of ['muted', 'story']) if (typeof kept[k] === 'boolean') settings[k] = kept[k];
   } catch { /* the defaults */ }
 }
 function saveSettings() {
-  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch { /* they last as long as the page */ }
+  if (!canSave) return; // they last as long as the page
+  try { store.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch { canSave = false; }
 }
 function applySettings() {
   audio.setLevels({ sound: settings.sound, music: settings.music });
@@ -623,7 +658,15 @@ function updateSlides(dt) {
   }
   shake += snow * dt * (0.5 + cameraNear * 1.6);
 }
-const waitSlide = (run, t) => new Promise((done) => { run.marks = run.marks || []; run.marks.push({ t, done }); });
+// (A slide that has already ended has no later moment to wait for. Its marks are only looked at
+// while it runs, so a wait that began after its end would never be over, and the noon it belongs
+// to would never reach its result: this happened when frames were long enough for the slide to
+// end during the tween before the wait.)
+const waitSlide = (run, t) => new Promise((done) => {
+  if (run.done) { done(); return; }
+  run.marks = run.marks || [];
+  run.marks.push({ t, done });
+});
 
 // ---- the charge -----------------------------------------------------------------------------
 const flashTex = (() => {
@@ -850,18 +893,20 @@ function applyCamera(dt) {
 }
 
 function resize() {
-  const w = window.innerWidth;
-  const h = window.innerHeight;
+  const w = Math.max(1, window.innerWidth);
+  const h = Math.max(1, window.innerHeight);
   renderer.setPixelRatio(pixelRatio);
   renderer.setSize(w, h, false);
   spray.resize(h * pixelRatio * 1.6);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
   fitOverview();
+  governor.rest(); // a window being dragged is not a slow machine
 }
 
 // ---- noon ----------------------------------------------------------------------------------------
-const setWhite = (a) => { $('white').style.opacity = a.toFixed(3); };
+let white = 0; // how white the picture is: 1 at the cut inside the powder
+const setWhite = (a) => { white = a; $('white').style.opacity = a.toFixed(3); };
 
 // what a noon slide is watched from: down by the lift, down by the lodge, or from above
 function stageTarget(plan, before) {
@@ -888,6 +933,7 @@ function rollOver(from, amount) {
 // Inside the powder: while `engulf.rate` is above zero, billows keep arriving round the
 // camera, lit and shaded, so being in the cloud is a churning thing and not a blank screen.
 const engulf = { rate: 0, debt: 0 };
+let watching = false; // a slide is being watched from the valley
 const _right = V3();
 const _up = V3();
 const _fwd = V3();
@@ -923,6 +969,7 @@ async function stageSlide(plan, run, target, { noon: isNoon }) {
   const from = clonePose(pose);
   const liftRuns = !world.lift.down;
   run.staged = true;
+  watching = true; // from here until the camera is back above, the picture's quality stands still
   // down in the valley, looking up the lane through a long lens: the tower or the lodge
   // stands in the lower part of the picture and the slide comes straight at it
   const portrait = window.innerHeight > window.innerWidth;
@@ -1052,6 +1099,7 @@ async function stageSlide(plan, run, target, { noon: isNoon }) {
   await tween(1.7, (k) => { mixPose(back, overview, k); cameraNear = 1 - k; });
   cameraNear = 0;
   cameraDriver = null;
+  watching = false;
   tween(0.7, (k) => world.duckWoods(1 - k, k >= 1)); // the trees come back
   if (!isNoon) setLift(world.lift.down ? 0 : 0.55, world.lift.down ? 0.05 : 1, 0.6);
   audio.play('wind', 1, 1.5);
@@ -1076,6 +1124,10 @@ async function noon() {
   showForecast();
   fpsLog.recording = true;
   fpsLog.frames = [];
+  // What this dawn could have paid is worked out now, in the frame of the press, while nothing
+  // moves yet: it is a search, and on a slow machine it would hold up the frame the result
+  // comes in on. (It depends on how the dawn began, not on what was fired.)
+  game.bestAhead = S.state.lodgeHit ? null : { of: S, dawn: S.dawn, best: dayBest(S) };
 
   // the light comes round to noon and the mountain goes quiet
   const tod0 = game.tod;
@@ -1104,6 +1156,8 @@ async function noon() {
   audio.play('wind', 0.08, 0.25);
   audio.play('music', 'silence');
   if (liftRuns) setLift(0.22, 1, 0.3);
+  // (the slide's path is worked out here, in the stillness, and not in the frame it starts in)
+  const plan = planSlide(before, noonLog, starts);
   await wait(0.85); // the silence before noon
 
   // the red cracks across the ridge
@@ -1112,7 +1166,6 @@ async function noon() {
   tween(0.3, (k) => world.gapeCracks(k), (t) => t);
   await wait(0.5);
 
-  const plan = planSlide(before, noonLog, starts);
   const run = startSlide(plan);
   const target = stageTarget(plan, before);
   if (target) {
@@ -1130,6 +1183,7 @@ async function noon() {
 
 // ---- the day's result ---------------------------------------------------------------------------------
 function showResult() {
+  const T0 = performance.now();
   const S = game.S;
   const s = S.state;
   const day = S.day;
@@ -1181,7 +1235,9 @@ function showResult() {
   }).join('');
   const lesson = S.spec.id === 0 && !game.practice ? teachingResult(S) : null;
   // what the dawn could have paid, by the solver: the most on a line that keeps the lodge tomorrow too
-  const best = lesson || s.lodgeHit ? null : dayBest(S);
+  const ahead = game.bestAhead && game.bestAhead.of === S && game.bestAhead.dawn === S.dawn ? game.bestAhead : null; // worked out when Noon was pressed
+  game.bestAhead = null;
+  const best = lesson || s.lodgeHit ? null : ahead ? ahead.best : dayBest(S);
   game.dayBest = best ? best.income : null;
   let par = '';
   if (best && !best.doomed) {
@@ -1219,6 +1275,7 @@ function showResult() {
   const back = clonePose(pose);
   cameraDriver = () => {};
   tween(0.9, (k) => mixPose(back, resultView, k)).then(() => { cameraDriver = null; resultSettled = true; });
+  fpsLog.resultMs = performance.now() - T0; // what putting the result up cost this frame
   // the resort opens: skiers on the runs that opened and nobody on the ones that did not
   const out = s.lodgeHit || s.towerDown > 0 ? [] : day.open;
   world.resort.setOpen(out);
@@ -1239,6 +1296,7 @@ function showResult() {
 // a dawn starts (or starts again): the mountain as the season holds it
 function enterDawn() {
   const S = game.S;
+  warm();
   $('result').className = '';
   resultSettled = false;
   setWhite(0);
@@ -1275,6 +1333,7 @@ function enterDawn() {
   shake = 0;
   hurry = 1;
   engulf.rate = 0;
+  watching = false;
   fitOverview();
   setPose(overview);
   setLift(S.state.towerDown > 0 || S.state.lodgeHit ? 0 : 0.55, 1, 0.4);
@@ -1543,15 +1602,18 @@ function showIntro() {
   const S = game.S;
   const sum = Season.summary(S);
   const kept = S.log.length > 0 || S.shots.length > 0 || S.phase !== 'dawn' || S.spec.id !== 0;
-  $('saved').hidden = !(kept || !canSave);
+  const warn = !canSave && !game.toldNoSave; // said once, on the first screen
+  $('saved').hidden = !(kept || warn);
   if (kept) {
     const which = S.spec.id ? `Seed ${S.spec.id}` : 'The first season';
     $('saved').textContent = S.phase === 'over'
       ? `${which}, your last: ${money(sum.bank)} banked${sum.lodgeStands ? '' : `, the lodge lost at Dawn ${sum.lostAt}`}.`
-      : `Saved: ${which.toLowerCase()}, Dawn ${S.dawn} of ${Season.DAWNS}, ${money(S.bank)} banked.`;
-  } else if (!canSave) {
+      : `${canSave ? 'Saved' : 'In play'}: ${which.toLowerCase()}, Dawn ${S.dawn} of ${Season.DAWNS}, ${money(S.bank)} banked.`;
+    if (warn) $('saved').textContent += ' This page cannot save here: it lasts until you close the page.';
+  } else if (warn) {
     $('saved').textContent = 'This page cannot save here: your season lasts until you close it.';
   }
+  if (!canSave) game.toldNoSave = true;
   $('continue').hidden = !kept || S.phase === 'over';
   $('continue').textContent = `Continue at Dawn ${S.dawn}`;
   $('start').textContent = kept ? 'The first season' : 'Start the season';
@@ -1684,12 +1746,18 @@ function setInput(kind) {
   refresh();
 }
 let press = null;
+// Sound may start with the first press. A mouse button going down already counts as one for
+// the browser, so the sound engine starts there, under the finger, and not as the click lands;
+// a finger counts when it lifts. Any later press wakes the sound if the system put it to sleep
+// (a phone call, another app).
+document.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse') audio.unlock(); }, true);
+document.addEventListener('pointerup', () => audio.unlock(), true);
+document.addEventListener('touchend', () => audio.unlock(), true);
 canvas.addEventListener('pointerdown', (e) => {
-  if (!e.isPrimary) return;
+  if (!e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0)) return; // the left button plays; the others do nothing
   press = { id: e.pointerId, x: e.clientX, y: e.clientY };
 });
 canvas.addEventListener('pointerup', (e) => {
-  audio.unlock();
   if (!press || press.id !== e.pointerId) return;
   const moved = Math.hypot(e.clientX - press.x, e.clientY - press.y);
   press = null;
@@ -1737,7 +1805,7 @@ function toggleMute() {
   applySettings();
   saveSettings();
 }
-const QUIET = new Set(['noon', 'mute', 'set-mute', 'menu', 'resume', 'closehelp', 'closecredits', 'openhelp', 'opensettings', 'opencredits', 'pausehelp', 'pausecredits', 'sumcredits']); // these make their own sound, or open a card that does
+const QUIET = new Set(['noon', 'mute', 'set-mute', 'menu', 'resume', 'closehelp', 'closecredits', 'openhelp', 'opensettings', 'opencredits', 'pausehelp', 'pausecredits', 'sumcredits', 'playseed', 'pplayseed']); // these make their own sound, or open a card that does
 const button = (id, fn) => $(id).addEventListener('click', (e) => {
   audio.unlock();
   // a button pressed with a pointer must not keep the keyboard's focus, or Enter would press it again
@@ -1766,7 +1834,14 @@ button('pausehelp', () => showCard('help', 'pause'));
 button('pausecredits', () => showCard('credits', 'pause'));
 button('closehelp', closeCard);
 button('closecredits', closeCard);
-$('pseedrow').addEventListener('submit', (e) => { e.preventDefault(); audio.unlock(); playSeed('pseed'); });
+// A seed is played with its button or with Enter in its field. The rows are not forms: a page
+// in a frame that is sandboxed without "allow-forms" (how a portal may embed a game) is never
+// told that a form was submitted, and Play would do nothing there.
+function seedRow(field, play) {
+  button(play, () => playSeed(field));
+  $(field).addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); audio.unlock(); playSeed(field); } });
+}
+seedRow('pseed', 'pplayseed');
 // the two levels: a drag or a tap anywhere along the track, or the arrow keys
 for (const k of ['sound', 'music']) {
   const el = $(`vol-${k}`);
@@ -1788,7 +1863,7 @@ button('continue', continueSeason);
 button('again', sameSeason);
 button('another', chooseWinter);
 button('replay', startPractice);
-$('seedrow').addEventListener('submit', (e) => { e.preventDefault(); audio.unlock(); playSeed(); });
+seedRow('seed', 'playseed');
 button('confirm-yes', answerYes);
 button('confirm-no', closeConfirm);
 
@@ -1796,7 +1871,7 @@ button('confirm-no', closeConfirm);
 const MOVES = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1], a: [-1, 0], d: [1, 0], w: [0, -1], s: [0, 1] };
 window.addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
-  // typing a seed: the letters are for the field (Enter submits its form, Escape leaves it)
+  // typing a seed: the letters are for the field (Enter plays it, Escape leaves it)
   if (e.target && e.target.tagName === 'INPUT') {
     if (e.key === 'Escape') { e.target.blur(); if (game.card) closeCard(); }
     if (e.target.type !== 'range' || e.key.startsWith('Arrow') || e.key === 'Escape' || e.key === 'Tab') return;
@@ -1863,10 +1938,45 @@ function spindrift(dt) {
 
 // ---- the frame --------------------------------------------------------------------------------------
 const fpsLog = { recording: false, frames: [], gl: '', firstFrameMs: 0 };
-let slow = 0;
-let cool = 0;
 let shadowTick = 0;
-let thinned = false;
+
+// What a step of the quality ladder (quality.js) means on this page. The governor picks the
+// step from how long the frames take; this draws at it.
+const WOODS = world.woods.count;
+const SHADOW_STRENGTH = world.sun.shadow.intensity;
+let qualityLevel = -1;
+let shadowEvery = 1;
+function applyQuality(level) {
+  if (level === qualityLevel) return;
+  qualityLevel = level;
+  const q = quality.steps[level];
+  if (q.ratio !== pixelRatio) {
+    pixelRatio = q.ratio;
+    renderer.setPixelRatio(pixelRatio);
+    renderer.setSize(Math.max(1, window.innerWidth), Math.max(1, window.innerHeight), false);
+    spray.resize(window.innerHeight * pixelRatio * 1.6);
+  }
+  if (renderer.shadowMap.enabled) {
+    // fewer redraws of the shadow map, then a smaller one, then none (the light stays as it
+    // is, so no shader is rebuilt: the shadows fade out of it)
+    const sun = world.sun;
+    shadowEvery = q.shadows;
+    renderer.shadowMap.autoUpdate = q.shadows === 1;
+    sun.shadow.intensity = q.shadows ? SHADOW_STRENGTH : 0;
+    if (sun.shadow.mapSize.x !== q.shadowMap) {
+      sun.shadow.mapSize.set(q.shadowMap, q.shadowMap);
+      if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+    }
+    if (q.shadows) renderer.shadowMap.needsUpdate = true;
+  }
+  fx.detail = q.powder;
+  storm.setDetail(q.powder);
+  world.sky.detail = q.clouds;
+  world.woods.count = Math.max(1, Math.ceil(WOODS * q.woods));
+}
+if (FIXED_QUALITY) governor.level = governor.want = Math.max(0, Math.min(quality.steps.length - 1, Math.round(Number(QUALITY_ASK)) || 0));
+applyQuality(governor.level);
+
 function frame(dt, realMs) {
   dt = game.paused ? 0 : dt * hurry;
   now += dt;
@@ -1892,33 +2002,16 @@ function frame(dt, realMs) {
   spray.update(dt);
   updateEngulf(dt);
   fx.updatePuffs(dt, camera);
-  if (!renderer.shadowMap.autoUpdate && (shadowTick = (shadowTick + 1) % 6) === 0) renderer.shadowMap.needsUpdate = true;
+  if (shadowEvery > 1 && (shadowTick = (shadowTick + 1) % shadowEvery) === 0) renderer.shadowMap.needsUpdate = true;
   renderer.render(scene, camera);
   if (!fpsLog.firstFrameMs) fpsLog.firstFrameMs = performance.now(); // the first screen is up and can be played
 
   if (fpsLog.recording && realMs) fpsLog.frames.push(realMs);
-  // if the device cannot keep up, draw less, a step at a time: fewer pixels first
-  if (!CAPTURE && realMs) {
-    slow = slow * 0.95 + realMs * 0.05;
-    cool -= 1;
-    if (slow > 24 && cool < 0) {
-      if (pixelRatio > 1) {
-        pixelRatio = Math.max(1, pixelRatio - 0.25);
-        renderer.setPixelRatio(pixelRatio);
-        renderer.setSize(window.innerWidth, window.innerHeight, false);
-        spray.resize(window.innerHeight * pixelRatio * 1.6);
-      } else if (renderer.shadowMap.autoUpdate) {
-        renderer.shadowMap.autoUpdate = false; // then the shadows are redrawn only now and then
-      } else if (fx.detail > 0.5) {
-        fx.detail = Math.max(0.5, fx.detail - 0.25); // then less powder
-      } else if (!thinned) {
-        thinned = true;
-        world.woods.count = Math.ceil(world.woods.count / 2); // and last, half of the scenery's trees
-      }
-      cool = 90;
-    }
-  }
+  // if the machine cannot keep up, draw less, a step at a time. While a slide is watched from
+  // the valley nothing that can be seen changes, except under the white of the cut.
+  if (!CAPTURE && realMs && !FIXED_QUALITY && warmed) applyQuality(governor.feed(game.paused ? 0 : pretendMs || realMs, { hold: watching, cut: white > 0.9 }));
 }
+let pretendMs = 0; // a test can tell the governor every frame took this long
 
 // ---- start ------------------------------------------------------------------------------------------
 world.lift.onClank = () => { if (liftLevel > 0.02 && game.phase !== 'intro') audio.play('clank', Math.min(1.3, liftLevel * 1.6)); };
@@ -1962,20 +2055,34 @@ if (document.fonts && document.fonts.load) document.fonts.load('800 54px "PK Sig
   fpsLog.gl = info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : 'unknown';
 }
 
-// Every shader is built now, behind the first screen, and not when the first charge goes off:
-// one unseen frame with everything in it (it is drawn over before the browser shows anything).
-{
+// Every shader is built behind the first screen, and not when the first charge goes off.
+// All of them are handed to the graphics driver at once, which builds them side by side
+// without holding the page up; the first screen is drawn as soon as its own are ready, and
+// when the rest are, one unseen frame with everything in it puts every shape and texture on
+// the card (it is drawn over before the browser shows anything). A player who starts before
+// that is done gets the unseen frame at that moment instead.
+let warmed = false;
+function warm() {
+  if (warmed) return;
+  warmed = true;
   const hidden = [];
   scene.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true; } });
   fx.warm(true);
   renderer.render(scene, camera);
   fx.warm(false);
   for (const o of hidden) o.visible = false;
+  fpsLog.warmMs = performance.now();
+  governor.rest(900);
 }
 
 if (CAPTURE) {
+  warm();
   frame(0, 0);
 } else {
+  const later = () => requestAnimationFrame(() => { if (!warmed) { warm(); frame(0, 0); } });
+  // (a browser that cannot build shaders side by side builds them in that one frame, behind the first screen)
+  if (renderer.getContext().getExtension('KHR_parallel_shader_compile')) renderer.compileAsync(scene, camera).then(later, later);
+  else requestAnimationFrame(later);
   let last = performance.now();
   const loop = (time) => {
     const ms = time - last;
@@ -1984,6 +2091,8 @@ if (CAPTURE) {
     requestAnimationFrame(loop);
   };
   requestAnimationFrame(loop);
+  // a tab that was away comes back without a jump in time, and its absence is not a slow frame
+  document.addEventListener('visibilitychange', () => { last = performance.now(); governor.rest(1200); });
 }
 
 // What the tests look at and drive.
@@ -2015,6 +2124,15 @@ window.__pk = {
   now: () => now,
   pixelRatio: () => pixelRatio,
   detail: () => fx.detail,
+  // the step of the quality ladder the page draws at, and how it got there
+  quality: () => ({ level: governor.level, of: quality.steps.length - 1, ...quality.steps[governor.level], software: SOFTWARE, capped: governor.capped, moves: governor.history.slice() }),
+  setQuality: (level) => { governor.level = governor.want = Math.max(0, Math.min(quality.steps.length - 1, level)); applyQuality(governor.level); },
+  watching: () => watching,
+  white: () => white,
+  pretend: (ms) => { pretendMs = ms; },
+  steps: quality.steps,
+  warmed: () => warmed,
+  renderInfo: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, programs: renderer.info.programs.length }),
   wide: () => wideQuery.matches,
   // where a cell is on the screen, in CSS pixels
   cellPoint: (i) => {
