@@ -77,6 +77,13 @@ export function noise2(x, y) {
 
 export const worldX = (u) => (u - COLS / 2) * CELL_W;
 
+// 1 on the crest of a rib of the cirque wall, 0 in the gully beside it
+export function wallRib(x, v) {
+  const bend = 2.2 * noise2(x * 0.16 + 3, v * 0.25);
+  const s = Math.sin(x * 0.52 + v * 0.3 + bend);
+  return s * s;
+}
+
 // height of the ground at board coordinates (u, v)
 function height(u, v) {
   const vc = Math.min(V_MAX, Math.max(V_MIN, v));
@@ -88,7 +95,9 @@ function height(u, v) {
   if (out > 0) {
     const wall = lerp(1.0, 0.22, smooth(1.5, 7.5, v));
     y += wall * (0.42 * out + 0.085 * out * out) * (1 - 0.6 * smooth(5, 14, out));
-    y += (noise2(x * 0.45 + 9, v * 0.8) - 0.4) * Math.min(1.6, out * 0.8) * 1.2;
+    // ribs of rock run down the walls, with gullies of snow between them
+    y += (wallRib(x, v) - 0.42) * Math.min(1.5, out * 0.55) * (0.35 + wall) * 1.5;
+    y += (noise2(x * 0.45 + 9, v * 0.8) - 0.4) * Math.min(1.6, out * 0.8) * 0.8;
   }
   // the ridge: jagged rock along the crest, a horn over lane E
   if (v < 0.2) {

@@ -39,9 +39,9 @@ function badgeTexture(text, fill) {
   g.fillStyle = fill; g.fill();
   g.lineWidth = 6; g.strokeStyle = '#ffffff'; g.stroke();
   g.fillStyle = '#ffffff';
-  g.font = '700 54px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+  g.font = '800 62px "PK Sign", "Arial Narrow", system-ui, sans-serif';
   g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillText(text, 48, 52);
+  g.fillText(text, 48, 53);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
@@ -104,8 +104,10 @@ export function createPreview(scene, world) {
   fan.frustumCulled = false;
   group.add(fan);
 
-  const digitTex = {};
+  let digitTex = {};
   const digit = (n, fill) => (digitTex[n + fill] ||= badgeTexture(String(n), fill));
+  // draw the numbers again (the page's lettering has loaded)
+  preview.relabel = () => { for (const t of Object.values(digitTex)) t.dispose(); digitTex = {}; };
   const badges = Array.from({ length: 14 }, () => {
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ depthTest: false, depthWrite: false, transparent: true }));
     s.renderOrder = 22;

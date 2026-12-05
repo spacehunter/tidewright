@@ -80,7 +80,10 @@ const swap = (from, to) => {
   if (!html.includes(from)) throw new Error(`avalanche/index.html no longer contains ${from}`);
   html = html.replace(from, () => to);
 };
-swap('<link rel="stylesheet" href="style.css">', `<style>\n${read('avalanche/style.css')}</style>`);
+// the lettering goes inside the file too
+const css = read('avalanche/style.css').replace(/url\("\.\.\/(vendor\/fonts\/[^"]+\.woff2)"\)/g, (all, path) => `url("data:font/woff2;base64,${readFileSync(resolve(root, path)).toString('base64')}")`);
+if (/url\((?!"data:)/.test(css)) throw new Error('avalanche/style.css still points at another file');
+swap('<link rel="stylesheet" href="style.css">', `<style>\n${css}</style>`);
 swap('<script type="importmap">{ "imports": { "three": "../vendor/three/three.module.min.js" } }</script>\n', '');
 // "</script" inside the code would end the tag early
 const safe = (code) => code.replace(/<\/script/gi, '<\\/script');

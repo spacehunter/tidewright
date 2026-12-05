@@ -11,7 +11,7 @@
 // mid-slide, that the console stays clean, and it measures the frame rate through the
 // biggest noon slide and the time to the first frame.
 //   node test/e2e/season.mjs [--out <dir>] [--file <standalone.html>] [--url <address>] [--software]
-//                            [--only first,winters,grades,layout,resize,fps,one] [--sizes <names for fps>] [--speed <n>]
+//                            [--only first,winters,grades,menus,layout,resize,fps,one] [--sizes <names for fps>] [--speed <n>]
 // (`one` is the first of the seasons: the planner by taps, with every side trip)
 // Needs Playwright: set HARNESS_PLAYWRIGHT to its folder, or install `playwright`.
 
@@ -28,6 +28,8 @@ import { FIRST_SEASON } from '../../src/content.js';
 import * as Season from '../../src/season.js';
 import { grade, furthestDawn, dayBest } from '../../src/score.js';
 import { winter, WINTER_COUNT, seedOfTheDay } from '../../src/winters.js';
+import { dawnNote, eveningLines, ending, speaker } from '../../src/story.js';
+import { TITLE, CAST } from '../../src/names.js';
 import { shotsFor } from '../helpers/players.js';
 
 const require = createRequire(import.meta.url);
@@ -44,7 +46,7 @@ const START = STEEP * COLS;
 const TOWER = MOUNTAIN.feat.indexOf('W');
 const LODGE = MOUNTAIN.feat.indexOf('L');
 const FOREST = MOUNTAIN.feat.map((f, i) => (f === 'T' ? i : -1)).filter((i) => i >= 0);
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2' };
 // the solver's best line of each season (tools/verify-winters.js): line[dawn - 1] is that dawn's shots
 const FIXTURE = JSON.parse(readFileSync(join(root, 'test/fixtures/winters.json'), 'utf8'));
 const bestLine = (spec) => (spec.id === 0 ? FIXTURE.first.line : FIXTURE.winters.find((w) => w.seed === spec.id).line);
@@ -152,6 +154,8 @@ async function openPage(browser, address, sizeName, { speed = 1, save = null } =
     await page.waitForFunction(() => window.__pk && window.__pk.fpsLog.firstFrameMs > 0, null, { timeout: 30000 });
     await page.waitForTimeout(450);
   };
+  // the season summary's small ceremony has played out (nothing in the card is still moving)
+  p.ceremony = () => page.waitForFunction(() => document.getElementById('summary').getAnimations({ subtree: true }).every((a) => a.playState === 'finished'), null, { timeout: 20000 });
   p.close = async () => {
     await pk(() => window.__pk.audio.stop()); // leave nothing sounding
     await context.close();
@@ -163,7 +167,7 @@ async function openPage(browser, address, sizeName, { speed = 1, save = null } =
       // shown: laid out, and neither it nor anything round it is hidden or faded out
       const seen = (el) => { for (let e = el; e && e !== document.documentElement; e = e.parentElement) { const st = getComputedStyle(e); if (e.hidden || st.display === 'none' || st.visibility === 'hidden' || Number(st.opacity) < 0.5) return false; } return true; };
       const box = (id) => { const el = document.getElementById(id); const r = el.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height, shown: r.width > 0 && seen(el) }; };
-      const ids = ['top', 'titlerow', 'daytag', 'goal', 'status', 'mute', 'restart', 'bar', 'forecast', 'noonview', 'tomorrow', 'charges', 'retrydawn', 'noon', 'keys', 'result', 'retry', 'next', 'intro', 'start', 'continue', 'seedrow', 'seed', 'playseed', 'summary', 'summedal', 'again', 'another', 'replay', 'confirm', 'confirm-yes', 'confirm-no', 'banner', 'view'];
+      const ids = ['top', 'titlerow', 'daytag', 'goal', 'status', 'mute', 'menu', 'restart', 'bar', 'forecast', 'noonview', 'tomorrow', 'charges', 'retrydawn', 'noon', 'keys', 'result', 'retry', 'next', 'intro', 'lockup', 'introtitle', 'start', 'continue', 'seedrow', 'seed', 'playseed', 'openhelp', 'opensettings', 'opencredits', 'summary', 'medal', 'summedal', 'sumpage', 'again', 'another', 'sumcredits', 'replay', 'confirm', 'confirm-yes', 'confirm-no', 'pause', 'vol-sound', 'vol-music', 'set-mute', 'set-story', 'pseed', 'pplayseed', 'resume', 'quit', 'pausehelp', 'pausecredits', 'help', 'closehelp', 'credits', 'closecredits', 'banner', 'note', 'view'];
       const boxes = {};
       for (const id of ids) boxes[id] = box(id);
       const cells = [];
@@ -174,7 +178,7 @@ async function openPage(browser, address, sizeName, { speed = 1, save = null } =
         scale: window.visualViewport ? window.visualViewport.scale : 1,
         selection: String(window.getSelection()),
         phase: window.__pk.game.phase, wide: window.__pk.wide(),
-        clipped: ['intro', 'summary', 'confirm', 'result'].filter((id) => { const el = document.getElementById(id); return el.classList.contains('show') && el.scrollHeight > el.clientHeight + 1; }),
+        clipped: ['intro', 'summary', 'confirm', 'result', 'pause', 'help', 'credits'].filter((id) => { const el = document.getElementById(id); return el.classList.contains('show') && (el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1); }),
       };
     });
     const where = `${sizeName} ${label}`;
@@ -188,8 +192,8 @@ async function openPage(browser, address, sizeName, { speed = 1, save = null } =
     assert.equal(info.selection, '', `${where}: nothing selected`);
     assert.ok(Math.abs(info.boxes.view.w - info.w) < 1 && Math.abs(info.boxes.view.h - info.h) < 1, `${where}: the canvas fills the window`);
     // the day's tag sits clear of the buttons in the corner
-    if (info.boxes.daytag.shown) for (const id of ['mute', 'restart']) { const a = info.boxes.daytag; const b = info.boxes[id]; if (b.shown) assert.ok(a.r <= b.l + 0.5 || a.l >= b.r - 0.5 || a.b <= b.t + 0.5 || a.t >= b.b - 0.5, `${where}: the day's tag is clear of #${id}`); }
-    for (const id of ['mute', 'restart', 'noon', 'noonview', 'tomorrow', 'retrydawn', 'retry', 'next', 'start', 'continue', 'seed', 'playseed', 'again', 'another', 'replay', 'confirm-yes', 'confirm-no']) {
+    if (info.boxes.daytag.shown) for (const id of ['mute', 'menu']) { const a = info.boxes.daytag; const b = info.boxes[id]; if (b.shown) assert.ok(a.r <= b.l + 0.5 || a.l >= b.r - 0.5 || a.b <= b.t + 0.5 || a.t >= b.b - 0.5, `${where}: the day's tag is clear of #${id}`); }
+    for (const id of ['mute', 'menu', 'restart', 'noon', 'noonview', 'tomorrow', 'retrydawn', 'retry', 'next', 'start', 'continue', 'seed', 'playseed', 'openhelp', 'opensettings', 'opencredits', 'again', 'another', 'sumcredits', 'replay', 'confirm-yes', 'confirm-no', 'vol-sound', 'vol-music', 'set-mute', 'set-story', 'pseed', 'pplayseed', 'resume', 'quit', 'pausehelp', 'pausecredits', 'closehelp', 'closecredits']) {
       const b = info.boxes[id];
       if (b.shown) assert.ok(b.w >= 44 && b.h >= 44, `${where}: #${id} is finger sized (${Math.round(b.w)} x ${Math.round(b.h)})`);
     }
@@ -205,7 +209,8 @@ async function openPage(browser, address, sizeName, { speed = 1, save = null } =
           const controls = Math.min(...['forecast', 'noonview', 'tomorrow', 'charges', 'noon'].filter((id) => B[id].shown).map((id) => B[id].t));
           assert.ok(!inside(B.goal) && !inside(B.status) && !inside(B.titlerow) && c.y < controls - 4, `${where}: cell ${cellName(i)} is clear of the text and the controls`);
         }
-        assert.ok(!inside(B.mute) && !inside(B.restart) && !inside(B.noonview) && !inside(B.tomorrow), `${where}: cell ${cellName(i)} is clear of the buttons`);
+        assert.ok(!inside(B.mute) && !inside(B.menu) && !inside(B.noonview) && !inside(B.tomorrow), `${where}: cell ${cellName(i)} is clear of the buttons`);
+        assert.ok(!inside(B.note), `${where}: cell ${cellName(i)} is clear of the notebook's page`);
       }
       const hits = await pk((pts) => pts.map((q) => window.__pk.cellAt(q.x, q.y)), info.cells.slice(0, START));
       hits.forEach((hit, i) => assert.equal(hit, i, `${where}: a tap on ${cellName(i)} lands on it`));
@@ -231,11 +236,11 @@ function player(p, M, log, kept = null) {
     const got = await pk(() => {
       const season = window.__pk.Season.serialize(window.__pk.game.S);
       if (!window.__pk.canSave()) return { season, saved: season, keys: ['powder-keg-season'] };
-      return { season, saved: localStorage.getItem(window.__pk.saveKey), keys: Object.keys(localStorage) };
+      return { season, saved: localStorage.getItem(window.__pk.saveKey), keys: Object.keys(localStorage).filter((k) => k !== window.__pk.settingsKey) };
     });
     assert.equal(got.season, Season.serialize(M), `${where()} ${label}: the page's season is the rules' season`);
     if (kept) { if (await pk(() => window.__pk.canSave())) assert.equal(got.saved, Season.serialize(kept), `${where()} ${label}: a practice dawn is not saved; the finished season is`); } else assert.equal(got.saved, got.season, `${where()} ${label}: saved as it stands`);
-    assert.deepEqual(got.keys, ['powder-keg-season'], `${where()} ${label}: nothing else is stored`);
+    assert.deepEqual(got.keys, ['powder-keg-season'], `${where()} ${label}: nothing else is stored but the sound settings`);
   };
 
   // what is drawn is what the rules hold. `slides`: today's slides so far, from the rules.
@@ -249,7 +254,7 @@ function player(p, M, log, kept = null) {
         slabs: world.slabs.map((s) => s.mesh.visible), cracks: world.slabs.map((s) => s.crack.visible),
         liftDown: world.lift.down, lodgeWrecked: world.lodge.wrecked, treesDown: [22, 27].map((c) => world.treesDown(c)),
         crosses: Object.fromEntries(['g', 'b', 'k'].map((k) => [k, world.runs[k].cross.visible])),
-        resting, inCell, lying: mass.lying(), moving: runs.length,
+        resting, inCell, lying: mass.lying(), moving: runs.length, skiing: world.resort.skiing(), riding: world.resort.riding(),
         slides: game.slides.map((s) => ({ kind: s.kind, starts: s.starts, flow: s.log.flow, stops: s.log.stops, released: s.log.released, tower: s.log.tower, lodge: s.log.lodge, buried: s.log.buried, forestLost: s.log.forestLost })),
       };
     });
@@ -262,6 +267,10 @@ function player(p, M, log, kept = null) {
     assert.equal(got.liftDown, s.towerDown > 0, `${w}: the lift on screen`);
     assert.equal(got.lodgeWrecked, s.lodgeHit, `${w}: the lodge on screen`);
     FOREST.forEach((cell, k) => assert.equal(got.treesDown[k], !s.forest[cell], `${w}: the trees of ${cellName(cell)}`));
+    // nobody is out before the resort opens, and never on a run that did not open
+    const out = M.phase === 'dawn' || s.lodgeHit || s.towerDown > 0 ? [] : M.day.open;
+    for (const k of RUN_KEYS) if (!out.includes(k)) assert.equal(got.skiing[k], 0, `${w}: nobody on the ${k} run`);
+    if (!out.length) assert.equal(got.riding, 0, `${w}: nobody on the lift`);
     const closed = M.phase === 'dawn' ? M.buried : M.state.lodgeHit ? [] : M.day.closed;
     if (!s.lodgeHit) for (const k of RUN_KEYS) assert.equal(got.crosses[k], closed.includes(k), `${w}: the ${k} run's closed sign`);
     {
@@ -307,9 +316,21 @@ function player(p, M, log, kept = null) {
         await p.press('playseed');
       }
     } else if (p.input === 'keys') await page.keyboard.press('Enter'); else await p.press(how);
-    await p.waitPhase(['dawn', 'result']);
+    await p.waitPhase(['dawn', 'result', 'over']);
+    await page.waitForFunction(() => window.__pk.settled(), null, { timeout: 15000 }); // the camera has come down from the title
     await page.waitForTimeout(450);
     slides.length = 0;
+  };
+  // the page of the notebook a dawn opens with, as the story module has it (null when there is none)
+  api.note = async () => {
+    const want = dawnNote(M);
+    const got = await pk(() => ({ shown: document.getElementById('note').classList.contains('show'), who: document.getElementById('notewho').textContent, text: document.getElementById('notetext').textContent, on: window.__pk.settings.story }));
+    if (want && got.on) {
+      assert.ok(got.shown, `${where()}: the notebook's page is up`);
+      assert.equal(got.text, want.text, `${where()}: the page says the dawn's line`);
+      assert.equal(got.who, speaker(want.who).name);
+    }
+    return want && got.on ? got : null;
   };
 
   // what the season puts on the page today: the day's tag, the forecast, the thaw's snow, the race course
@@ -385,12 +406,21 @@ function player(p, M, log, kept = null) {
     assert.ok(total.includes(`$${M.day.income}k of $${Season.dayPossible(M)}k today`) && total.includes(M.practice ? 'Nothing is banked' : `Bank $${M.bank + M.day.income}k`), `${where()}: the result card says $${M.day.income}k (${total})`);
     if (Season.raceAt(M) && M.day.open.includes('k')) assert.match(await pk(() => document.querySelector('#runs li.k').textContent), /\$8k/, `${where()}: Black pays double on race day`);
     assert.equal(await pk(() => document.querySelectorAll('#runs li:not(.shut)').length), M.day.open.length, `${where()}: runs shown open`);
+    // the result is on the mountain too: skiers come down every run that opened, and only those
+    const out = M.state.lodgeHit || M.state.towerDown > 0 ? [] : M.day.open;
+    if (out.length) {
+      await page.waitForFunction((keys) => { const n = window.__pk.world.resort.skiing(); return keys.every((k) => n[k] > 0) && window.__pk.world.resort.riding() > 0; }, out, { timeout: 30000 });
+      const people = await pk(() => window.__pk.world.resort.skiing());
+      for (const k of RUN_KEYS) if (!out.includes(k)) assert.equal(people[k], 0, `${where()}: nobody skis the ${k} run, which did not open`);
+      api.people = people;
+    }
     return noon;
   };
 
   // on from the result: the night and its storm, or the season's end
-  api.next = async () => {
+  api.next = async ({ hurry = false } = {}) => {
     const dawn = M.dawn;
+    const lines = eveningLines(M); // what the story says about the day
     const step = Season.next(M);
     slides.length = 0;
     // by keys: N goes on from any result; Enter presses the card's main button, which after the teaching dawns is the same
@@ -404,18 +434,34 @@ function player(p, M, log, kept = null) {
     // watch the night: it gets dark, snow falls on the cells the storm hits and they load
     let dark = 0;
     let snowing = 0;
+    let cloud = 0;
+    const heard = new Set();
+    const storyOn = await pk(() => window.__pk.settings.story);
+    if (hurry) {
+      // a tap (or Enter) hurries the night and puts the evening's lines away
+      await page.waitForFunction(() => window.__pk.game.phase === 'night' && window.__pk.story.open(), null, { timeout: 15000 });
+      if (p.input === 'keys') await page.keyboard.press('Enter'); else await p.tapAt(p.size.width * 0.6, p.size.height * 0.5);
+      await page.waitForTimeout(60);
+      assert.equal(await pk(() => window.__pk.story.open()), false, `${where()}: a tap in the night skips the evening's lines`);
+    }
     for (let k = 0; k < 4000; k++) {
-      const v = await pk(() => ({ phase: window.__pk.game.phase, dark: window.__pk.world.dark, snowing: window.__pk.storm.level() }));
+      const v = await pk(() => ({ phase: window.__pk.game.phase, dark: window.__pk.world.dark, snowing: window.__pk.storm.level(), cloud: window.__pk.world.sky.shown(), said: document.getElementById('banner').classList.contains('show') ? document.getElementById('banner').textContent : '' }));
       if (v.phase === 'dawn') break;
       dark = Math.max(dark, v.dark);
       snowing = Math.max(snowing, v.snowing);
-      await page.waitForTimeout(25);
+      cloud = Math.max(cloud, v.cloud);
+      if (v.said) heard.add(v.said);
+      await page.waitForTimeout(20);
     }
     await p.waitPhase('dawn');
     assert.ok(dark > 0.9, `${where()}: the night got dark (${dark.toFixed(2)})`);
     const loads = step.to.snow.some((v, i) => v > Math.min(step.from.snow[i], v));
     if (loads) assert.ok(snowing > 0.3, `${where()}: snow fell in the night (${snowing.toFixed(2)})`);
-    api.nightSeen = { dark, snowing };
+    if (loads && step.storm && !hurry) assert.ok(cloud > 0.5, `${where()}: the storm came over the rim (${cloud.toFixed(2)})`);
+    // every line of the evening was said, each under its speaker's name
+    if (storyOn && !hurry) for (const line of lines) assert.ok(heard.has(`${speaker(line.who).name}${line.text}`), `${where()}: ${speaker(line.who).name} says "${line.text}" (heard: ${[...heard].join(' | ')})`);
+    api.nightSeen = { dark, snowing, lines: lines.length, heard: heard.size };
+    await api.note();
     await page.waitForTimeout(700); // the controls slide back in
     await same('at first light');
     await drawn('at first light', []);
@@ -446,6 +492,89 @@ function player(p, M, log, kept = null) {
   return api;
 }
 
+// press a button the way this input does it: a finger, the mouse, or focus and Enter
+async function act(p, id) {
+  if (p.input !== 'keys') return p.press(id);
+  await p.page.locator(`#${id}`).waitFor({ state: 'visible', timeout: 15000 });
+  await p.page.focus(`#${id}`);
+  await p.page.keyboard.press('Enter');
+}
+const cardUp = (p, id) => p.pk((x) => document.getElementById(x).classList.contains('show'), id);
+// the credits name everything that ships
+async function readCredits(p, label) {
+  const text = await p.text('creditlist');
+  for (const word of [TITLE, 'three.js', 'MIT', 'Barlow Condensed', 'Caveat', 'SIL Open Font License', 'Synthesised in the browser', CAST.patroller]) assert.ok(text.includes(word), `${label}: the credits name ${word}`);
+  await p.layout(`${label}: credits`);
+}
+// Pause and settings in the middle of a dawn: the clock stands, the two levels move and are kept,
+// the story notes switch, How to play and Credits open and come back, Resume goes on.
+async function settingsTrip(p, play, shots) {
+  const { page, pk } = p;
+  if (p.input === 'keys') await page.keyboard.press('Escape'); else await p.press('menu');
+  await page.waitForTimeout(450);
+  assert.ok(await cardUp(p, 'pause'), 'the pause menu is up');
+  assert.equal(await p.text('pausetitle'), 'Paused');
+  assert.equal(await pk(() => window.__pk.paused()), true);
+  const t0 = await pk(() => window.__pk.now());
+  await page.waitForTimeout(300);
+  assert.equal(await pk(() => window.__pk.now()), t0, 'the clock stands while paused');
+  await p.layout('pause menu');
+  if (shots) await p.shot(`${shots}-pause`);
+  // the music level: all the way down, then back up to where it was
+  const level = (k) => pk((key) => ({ set: window.__pk.settings[key], heard: window.__pk.audio.levels[key], kept: window.__pk.canSave() ? JSON.parse(localStorage.getItem(window.__pk.settingsKey) || '{}')[key] : undefined, shown: document.getElementById(`vol-${key}-out`).textContent }), k);
+  const canKeep = await pk(() => window.__pk.canSave());
+  const before = await level('music');
+  const slide = async (k, to) => {
+    const box = await page.locator(`#vol-${k}`).boundingBox();
+    if (p.input === 'keys') {
+      await page.focus(`#vol-${k}`);
+      const now = Math.round((await level(k)).set * 20);
+      for (let n = 0; n < Math.abs(Math.round(to * 20) - now); n++) await page.keyboard.press(to * 20 > now ? 'ArrowRight' : 'ArrowLeft');
+    } else await p.tapAt(box.x + 12 + to * (box.width - 24), box.y + box.height / 2);
+    await page.waitForTimeout(120);
+    const got = await level(k);
+    assert.ok(Math.abs(got.set - to) < 0.026 && Math.abs(got.heard - got.set) < 1e-6, `the ${k} level goes to ${to} (${got.set}, heard at ${got.heard})`);
+    assert.equal(got.shown, String(Math.round(got.set * 100)));
+    if (canKeep) assert.equal(got.kept, got.set, `the ${k} level is kept`);
+  };
+  await slide('music', 0);
+  await slide('music', before.set);
+  await slide('sound', 0.4);
+  await slide('sound', 0.8);
+  // the story notes, off and on again
+  await act(p, 'set-story');
+  assert.equal(await pk(() => window.__pk.settings.story), false);
+  await act(p, 'set-story');
+  assert.equal(await pk(() => window.__pk.settings.story), true);
+  // how to play, and back; credits, and back
+  await act(p, 'pausehelp');
+  await page.waitForTimeout(450);
+  assert.ok(await cardUp(p, 'help') && !(await cardUp(p, 'pause')));
+  assert.match(await p.text('help'), /Loaded.*Primed.*Enter or Space/s);
+  await p.layout('how to play');
+  if (shots) await p.shot(`${shots}-how-to-play`);
+  if (p.input === 'keys') await page.keyboard.press('Escape'); else await act(p, 'closehelp');
+  await page.waitForTimeout(450);
+  assert.ok(await cardUp(p, 'pause'), 'back from How to play to the pause menu');
+  await act(p, 'pausecredits');
+  await page.waitForTimeout(450);
+  assert.ok(await cardUp(p, 'credits'));
+  await readCredits(p, 'from the pause menu');
+  if (shots) await p.shot(`${shots}-credits`);
+  await act(p, 'closecredits');
+  await page.waitForTimeout(450);
+  assert.ok(await cardUp(p, 'pause'));
+  if (p.input === 'keys') await page.keyboard.press('Escape'); else await act(p, 'resume');
+  await page.waitForTimeout(450);
+  assert.equal(await pk(() => window.__pk.paused()), false);
+  assert.ok(!(await cardUp(p, 'pause')));
+  const t1 = await pk(() => window.__pk.now());
+  await page.waitForTimeout(200);
+  assert.ok((await pk(() => window.__pk.now())) > t1, 'the clock runs again');
+  await play.same('after the pause menu');
+  play.ok('pause and settings: the clock stands; music and sound levels move, are heard and are kept; story notes switch; How to play and Credits open and come back; Resume');
+}
+
 // A whole season by one player through one input. `spec` is the season (the first one, or a
 // winter, whose seed is then typed in on the first screen); `extras` adds the side trips.
 async function playSeason(browser, address, { sizeName, input, bot, spec = FIRST_SEASON, extras = {} }, results) {
@@ -461,6 +590,8 @@ async function playSeason(browser, address, { sizeName, input, bot, spec = FIRST
 
   // ---- the first screen ---------------------------------------------------------------------------------
   assert.equal(await p.phase(), 'intro');
+  assert.equal(await p.text('introtitle'), TITLE, 'the title');
+  assert.equal(await pk(() => document.title), TITLE);
   const canSave = await pk(() => window.__pk.canSave());
   if (!canSave) {
     // nothing can be kept here: the first screen says so, and the reloads are left out
@@ -475,6 +606,13 @@ async function playSeason(browser, address, { sizeName, input, bot, spec = FIRST
   if (extras.shots) await p.shot(`${tag}-01-first-screen`);
   await play.start(spec.id ? 'seed' : 'start');
   assert.equal(await pk(() => window.__pk.audio.ctx && window.__pk.audio.ctx.state), 'running', 'sound starts with the first input');
+  // the season opens with a page of the notebook, which is in nobody's way
+  const page1 = await play.note();
+  if (page1) {
+    if (first1) assert.match(page1.text, /Never the top first/);
+    if (extras.shots) await p.shot(`${tag}-01b-notebook`);
+    play.ok(`the notebook opens the season: "${page1.text}"`);
+  }
   const first = await p.layout('Dawn 1');
   out.cell = `${first.cellW} x ${first.cellH}`;
   await play.same('at the start');
@@ -488,6 +626,7 @@ async function playSeason(browser, address, { sizeName, input, bot, spec = FIRST
   // ---- a teaching dawn played wrong and again ----------------------------------------------------------------
   if (extras.retry) {
     await play.fire(cellIndex('D3')); // top first: two cells onto the Blue run
+    assert.equal(await cardUp(p, 'note'), false, 'the first charge puts the notebook away');
     assert.match(await p.text('goal'), /Blue is closed today.*Retry/);
     assert.equal(await pk(() => window.__pk.world.runs.b.cross.visible), true);
     if (extras.shots) await p.shot(`${tag}-02-dawn1-wrong`);
@@ -591,15 +730,36 @@ async function playSeason(browser, address, { sizeName, input, bot, spec = FIRST
     }
     if (dawn === 5 && extras.confirm && !saw.confirm) {
       saw.confirm = true;
-      if (input === 'keys') await page.keyboard.press('r'); else await p.press('restart');
+      if (input === 'keys') await page.keyboard.press('r'); else { await p.press('menu'); await page.waitForTimeout(450); await p.press('restart'); }
       await page.waitForTimeout(450);
       assert.ok(await pk(() => document.getElementById('confirm').classList.contains('show')), 'restart asks first');
+      assert.equal(await pk(() => window.__pk.paused()), true, 'the clock stands while it asks');
       await p.layout('restart question');
       if (extras.shots) await p.shot(`${tag}-07-restart-question`);
       if (input === 'keys') await page.keyboard.press('Escape'); else await p.press('confirm-no');
       await page.waitForTimeout(450);
       await play.same('after Keep playing');
       play.ok('restart asks first; Keep playing changes nothing');
+    }
+    if (dawn === 5 && extras.settings && !saw.settings) {
+      saw.settings = true;
+      await settingsTrip(p, play, extras.shots ? `${tag}-07b` : '');
+    }
+    // out to the title in mid-season, and back in
+    if (dawn === extras.quitAt && !saw.quit) {
+      saw.quit = true;
+      if (input === 'keys') await page.keyboard.press('Escape'); else await p.press('menu');
+      await page.waitForTimeout(450);
+      await act(p, 'quit');
+      await p.waitPhase('intro');
+      await page.waitForTimeout(500);
+      assert.match(await p.text('saved'), new RegExp(`Dawn ${dawn} of 12, \\$${M.bank}k banked`));
+      await p.layout('title screen in mid-season');
+      await play.start('continue');
+      play.slides.length = 0;
+      await play.same('after the title screen and Continue');
+      await play.drawn('after the title screen and Continue', []);
+      play.ok(`Title screen from the pause menu at Dawn ${dawn}, then Continue: the same season`);
     }
 
     const shots = shotsOf(bot, M);
@@ -652,7 +812,10 @@ async function playSeason(browser, address, { sizeName, input, bot, spec = FIRST
       assert.ok((await p.text('total')).includes(`$${M.day.income}k of $${Season.dayPossible(M)}k today`));
       play.ok(`reload on Dawn ${dawn}'s result card: Continue shows the same result`);
     }
-    const step = await play.next();
+    const hurried = dawn === extras.hurryAt;
+    const step = await play.next({ hurry: hurried });
+    if (hurried) play.ok(`the night after Dawn ${dawn} hurried with a ${input === 'keys' ? 'key' : 'tap'}: the evening's lines are put away and the dawn comes up`);
+    else if (!step.over && play.nightSeen.lines && !saw.evening) { saw.evening = true; play.ok(`the evening's lines are said in the night (${play.nightSeen.lines} after Dawn ${dawn})`); }
     if (!step.over && extras.shots && (dawn === 3 || dawn === 7 || Season.stormAfter(M, dawn) === 'A')) await p.shot(`${tag}-10-dawn${M.dawn}-first-light`);
   }
 
@@ -665,6 +828,13 @@ async function playSeason(browser, address, { sizeName, input, bot, spec = FIRST
   const medalWords = { gold: 'Gold medal', silver: 'Silver medal', bronze: 'Bronze medal', none: 'No medal' };
   assert.equal(await p.text('summedal'), mark.perfect ? 'Gold medal · a perfect season' : medalWords[mark.medal], `${out.part}: the medal`);
   assert.equal(await pk(() => document.getElementById('summedal').className), mark.medal);
+  // how it ends: the last page signed, or the page the notebook stops on
+  const end = ending(sum, mark.medal);
+  assert.equal(await pk(() => document.getElementById('medal').className), mark.medal, `${out.part}: the medal shown`);
+  assert.equal(await p.text('sumpagetext'), end.lines[0].text, `${out.part}: the ending's line`);
+  assert.equal(await p.text('sign'), end.sign, `${out.part}: ${end.kept ? 'the last page is signed' : 'nobody signs'}`);
+  assert.ok((await p.text('sumowner')).includes(end.lines[1].text), `${out.part}: the owner's last word`);
+  assert.equal(end.kept, sum.lodgeStands);
   if (spec.id) assert.match(await p.text('sumnote'), new RegExp(`seed ${spec.id}\\.`), 'the summary shows the seed');
   assert.equal(await pk(() => document.querySelectorAll('#sumdays li').length), 12);
   assert.equal(await pk(() => document.querySelectorAll('#sumdays li.unplayed').length), 12 - sum.played);
@@ -675,15 +845,27 @@ async function playSeason(browser, address, { sizeName, input, bot, spec = FIRST
   assert.equal(await pk(() => (window.__pk.game.worst ? window.__pk.game.worst.dawn : 0)), worst ? worst.dawn : 0, `${out.part}: the dawn furthest from the best`);
   assert.equal(await pk(() => document.getElementById('sumworst').hidden), !worst);
   if (worst) assert.match(await p.text('sumworst'), new RegExp(`Dawn ${worst.dawn}.*Replay Dawn ${worst.dawn}`));
+  await p.ceremony(); // the medal lands, the days are stamped, the page is signed
   await p.layout('season summary');
   await p.shot(`${tag}-11-summary`);
   await play.same('at the summary');
+  if (extras.credits) {
+    await act(p, 'sumcredits');
+    await page.waitForTimeout(450);
+    assert.ok(await cardUp(p, 'credits'));
+    await readCredits(p, 'from the summary');
+    if (extras.shots) await p.shot(`${tag}-11b-credits`);
+    await act(p, 'closecredits');
+    await page.waitForTimeout(450);
+    assert.ok(!(await cardUp(p, 'credits')) && await cardUp(p, 'summary'));
+    play.ok('Credits from the season summary, and back');
+  }
   out.bank = sum.bank;
   out.best = spec.best;
   out.medal = mark.perfect ? 'gold, perfect' : mark.medal;
   out.lodge = sum.lodgeStands ? 'stands' : `lost at Dawn ${sum.lostAt}`;
   out.days = sum.days.map((d) => (d.lodgeLost ? 'L' : d.income)).join(' ');
-  play.ok(`season played to the summary: banked $${sum.bank}k of the best $${spec.best}k, ${out.medal === 'none' ? 'no medal' : out.medal}, lodge ${out.lodge} (${out.days}); race day, the dump${saw.thaw ? ' and the thaw' : ''} shown on their dawns${saw.par ? `; ${saw.par} result cards named a better day` : ''}`);
+  play.ok(`season played to the summary: banked $${sum.bank}k of the best $${spec.best}k, ${out.medal === 'none' ? 'no medal' : out.medal}, lodge ${out.lodge} (${out.days}); race day, the dump${saw.thaw ? ' and the thaw' : ''} shown on their dawns${saw.par ? `; ${saw.par} result cards named a better day` : ''}; the ending: ${end.kept ? `the last page signed ${end.sign}` : `"${end.lines[0].text}"`}`);
   if (extras.expect) assert.deepEqual([sum.bank, sum.lodgeStands, out.medal], extras.expect, `${out.part}: the season's result`);
   if (sum.lodgeStands) assert.deepEqual([saw.tomorrow, saw.race, saw.dump, saw.thaw], [true, true, true, true], `${out.part}: every idea of the season came up`);
 
@@ -758,7 +940,7 @@ async function playSeason(browser, address, { sizeName, input, bot, spec = FIRST
       await again.retry();
     } else {
       // by keys: R asks, and Y says yes (Enter would press Keep playing, which has the focus)
-      if (input === 'keys') { await page.keyboard.press('r'); await page.waitForTimeout(450); await page.keyboard.press('y'); } else { await p.press('restart'); await page.waitForTimeout(450); await p.press('confirm-yes'); }
+      if (input === 'keys') { await page.keyboard.press('r'); await page.waitForTimeout(450); await page.keyboard.press('y'); } else { await p.press('menu'); await page.waitForTimeout(450); await p.press('restart'); await page.waitForTimeout(450); await p.press('confirm-yes'); }
       await p.waitPhase('dawn');
       await page.waitForTimeout(500);
       await player(p, Season.newSeason(spec), out.checks).same('after Start again');
@@ -789,9 +971,33 @@ async function layoutAt(browser, address, sizeName, results) {
   let play = player(p, M, out.checks);
   await p.layout('first screen');
   await p.shot('01-first-screen');
+  await p.press('opencredits');
+  await p.page.waitForTimeout(450);
+  await readCredits(p, 'from the first screen');
+  await p.shot('01b-credits');
+  await p.press('closecredits');
+  await p.press('openhelp');
+  await p.page.waitForTimeout(450);
+  await p.layout('how to play, from the first screen');
+  await p.shot('01c-how-to-play');
+  await p.press('closehelp');
+  await p.press('opensettings');
+  await p.page.waitForTimeout(450);
+  assert.equal(await p.text('pausetitle'), 'Settings');
+  await p.layout('settings, from the first screen');
+  await p.shot('01d-settings');
+  await p.press('resume');
+  await p.page.waitForTimeout(450);
   await play.start();
-  const first = await p.layout('Dawn 1');
+  await play.note();
+  const first = await p.layout('Dawn 1 with the notebook');
   await p.shot('02-dawn1');
+  await p.press('menu');
+  await p.page.waitForTimeout(450);
+  await p.layout('pause menu');
+  await p.shot('02b-pause');
+  await p.press('resume');
+  await p.page.waitForTimeout(450);
   for (const i of shotsFor('planner2', M)) await play.fire(i);
   await play.noon();
   await p.layout('Dawn 1 result');
@@ -842,6 +1048,7 @@ async function layoutAt(browser, address, sizeName, results) {
   await p.shot('10-dawn12-result');
   await play.next();
   await p.page.waitForFunction(() => window.__pk.game.worst !== undefined, null, { timeout: 30000 });
+  await p.ceremony();
   await p.layout('season summary');
   await p.shot('11-summary');
   out.problems.push(...p.problems);
@@ -855,6 +1062,7 @@ async function layoutAt(browser, address, sizeName, results) {
   await p.layout('the last result of a winter');
   await play.next();
   await p.page.waitForFunction(() => window.__pk.game.worst !== undefined, null, { timeout: 30000 });
+  await p.ceremony();
   await p.layout('the summary of a winter');
   await p.shot('12-winter-summary');
   await p.press('another');
@@ -869,6 +1077,94 @@ async function layoutAt(browser, address, sizeName, results) {
   out.checks.push(`first screen with the seed field, Dawn 1, result, night, Dawn 8 with both views, race day, the thaw and its Noon view, last result, summary with the medal, the summary of a winter and Another winter: all inside the window; start cells ${out.cell} px`);
   results.push(out);
   console.log(`${out.part}: ok  cells ${out.cell} px`);
+}
+
+// The first screen and the menus by one input: credits, how to play and settings from the
+// title; the notebook's page put away; a winter by its seed from the pause menu in mid-season.
+async function menus(browser, address, sizeName, input, results) {
+  const out = { part: `title and menus by ${input} at ${sizeName}`, checks: [] };
+  const p = await openPage(browser, address, sizeName, { speed: SPEED });
+  p.input = input;
+  const { page, pk } = p;
+  let M = Season.newSeason();
+  let play = player(p, M, out.checks);
+  assert.equal(await p.text('introtitle'), TITLE);
+  // credits, how to play and settings from the first screen
+  await act(p, 'opencredits');
+  await page.waitForTimeout(450);
+  assert.ok(await cardUp(p, 'credits'));
+  await readCredits(p, 'from the first screen');
+  if (input === 'keys') await page.keyboard.press('Escape'); else await act(p, 'closecredits');
+  await page.waitForTimeout(450);
+  assert.ok(!(await cardUp(p, 'credits')));
+  await act(p, 'openhelp');
+  await page.waitForTimeout(450);
+  assert.ok(await cardUp(p, 'help'));
+  // a tap beside a card puts it away
+  if (input === 'keys') await page.keyboard.press('Escape'); else await p.tapAt(p.size.width - 8, p.size.height - 8);
+  await page.waitForTimeout(450);
+  assert.ok(!(await cardUp(p, 'help')), 'the card is put away');
+  await act(p, 'opensettings');
+  await page.waitForTimeout(450);
+  assert.equal(await p.text('pausetitle'), 'Settings');
+  assert.equal(await pk(() => window.__pk.paused()), false, 'nothing to pause on the first screen');
+  for (const id of ['restart', 'quit', 'pseed']) assert.equal(await page.locator(`#${id}`).isVisible(), false, `no #${id} on the first screen`);
+  await act(p, 'set-mute');
+  assert.equal(await pk(() => window.__pk.audio.muted), true);
+  await act(p, 'set-mute');
+  assert.equal(await pk(() => window.__pk.audio.muted), false);
+  await act(p, 'resume');
+  await page.waitForTimeout(450);
+  assert.equal(await p.phase(), 'intro');
+  out.checks.push('first screen: credits, how to play (put away with a tap beside it or Escape) and settings open and close');
+  // into the season: the notebook's page is up and is put away without firing
+  await play.start();
+  const page1 = await play.note();
+  assert.ok(page1, 'the notebook opens the season');
+  await p.layout('Dawn 1 with the notebook');
+  if (input === 'keys') await page.keyboard.press('Escape');
+  else { const low = await p.cellPoint(TOWER); await p.tapAt(low.x, low.y); }
+  await page.waitForTimeout(200);
+  assert.equal(await cardUp(p, 'note'), false, 'the notebook is put away');
+  assert.equal(await pk(() => window.__pk.paused()), false);
+  await play.same('after putting the notebook away');
+  out.checks.push(`the notebook's page ("${page1.text}") is put away with ${input === 'keys' ? 'Escape' : 'a tap off the slope'}; nothing else changes`);
+  await play.fire(shotsFor('planner2', M)[0]);
+  await settingsTrip(p, play, '');
+  // a winter by its seed from the pause menu: it asks first
+  const seed = 5;
+  if (input === 'keys') await page.keyboard.press('p'); else await p.press('menu');
+  await page.waitForTimeout(450);
+  await page.focus('#pseed');
+  await page.keyboard.type(String(seed));
+  if (input === 'keys') await page.keyboard.press('Enter'); else await p.press('pplayseed');
+  await page.waitForTimeout(450);
+  assert.ok(await cardUp(p, 'confirm'));
+  assert.match(await p.text('confirmtitle'), new RegExp(`Play seed ${seed}`));
+  await p.layout('leave this season?');
+  if (input === 'keys') await page.keyboard.press('Escape'); else await p.press('confirm-no');
+  await page.waitForTimeout(450);
+  await play.same('after Keep playing');
+  if (input === 'keys') await page.keyboard.press('p'); else await p.press('menu');
+  await page.waitForTimeout(450);
+  await page.focus('#pseed');
+  await page.keyboard.press('Control+A');
+  await page.keyboard.type(String(seed));
+  if (input === 'keys') { await page.keyboard.press('Enter'); await page.waitForTimeout(450); await page.keyboard.press('y'); } else { await p.press('pplayseed'); await page.waitForTimeout(450); await p.press('confirm-yes'); }
+  await p.waitPhase('dawn');
+  await page.waitForFunction(() => window.__pk.settled());
+  await page.waitForTimeout(500);
+  M = Season.newSeason(winter(seed));
+  play = player(p, M, out.checks);
+  await play.same('after a seed from the pause menu');
+  await play.drawn('after a seed from the pause menu', []);
+  await play.marks();
+  out.checks.push(`a winter by its seed from the pause menu: it asks first, Keep playing changes nothing, then seed ${seed} begins at Dawn 1`);
+  out.problems = p.problems;
+  assert.deepEqual(p.problems, [], `${out.part}: the console is clean`);
+  await p.close();
+  results.push(out);
+  console.log(`${out.part}: ok`);
 }
 
 async function resizeMidSlide(browser, address, results) {
@@ -932,9 +1228,9 @@ const PLAYS = [['phone-390x844', 'touch'], ['desktop-1280x720', 'mouse'], ['desk
 const season = (names, sizeName, input, bot, spec, extras) => [names, () => playSeason(browser, address, { sizeName, input, bot, spec, extras }, results)];
 const PARTS = [
   // the first season by the planner, through each way to play, with every side trip
-  season('first one', 'phone-390x844', 'touch', 'planner2', FIRST_SEASON, { shots: true, retry: true, mute: true, confirm: true, reloadAt: 6, again: true, expect: [105, true, 'gold'] }),
-  season('first', 'desktop-1280x720', 'mouse', 'planner2', FIRST_SEASON, { shots: true, retry: true, mute: true, confirm: true, reloadResultAt: 10, again: true, expect: [105, true, 'gold'] }),
-  season('first', 'desktop-1280x720', 'keys', 'planner2', FIRST_SEASON, { shots: true, retry: true, mute: true, confirm: true, reloadAt: 11, again: true, expect: [105, true, 'gold'] }),
+  season('first one', 'phone-390x844', 'touch', 'planner2', FIRST_SEASON, { shots: true, retry: true, mute: true, confirm: true, settings: true, hurryAt: 7, credits: true, reloadAt: 6, again: true, expect: [105, true, 'gold'] }),
+  season('first', 'desktop-1280x720', 'mouse', 'planner2', FIRST_SEASON, { shots: true, retry: true, mute: true, confirm: true, settings: true, quitAt: 9, credits: true, reloadResultAt: 10, again: true, expect: [105, true, 'gold'] }),
+  season('first', 'desktop-1280x720', 'keys', 'planner2', FIRST_SEASON, { shots: true, retry: true, mute: true, confirm: true, settings: true, hurryAt: 8, quitAt: 4, credits: true, reloadAt: 11, again: true, expect: [105, true, 'gold'] }),
   // two winters by their seed, typed in, through each way to play
   ...SEEDS.flatMap((seed, k) => PLAYS.map(([sizeName, input], j) => season('winters', sizeName, input, 'planner2', winter(seed), { shots: j === 0, mute: k === 0 && j === 0, reloadAt: [5, 0, 9][j], reloadResultAt: j === 1 ? 12 : 0, practice: true, again: (k + j) % 2 === 0, another: (k + j) % 2 === 1 }))),
   // the grades: the solver's best line (gold, a perfect season), the player who looks at today
@@ -945,6 +1241,9 @@ const PARTS = [
   season('grades', 'desktop-1280x720', 'keys', 'idle', FIRST_SEASON, { shots: true, practice: true, again: true, expect: [29, false, 'none'] }),
   season('grades', 'desktop-1280x720', 'mouse', 'undercut', FIRST_SEASON, { practice: true, expect: [48, false, 'none'] }),
   season('grades', 'phone-390x844', 'touch', 'idle', winter(SEEDS[0]), { shots: true, practice: true }),
+  ['menus', () => menus(browser, address, 'phone-390x844', 'touch', results)],
+  ['menus', () => menus(browser, address, 'desktop-1280x720', 'mouse', results)],
+  ['menus', () => menus(browser, address, 'desktop-1280x720', 'keys', results)],
   ['layout', () => layoutAt(browser, address, 'small-phone-360x640', results)],
   ['layout', () => layoutAt(browser, address, 'large-phone-430x932', results)],
   ['layout', () => layoutAt(browser, address, 'desktop-1920x1080', results)],
