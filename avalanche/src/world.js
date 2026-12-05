@@ -6,9 +6,11 @@
 import * as THREE from 'three';
 import { COLS, ROWS, STEEP, MOUNTAIN, RUN_KEYS } from '../../src/rules.js';
 import { surf, surfNormal, surfLift, noise2, smooth, vFromZ, uFromX, wallRib, TERRAIN_V } from './terrain.js';
-import { rng, mergeParts, place, box, strut, lerp, lambert, SUN } from './kit.js';
+import { rng, mergeParts, place, box, strut, lerp, lambert, SUN, AIR } from './kit.js';
 import { createSky } from './sky.js';
 import { createResort } from './resort.js';
+import { treeGeo, stumpGeo, pylonGeo, footingParts, chairGeo, stationParts, bullwheelGeo, polePart, signGeo } from './models.js';
+import { mergeSmooth } from './kit.js';
 
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const _p = V3();
@@ -37,97 +39,27 @@ const PISTE = {
 
 // The light round the clock; setTimeOfDay blends between these. 0 is first light,
 // 1 noon, 1.5 dusk, 2 the middle of the night and 3 first light again. `line` is the
-// height the sunlight has come down to (kit.js): at first light it touches only the
-// crest, by noon it fills the valley, at dusk it climbs away again. At night the
-// "sun" is the moon.
+// height the sunlight has come down to (shade.js): at first light it touches only the
+// crest, by noon it fills the valley, at dusk it climbs away again; `shade` is how much
+// of the sun still reaches the snow below that line (the glow of the lit sky), so trees
+// and towers throw long shadows there too. The sun goes round: low on the right at dawn,
+// high and to the side at noon so it rakes across the slope, low on the left at dusk.
+// At night the "sun" is the moon. `haze` is how thick the air is.
 const SKY_KEYS = [
-  { at: 0.0, el: 11, az: 42, sun: 0xff9068, sunI: 2.7, sky: 0xa9c0f6, ground: 0xc0b8de, hemiI: 2.05, top: 0x47579f, horizon: 0xffc4a8, line: 6.6, tilt: 0.16, glow: 1 },
-  { at: 0.3, el: 18, az: 36, sun: 0xffb088, sunI: 2.55, sky: 0xacc3f6, ground: 0xc9bfdc, hemiI: 1.9, top: 0x4c70c2, horizon: 0xffdac0, line: 3.2, tilt: 0.12, glow: 1 },
-  { at: 0.6, el: 30, az: 27, sun: 0xffdcbc, sunI: 2.45, sky: 0xb1c9f6, ground: 0xd3cedc, hemiI: 1.5, top: 0x4884d8, horizon: 0xe1ecff, line: -1.5, tilt: 0.06, glow: 0.9 },
-  { at: 1.0, el: 54, az: 14, sun: 0xfff6e6, sunI: 2.8, sky: 0x9fc6ff, ground: 0xdce8fb, hemiI: 0.98, top: 0x2472de, horizon: 0xc4dfff, line: -30, tilt: 0, glow: 0.8 },
-  { at: 1.5, el: 12, az: -62, sun: 0xff8a5a, sunI: 2.3, sky: 0x8e98e2, ground: 0xa594c6, hemiI: 1.5, top: 0x313f8c, horizon: 0xff9f7e, line: 3.0, tilt: -0.2, glow: 1.1 },
-  { at: 1.7, el: 5, az: -68, sun: 0xff6a50, sunI: 0.12, sky: 0x6470ba, ground: 0x4c5290, hemiI: 1.35, top: 0x161f52, horizon: 0x74558c, line: 14, tilt: -0.2, glow: 0.5 },
-  { at: 1.72, el: 30, az: -40, sun: 0x93a9ff, sunI: 0.1, sky: 0x5f6cb4, ground: 0x464c88, hemiI: 1.33, top: 0x141c4c, horizon: 0x5f4f88, line: -30, tilt: 0, glow: 0.4 },
-  { at: 1.9, el: 31, az: -36, sun: 0x93a9ff, sunI: 0.66, sky: 0x50609f, ground: 0x363d68, hemiI: 1.25, top: 0x0b1130, horizon: 0x283264, line: -30, tilt: 0, glow: 0.35 },
-  { at: 2.5, el: 34, az: -8, sun: 0x93a9ff, sunI: 0.66, sky: 0x50609f, ground: 0x363d68, hemiI: 1.25, top: 0x0b1130, horizon: 0x283264, line: -30, tilt: 0, glow: 0.35 },
-  { at: 2.72, el: 30, az: 0, sun: 0x93a9ff, sunI: 0.1, sky: 0x6f7cc6, ground: 0x6d6aa0, hemiI: 1.6, top: 0x1c2458, horizon: 0x8a6f9c, line: -30, tilt: 0, glow: 0.4 },
-  { at: 2.74, el: 9, az: 44, sun: 0xff8a70, sunI: 0.1, sky: 0x7380ca, ground: 0x736fa4, hemiI: 1.62, top: 0x1e275c, horizon: 0x94749e, line: 15, tilt: 0.16, glow: 0.5 },
-  { at: 3.0, el: 11, az: 42, sun: 0xff9068, sunI: 2.7, sky: 0xa9c0f6, ground: 0xc0b8de, hemiI: 2.05, top: 0x47579f, horizon: 0xffc4a8, line: 6.6, tilt: 0.16, glow: 1 },
+  { at: 0.0, el: 12, az: 38, sun: 0xff8f62, sunI: 4.4, sky: 0x9fb6f4, ground: 0xb9aedb, hemiI: 1.5, top: 0x3d4f9c, horizon: 0xffc0a2, line: 6.6, tilt: 0.16, shade: 0.1, glow: 1, haze: 1.25 },
+  { at: 0.3, el: 18, az: 44, sun: 0xffab80, sunI: 4.3, sky: 0xa3bcf5, ground: 0xc3b8dc, hemiI: 1.45, top: 0x4468bd, horizon: 0xffd6ba, line: 3.2, tilt: 0.12, shade: 0.14, glow: 1, haze: 1.15 },
+  { at: 0.6, el: 30, az: 56, sun: 0xffd9b6, sunI: 4.3, sky: 0xa3c0f6, ground: 0xcac6dc, hemiI: 1.3, top: 0x3f7cd4, horizon: 0xdde9ff, line: -1.5, tilt: 0.06, shade: 0.3, glow: 0.9, haze: 1.0 },
+  { at: 1.0, el: 47, az: 74, sun: 0xfff1d8, sunI: 4.9, sky: 0x9cc2ff, ground: 0xcfdcf6, hemiI: 1.22, top: 0x1c66d8, horizon: 0xbcdcff, line: -30, tilt: 0, shade: 1, glow: 0.8, haze: 0.85 },
+  { at: 1.5, el: 13, az: -62, sun: 0xff9460, sunI: 4.6, sky: 0x8aa0f2, ground: 0x7884c8, hemiI: 1.55, top: 0x26357f, horizon: 0xf7a08a, line: 2.6, tilt: -0.24, shade: 0.2, glow: 1.1, haze: 0.9 },
+  { at: 1.7, el: 5, az: -68, sun: 0xff6a50, sunI: 0.15, sky: 0x6470ba, ground: 0x4c5290, hemiI: 1.2, top: 0x161f52, horizon: 0x74558c, line: 14, tilt: -0.2, shade: 0.1, glow: 0.5, haze: 1.3 },
+  { at: 1.72, el: 30, az: -40, sun: 0x9db2ff, sunI: 0.15, sky: 0x5f6cb4, ground: 0x464c88, hemiI: 1.15, top: 0x141c4c, horizon: 0x5f4f88, line: -30, tilt: 0, shade: 1, glow: 0.4, haze: 1.2 },
+  { at: 1.9, el: 31, az: -36, sun: 0xa9bbff, sunI: 2.1, sky: 0x4a5a9c, ground: 0x2f3660, hemiI: 0.82, top: 0x0a102e, horizon: 0x263062, line: -30, tilt: 0, shade: 1, glow: 0.35, haze: 1.1 },
+  { at: 2.5, el: 34, az: -8, sun: 0xa9bbff, sunI: 2.1, sky: 0x4a5a9c, ground: 0x2f3660, hemiI: 0.82, top: 0x0a102e, horizon: 0x263062, line: -30, tilt: 0, shade: 1, glow: 0.35, haze: 1.1 },
+  { at: 2.72, el: 30, az: 0, sun: 0x9db2ff, sunI: 0.15, sky: 0x6f7cc6, ground: 0x6d6aa0, hemiI: 1.35, top: 0x1c2458, horizon: 0x8a6f9c, line: -30, tilt: 0, shade: 1, glow: 0.4, haze: 1.2 },
+  { at: 2.74, el: 10, az: 40, sun: 0xff8a70, sunI: 0.15, sky: 0x7380ca, ground: 0x736fa4, hemiI: 1.38, top: 0x1e275c, horizon: 0x94749e, line: 15, tilt: 0.16, shade: 0.1, glow: 0.5, haze: 1.25 },
+  { at: 3.0, el: 12, az: 38, sun: 0xff8f62, sunI: 4.4, sky: 0x9fb6f4, ground: 0xb9aedb, hemiI: 1.5, top: 0x3d4f9c, horizon: 0xffc0a2, line: 6.6, tilt: 0.16, shade: 0.1, glow: 1, haze: 1.25 },
 ];
 export const DAY = { dawn: 0, noon: 1, dusk: 1.5, night: 2.15, nextDawn: 3 };
-
-// the surface of a slab, by state: what the eye reads besides the colour
-function slabTextures() {
-  const make = (draw) => {
-    const c = document.createElement('canvas');
-    c.width = c.height = 128;
-    const g = c.getContext('2d');
-    g.fillStyle = '#ffffff';
-    g.fillRect(0, 0, 128, 128);
-    draw(g);
-    const tex = new THREE.CanvasTexture(c);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = 4;
-    return tex;
-  };
-  const r = rng(404);
-  // loaded: wind ripples across the slope
-  const loaded = make((g) => {
-    g.lineCap = 'round';
-    for (let y = 9; y < 128; y += 17) {
-      for (const [shade, off, width] of [['rgba(120,60,0,0.3)', 0, 3.2], ['rgba(255,255,255,0.5)', -3.5, 2.2]]) {
-        g.strokeStyle = shade;
-        g.lineWidth = width;
-        g.beginPath();
-        for (let x = -4; x <= 132; x += 8) {
-          const yy = y + off + Math.sin((x + y * 1.7) * 0.085) * 3.4;
-          if (x < 0) g.moveTo(x, yy); else g.lineTo(x, yy);
-        }
-        g.stroke();
-      }
-    }
-  });
-  // primed: broken into plates
-  const primed = make((g) => {
-    const pts = [];
-    for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) pts.push([i * 32 + 16 + (r() - 0.5) * 20, j * 32 + 16 + (r() - 0.5) * 20]);
-    const data = g.getImageData(0, 0, 128, 128);
-    for (let y = 0; y < 128; y++) {
-      for (let x = 0; x < 128; x++) {
-        let d1 = 1e9; let d2 = 1e9; let which = 0;
-        pts.forEach(([px, py], k) => {
-          // wrap, so the plates meet across the edges
-          const dx = Math.min(Math.abs(x - px), 128 - Math.abs(x - px));
-          const dy = Math.min(Math.abs(y - py), 128 - Math.abs(y - py));
-          const d = dx * dx + dy * dy;
-          if (d < d1) { d2 = d1; d1 = d; which = k; } else if (d < d2) d2 = d;
-        });
-        const edge = Math.sqrt(d2) - Math.sqrt(d1); // 0 on the line between two plates
-        const line = Math.min(1, edge / 3.4);
-        const tone = 0.86 + 0.14 * ((which * 37) % 7) / 6; // each plate a little its own
-        const v = Math.round(255 * (0.36 + 0.64 * line) * tone);
-        const k = (y * 128 + x) * 4;
-        data.data[k] = v; data.data[k + 1] = Math.round(v * 0.94); data.data[k + 2] = Math.round(v * 0.92);
-      }
-    }
-    g.putImageData(data, 0, 0);
-  });
-  // loaded snow in a thaw: wet, running
-  const wet = make((g) => {
-    g.lineCap = 'round';
-    for (let k = 0; k < 26; k++) {
-      const x = r() * 128;
-      const y = r() * 100;
-      const len = 18 + r() * 40;
-      g.strokeStyle = `rgba(110,40,0,${0.2 + r() * 0.25})`;
-      g.lineWidth = 2 + r() * 3;
-      g.beginPath(); g.moveTo(x, y); g.lineTo(x + (r() - 0.5) * 5, y + len); g.stroke();
-      g.fillStyle = 'rgba(255,255,255,0.55)';
-      g.beginPath(); g.arc(x, y + len, 2.2, 0, 6.3); g.fill();
-    }
-  });
-  return [null, loaded, primed, wet];
-}
 
 export function createWorld(scene) {
   const world = {};
@@ -136,16 +68,17 @@ export function createWorld(scene) {
   // ---- light and sky ----------------------------------------------------------
   const sun = new THREE.DirectionalLight(0xffffff, 3);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.radius = 2.2;
   const sc = sun.shadow.camera;
   sc.left = -14; sc.right = 14; sc.top = 14; sc.bottom = -14; sc.near = 5; sc.far = 90;
-  sun.shadow.bias = -0.0006;
-  sun.shadow.normalBias = 0.05;
-  sun.shadow.intensity = 0.8;
+  sun.shadow.bias = -0.0004;
+  sun.shadow.normalBias = 0.035;
+  sun.shadow.intensity = 0.86;
   scene.add(sun, sun.target);
   const hemi = new THREE.HemisphereLight(0xffffff, 0xffffff, 1);
   scene.add(hemi);
-  scene.fog = new THREE.Fog(0xffffff, 55, 200);
+  scene.fog = new THREE.Fog(0xffffff, 55, 200); // (switches the haze on in every material: shade.js draws it)
   const sky = createSky(scene);
   world.sky = sky;
   world.sun = sun;
@@ -192,143 +125,169 @@ export function createWorld(scene) {
       horizon.lerp(cA.setRGB(hz * 0.95, hz, hz * 1.08), g * 0.6);
     }
     scene.fog.color.copy(horizon);
-    scene.fog.near = lerp(55, 30, g);
-    scene.fog.far = lerp(200, 120, g);
+    // the air: its colour is the horizon's, a little bluer and darker so that far snow sinks into it,
+    // and towards the sun it takes the sun's colour
+    world.dark = smooth(1.5, 1.85, tod) * (1 - smooth(2.5, 3, tod));
+    AIR.fog.value.copy(horizon).lerp(cA.copy(top), 0.5).lerp(cA.copy(hemi.color), 0.25).multiplyScalar(lerp(0.9, 0.7, world.dark));
+    AIR.fogSun.value.copy(AIR.fog.value).lerp(cA.copy(sun.color), 0.55 * (1 - world.dark) * (1 - g)).multiplyScalar(1.15);
+    AIR.sunDir.value.copy(world.sunDir);
+    const hz = lerp(a.haze, b.haze, t);
+    AIR.haze.value.set(0.0075 * hz * (1 + 1.5 * g + 0.8 * AIR.wet.value), 0.085, -1.0, 0.94);
+    AIR.far.value = 0.00005 * hz * (1 + 2.5 * g);
+    AIR.glint.value = (1 - world.dark * 0.75) * (1 - 0.8 * g);
     SUN.line.value = lerp(a.line, b.line, t);
     SUN.tilt.value = lerp(a.tilt, b.tilt, t);
-    // how dark it is: 0 by day, 1 in the middle of the night
-    world.dark = smooth(1.5, 1.85, tod) * (1 - smooth(2.5, 3, tod));
+    SUN.shade.value = lerp(a.shade, b.shade, t);
     sky.setLight({ top, horizon, sunDir: world.sunDir, sunColor: world.sunColor, dark: world.dark, glow: lerp(a.glow, b.glow, t) * (1 - 0.7 * g) });
     if (world.onLight) world.onLight();
   };
 
   // ---- the terrain --------------------------------------------------------------
+  // One smooth sheet. What each point is (drifted snow, rock too steep to hold it, a groomed
+  // piste, a line of the patroller's grid) is decided per pixel by the snow shader (shade.js)
+  // from where the point is on the board and from three numbers worked out here per corner:
+  // how rocky, how deep in a hollow, how far into a gully.
   {
-    const us = [];
-    for (let u = -14; u <= COLS + 14 + 1e-6; u += 0.5) us.push(u);
-    const vs = [];
-    for (let v = TERRAIN_V.min; v <= TERRAIN_V.max + 1e-6; v += 0.5) vs.push(v);
-    const pos = [];
-    const col = [];
-    const snowA = new THREE.Color(0xf6f9fe);
-    const snowB = new THREE.Color(0xe4ecf9);
-    const snowBlue = new THREE.Color(0xd3e0f6); // in the gullies
-    const rockA = new THREE.Color(0x9a8f9c);
-    const rockB = new THREE.Color(0x6b647c);
-    const rockWarm = new THREE.Color(0x9a8478);
-    const a = V3(); const b = V3(); const c = V3(); const d = V3(); const nrm = V3();
-    const tri = (p, q, r, u, v) => {
-      nrm.subVectors(q, p).cross(_p.subVectors(r, p)).normalize();
-      const onBoard = u > -0.2 && u < COLS + 0.2 && v > -0.2 && v < ROWS + 1.5;
-      const x = (u - COLS / 2) * 2;
-      const rib = onBoard ? 0 : wallRib(x, v);
-      const n1 = noise2(u * 1.7, v * 1.3);
-      // rock shows where it is too steep for snow to lie: on the ribs of the walls and under the crest
-      // (snow lies in the gullies however steep they are)
-      const steep = nrm.y < 0.55 + (n1 - 0.5) * 0.2 && rib > 0.42 + (n1 - 0.5) * 0.3;
-      const rocky = !onBoard && (steep || nrm.y < 0.3 || (v < -0.3 && nrm.z < -0.1 && nrm.y < 0.8));
-      const t = noise2(u * 3.1 + 5, v * 2.7);
-      let colr;
-      if (rocky) {
-        // strata: the rock is banded with height
-        const band = 0.5 + 0.5 * Math.sin(((p.y + q.y + r.y) / 3) * 1.9 + n1 * 4);
-        colr = cA.copy(rockA).lerp(rockB, t * 0.75 + band * 0.25).lerp(rockWarm, 0.3 * band * (1 - t));
-        // snow clings to the ledges
-        if (nrm.y > 0.5 && t > 0.55) colr.lerp(snowB, 0.55);
-      } else {
-        colr = cA.copy(snowA).lerp(snowB, t * 0.8);
-        if (!onBoard) colr.lerp(snowBlue, (1 - rib) * 0.35);
+    const STEP = 0.25;
+    const U0 = -14;
+    const nu = Math.round((COLS + 28) / STEP) + 1;
+    const nv = Math.round((TERRAIN_V.max - TERRAIN_V.min) / STEP) + 1;
+    const pos = new Float32Array(nu * nv * 3);
+    const board = new Float32Array(nu * nv * 2);
+    const look = new Float32Array(nu * nv * 3);
+    const h = new Float32Array(nu * nv);
+    for (let j = 0; j < nv; j++) {
+      for (let i = 0; i < nu; i++) {
+        const k = j * nu + i;
+        const u = U0 + i * STEP;
+        const v = TERRAIN_V.min + j * STEP;
+        surf(u, v, _p);
+        pos[k * 3] = _p.x; pos[k * 3 + 1] = _p.y; pos[k * 3 + 2] = _p.z;
+        board[k * 2] = u; board[k * 2 + 1] = v;
+        h[k] = _p.y;
       }
-      for (const k of [p, q, r]) { pos.push(k.x, k.y, k.z); col.push(colr.r, colr.g, colr.b); }
-    };
-    for (let j = 0; j < vs.length - 1; j++) {
-      for (let i = 0; i < us.length - 1; i++) {
-        surf(us[i], vs[j], a); surf(us[i + 1], vs[j], b); surf(us[i], vs[j + 1], c); surf(us[i + 1], vs[j + 1], d);
-        const um = (us[i] + us[i + 1]) / 2;
-        const vm = (vs[j] + vs[j + 1]) / 2;
-        if ((i + j) % 2) { tri(a, c, b, um, vm); tri(b, c, d, um, vm); } else { tri(a, c, d, um, vm); tri(a, d, b, um, vm); }
+    }
+    const index = [];
+    for (let j = 0; j < nv - 1; j++) {
+      for (let i = 0; i < nu - 1; i++) {
+        const a = j * nu + i; const b = a + 1; const c = a + nu; const d = c + 1;
+        if ((i + j) % 2) index.push(a, c, b, b, c, d); else index.push(a, c, d, a, d, b);
       }
     }
     const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setIndex(index);
     geo.computeVertexNormals();
-    const mesh = new THREE.Mesh(geo, lambert({ vertexColors: true }));
+    const nrm = geo.getAttribute('normal');
+    const at = (i, j) => h[Math.min(nv - 1, Math.max(0, j)) * nu + Math.min(nu - 1, Math.max(0, i))];
+    for (let j = 0; j < nv; j++) {
+      for (let i = 0; i < nu; i++) {
+        const k = j * nu + i;
+        const u = board[k * 2];
+        const v = board[k * 2 + 1];
+        const x = (u - COLS / 2) * 2;
+        const ny = nrm.getY(k);
+        const nz = nrm.getZ(k);
+        const outU = u < 0 ? -u : u > COLS ? u - COLS : 0;
+        const off = Math.max(smooth(0.05, 0.6, outU), smooth(-0.05, -0.5, v));
+        const rib = wallRib(x, v);
+        // rock shows where it is too steep for snow to lie: on the ribs of the walls and under the
+        // crest (snow lies in the gullies however steep they are)
+        let rock = Math.max(smooth(0.66, 0.46, ny) * smooth(0.3, 0.6, rib), smooth(0.45, 0.22, ny));
+        if (v < -0.3 && nz < -0.1) rock = Math.max(rock, smooth(0.86, 0.7, ny));
+        look[k * 3] = rock * off;
+        // a hollow: lower than the ground round it
+        let round = 0;
+        for (const [di, dj] of [[4, 0], [-4, 0], [0, 4], [0, -4], [3, 3], [-3, 3], [3, -3], [-3, -3]]) round += at(i + di, j + dj);
+        const hollow = Math.max(0, Math.min(1, (round / 8 - h[k]) * 1.5));
+        look[k * 3 + 1] = 1 - hollow;
+        look[k * 3 + 2] = (1 - rib) * smooth(0.2, 1.2, outU);
+      }
+    }
+    geo.setAttribute('board', new THREE.BufferAttribute(board, 2));
+    geo.setAttribute('look', new THREE.BufferAttribute(look, 3));
+    const mesh = new THREE.Mesh(geo, lambert({ color: 0xffffff }, 'terrain'));
     mesh.receiveShadow = true;
     mesh.castShadow = true;
     scene.add(mesh);
+    world.terrain = mesh;
   }
 
   // ---- the snow slabs on the twenty start cells ----------------------------------
+  // Each is a pillow of wind-packed snow with a rounded lip, drawn by the snow shader in its
+  // state's colour and surface: rippled when loaded, plates and cracks when primed, wet in a thaw.
   const slabs = [];
-  const SLAB_N = 3; // quads per side
-  const slabTex = slabTextures();
+  const SLAB_N = 8; // quads per side
   for (let i = 0; i < STEEP * COLS; i++) {
     const c = i % COLS;
     const r = Math.floor(i / COLS);
     const base = [];
     const normal = [];
     const factor = [];
-    const uv = [];
-    const tint = [];
-    const grid = [];
+    const board = [];
+    const index = [];
+    const pushVert = (u, v, f) => {
+      surf(u, v, _p); surfNormal(u, v, _n);
+      base.push(_p.x, _p.y, _p.z); normal.push(_n.x, _n.y, _n.z); factor.push(f);
+      board.push(u, v);
+      return factor.length - 1;
+    };
+    const at = (a, b) => b * (SLAB_N + 1) + a;
     for (let b = 0; b <= SLAB_N; b++) {
       for (let a = 0; a <= SLAB_N; a++) {
-        const edge = a === 0 || b === 0 || a === SLAB_N || b === SLAB_N;
-        const u = c + 0.045 + (0.91 * a) / SLAB_N + (edge ? 0 : (random() - 0.5) * 0.12);
-        const v = r + 0.045 + (0.91 * b) / SLAB_N + (edge ? 0 : (random() - 0.5) * 0.12);
-        grid.push({ u, v, f: edge ? 0.62 : 0.85 + random() * 0.4, edge });
+        const fu = a / SLAB_N;
+        const fv = b / SLAB_N;
+        const u = c + 0.045 + 0.91 * fu;
+        const v = r + 0.045 + 0.91 * fv;
+        const d = Math.min(fu, 1 - fu, fv, 1 - fv);
+        const t = Math.min(1, d / 0.22);
+        // the lip rises round, then the top lies in soft pillows, deeper towards the foot of the cell
+        const f = d === 0 ? 0.34 : (0.34 + 0.66 * Math.sqrt(1 - (1 - t) * (1 - t))) * (0.84 + 0.36 * noise2(u * 2.7 + i * 3.1, v * 2.7) + 0.1 * (fv - 0.5));
+        pushVert(u, v, f);
       }
     }
-    // `shade`: 1 the slab's own colour, more than 1 paler (its rounded edge, like the lip of a
-    // drift), less than 1 the dark foot of its side
-    const pushVert = (g, f, shade) => {
-      surf(g.u, g.v, _p); surfNormal(g.u, g.v, _n);
-      base.push(_p.x, _p.y, _p.z); normal.push(_n.x, _n.y, _n.z); factor.push(f);
-      uv.push(g.u - c, g.v - r);
-      if (shade > 1) tint.push(1.02, 1.12, 1.5); else tint.push(shade, shade, shade * 1.06);
-    };
-    const at = (a, b) => grid[b * (SLAB_N + 1) + a];
     for (let b = 0; b < SLAB_N; b++) {
       for (let a = 0; a < SLAB_N; a++) {
         const p00 = at(a, b); const p10 = at(a + 1, b); const p01 = at(a, b + 1); const p11 = at(a + 1, b + 1);
-        const quad = (a + b) % 2 ? [p00, p01, p10, p10, p01, p11] : [p00, p01, p11, p00, p11, p10];
-        for (const g of quad) pushVert(g, g.f, g.edge ? 1.2 : 1);
+        if ((a + b) % 2) index.push(p00, p01, p10, p10, p01, p11); else index.push(p00, p01, p11, p00, p11, p10);
       }
     }
-    // the skirt down to the slope
+    // the skirt down into the slope
     const ring = [];
-    for (let a = 0; a < SLAB_N; a++) ring.push([at(a, 0), at(a + 1, 0)]);
-    for (let b = 0; b < SLAB_N; b++) ring.push([at(SLAB_N, b), at(SLAB_N, b + 1)]);
-    for (let a = SLAB_N; a > 0; a--) ring.push([at(a, SLAB_N), at(a - 1, SLAB_N)]);
-    for (let b = SLAB_N; b > 0; b--) ring.push([at(0, b), at(0, b - 1)]);
-    for (const [p, q] of ring) {
-      pushVert(p, p.f, 1.2); pushVert(q, q.f, 1.2); pushVert(p, -0.12, 0.72);
-      pushVert(q, q.f, 1.2); pushVert(q, -0.12, 0.72); pushVert(p, -0.12, 0.72);
+    for (let a = 0; a < SLAB_N; a++) ring.push(at(a, 0));
+    for (let b = 0; b < SLAB_N; b++) ring.push(at(SLAB_N, b));
+    for (let a = SLAB_N; a > 0; a--) ring.push(at(a, SLAB_N));
+    for (let b = SLAB_N; b > 0; b--) ring.push(at(0, b));
+    const foot = ring.map((k) => pushVert(board[k * 2] + (board[k * 2] - c - 0.5) * 0.03, board[k * 2 + 1] + (board[k * 2 + 1] - r - 0.5) * 0.03, -0.12));
+    for (let k = 0; k < ring.length; k++) {
+      const n = (k + 1) % ring.length;
+      index.push(ring[k], ring[n], foot[k], ring[n], foot[n], foot[k]);
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(base.length), 3));
-    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    geo.setAttribute('color', new THREE.Float32BufferAttribute(tint, 3));
-    const mat = lambert({ color: 0xffffff, vertexColors: true, map: slabTex[1] });
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(base.length), 3));
+    geo.setAttribute('board', new THREE.Float32BufferAttribute(board, 2));
+    geo.setIndex(index);
+    const look = { value: new THREE.Vector4(0, 0, 0, 0) }; // how broken, how wet, the glow in its cracks
+    const mat = lambert({ color: 0xffffff }, 'slab', { pkSlab: look });
     const mesh = new THREE.Mesh(geo, mat);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     mesh.visible = false;
     scene.add(mesh);
 
-    // a crack across a primed slab
+    // the fracture line across a primed slab
     const crackPts = [];
     const cr = rng(100 + i);
-    const steps = 7;
-    for (let k = 0; k <= steps; k++) crackPts.push({ u: c + 0.1 + (0.8 * k) / steps, v: r + 0.3 + (cr() - 0.5) * 0.16 + (k % 2 ? 0.05 : -0.05) });
+    const steps = 9;
+    for (let k = 0; k <= steps; k++) crackPts.push({ u: c + 0.09 + (0.82 * k) / steps, v: r + 0.3 + (cr() - 0.5) * 0.16 + (k % 2 ? 0.045 : -0.045) });
     const crackGeo = new THREE.BufferGeometry();
     crackGeo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(steps * 18), 3));
-    const crack = new THREE.Mesh(crackGeo, new THREE.MeshBasicMaterial({ color: 0x4a0f08 }));
+    const crack = new THREE.Mesh(crackGeo, new THREE.MeshBasicMaterial({ color: 0x35090a }));
     crack.visible = false;
     scene.add(crack);
 
-    slabs.push({ i, c, r, base, normal, factor, mesh, mat, crack, crackPts, state: 0, thick: 0, gape: 0.03, lit: 0 });
+    slabs.push({ i, c, r, base, normal, factor, mesh, mat, look, crack, crackPts, state: 0, thick: 0, gape: 0.03, lit: 0 });
   }
   function shapeSlab(s) {
     const pos = s.mesh.geometry.getAttribute('position');
@@ -343,9 +302,13 @@ export function createWorld(scene) {
     pos.needsUpdate = true;
     s.mesh.geometry.computeVertexNormals();
     s.mesh.geometry.computeBoundingSphere();
-    // the crack: a thin dark strip lying on the slab
+    shapeCrack(s);
+  }
+  // the crack: a thin dark strip lying on the slab
+  const _ca = V3(); const _cb = V3(); const _cc = V3(); const _cd = V3();
+  function shapeCrack(s) {
+    const a = _ca; const b = _cb; const c2 = _cc; const d = _cd;
     const cp = s.crack.geometry.getAttribute('position');
-    const a = V3(); const b = V3(); const c2 = V3(); const d = V3();
     let o = 0;
     for (let k = 0; k < s.crackPts.length - 1; k++) {
       const p = s.crackPts[k];
@@ -362,9 +325,8 @@ export function createWorld(scene) {
   // In a thaw the loaded snow will let go at noon too: it cracks and breathes like the red.
   world.thaw = false;
   const lookOf = (state) => (world.thaw && state === 1 ? THAW_LOOK : SNOW_LOOK[state]);
-  const surfaceOf = (state) => (world.thaw && state === 1 ? slabTex[3] : slabTex[state] || slabTex[1]);
   const goesAtNoon = (state) => state === 2 || (world.thaw && state === 1);
-  world.setThaw = (on) => { world.thaw = Boolean(on); };
+  world.setThaw = (on) => { world.thaw = Boolean(on); AIR.wet.value = world.thaw ? 1 : 0; world.gloomShown = -1; };
   world.setSnow = (snow) => {
     for (const s of slabs) {
       const state = snow[s.i];
@@ -375,7 +337,7 @@ export function createWorld(scene) {
       s.crack.visible = goesAtNoon(state);
       s.mat.color.set(lookOf(state).color);
       s.mat.emissive.set(lookOf(state).glow);
-      s.mat.map = surfaceOf(state);
+      s.look.value.set(state === 2 ? 1 : 0, world.thaw && state === 1 ? 1 : 0, goesAtNoon(state) ? 1 : 0, 0);
       s.lit = 0;
       if (state > 0) shapeSlab(s);
     }
@@ -393,103 +355,40 @@ export function createWorld(scene) {
     // fresh snow on a bare slope takes its colour as it deepens
     s.mat.color.set(A.color).lerp(cB.set(B.color), from === 0 ? Math.min(1, k * 2.5) : k);
     s.mat.emissive.set(A.glow).lerp(cB.set(B.glow), k);
-    s.mat.map = surfaceOf(s.state || to);
+    s.look.value.set(to === 2 ? (from === 2 ? 1 : smooth(0.25, 0.95, k)) : 0, world.thaw && to === 1 ? k : 0, to === 2 ? k : 0, 0);
     s.lit = 0;
     if (s.mesh.visible) shapeSlab(s);
   };
   world.hideSlab = (i) => { slabs[i].mesh.visible = false; slabs[i].crack.visible = false; slabs[i].state = 0; };
   // the fracture opening across the primed band just before it lets go
   world.gapeCracks = (amount) => {
-    for (const s of slabs) if (goesAtNoon(s.state) && s.crack.visible) { s.gape = 0.03 + amount * 0.09; shapeSlab(s); }
+    for (const s of slabs) if (goesAtNoon(s.state) && s.crack.visible) { s.gape = 0.03 + amount * 0.09; shapeCrack(s); } // (only the crack moves: the slab under it keeps its shape)
   };
   world.highlight = (set) => { for (const s of slabs) s.lit = set && set.has(s.i) ? 1 : 0; };
-
-  // ---- the grid on the apron: faint, like tracks in the snow -------------------------------
-  {
-    const pts = [];
-    const seg = (u0, v0, u1, v1) => {
-      const n = 4;
-      for (let k = 0; k < n; k++) {
-        surfLift(lerp(u0, u1, k / n), lerp(v0, v1, k / n), 0.04, _p); pts.push(_p.x, _p.y, _p.z);
-        surfLift(lerp(u0, u1, (k + 1) / n), lerp(v0, v1, (k + 1) / n), 0.04, _p); pts.push(_p.x, _p.y, _p.z);
-      }
-    };
-    for (let r = STEEP; r <= ROWS; r++) for (let c = 0; c < COLS; c++) seg(c, r, c + 1, r);
-    for (let c = 0; c <= COLS; c++) for (let r = STEEP; r < ROWS; r++) seg(c, r, c, r + 1);
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-    const lines = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0x6f86b0, transparent: true, opacity: 0.55 }));
-    scene.add(lines);
-    // and between the start cells, so a bare slope still shows its twenty cells
-    const pts2 = [];
-    const seg2 = (u0, v0, u1, v1) => {
-      const n = 4;
-      for (let k = 0; k < n; k++) {
-        surfLift(lerp(u0, u1, k / n), lerp(v0, v1, k / n), 0.03, _p); pts2.push(_p.x, _p.y, _p.z);
-        surfLift(lerp(u0, u1, (k + 1) / n), lerp(v0, v1, (k + 1) / n), 0.03, _p); pts2.push(_p.x, _p.y, _p.z);
-      }
-    };
-    for (let r = 0; r < STEEP; r++) for (let c = 0; c < COLS; c++) seg2(c, r, c + 1, r);
-    for (let c = 0; c <= COLS; c++) for (let r = 0; r < STEEP; r++) seg2(c, r, c, r + 1);
-    const geo2 = new THREE.BufferGeometry();
-    geo2.setAttribute('position', new THREE.Float32BufferAttribute(pts2, 3));
-    scene.add(new THREE.LineSegments(geo2, new THREE.LineBasicMaterial({ color: 0x8ea3c8, transparent: true, opacity: 0.32 })));
-  }
 
   // ---- the pistes --------------------------------------------------------------------
   world.runs = {};
   {
-    // groomed snow: corduroy down the fall line
-    const cord = document.createElement('canvas');
-    cord.width = 64; cord.height = 8;
-    const g = cord.getContext('2d');
-    g.fillStyle = '#ffffff'; g.fillRect(0, 0, 64, 8);
-    for (let x = 0; x < 64; x += 4) { g.fillStyle = '#cfdcf2'; g.fillRect(x, 0, 1.6, 8); g.fillStyle = '#eef3fb'; g.fillRect(x + 1.6, 0, 0.8, 8); }
-    const tex = new THREE.CanvasTexture(cord);
-    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = 4;
-    const pisteMat = lambert({ map: tex });
     const poles = [];
     for (const key of RUN_KEYS) {
       const cells = MOUNTAIN.runs[key];
       const c = cells[0] % COLS;
       const v0 = Math.floor(cells[0] / COLS);
       const v1 = ROWS + 2.6;
-      const pos = []; const uv = []; const edge = [];
-      const n = 16;
-      for (let k = 0; k < n; k++) {
-        const va = lerp(v0, v1, k / n);
-        const vb = lerp(v0, v1, (k + 1) / n);
-        const quad = (ua, ub, lift, into, uvs) => {
-          const a = surfLift(ua, va, lift, V3()); const b = surfLift(ub, va, lift, V3());
-          const c2 = surfLift(ua, vb, lift, V3()); const d = surfLift(ub, vb, lift, V3());
-          for (const t of [a, c2, b, b, c2, d]) into.push(t.x, t.y, t.z);
-          if (uvs) uvs.push(0, va, 3, va, 0, vb, 3, va, 0, vb, 3, vb);
-        };
-        quad(c + 0.1, c + 0.9, 0.035, pos, uv);
-        quad(c + 0.055, c + 0.115, 0.05, edge);
-        quad(c + 0.885, c + 0.945, 0.05, edge);
+      // (the groomed snow, its corduroy and the coloured line down each side are drawn into the
+      // terrain by the snow shader: it is told where each run lies)
+      {
+        const k = RUN_KEYS.indexOf(key);
+        AIR.runs.value[k].set(c, v0, v1, 0);
+        AIR.runTint.value[k].set(PISTE[key].color).lerp(cA.set(0xffffff), key === 'k' ? 0.12 : 0.1);
       }
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-      geo.computeVertexNormals();
-      const mesh = new THREE.Mesh(geo, pisteMat);
-      mesh.receiveShadow = true;
-      scene.add(mesh);
-      const eg = new THREE.BufferGeometry();
-      eg.setAttribute('position', new THREE.Float32BufferAttribute(edge, 3));
-      eg.computeVertexNormals();
-      const edges = new THREE.Mesh(eg, lambert({ color: PISTE[key].color, emissive: PISTE[key].color, emissiveIntensity: 0.15 }));
-      scene.add(edges);
       // marker poles down both sides, in the run's colour with an orange top
       for (let k = 0; k <= 8; k++) {
         const v = lerp(v0 + 0.12, v1 - 0.3, k / 8);
         for (const u of [c + 0.085, c + 0.915]) {
+          if (key === 'b' && u < c + 0.5 && v > ROWS - 1.1 && v < ROWS + 0.1) continue; // the lodge stands at this edge of the Blue run
           const at = surf(u, v, V3());
-          poles.push({ geo: box(0.035, 0.42, 0.035), color: PISTE[key].color, matrix: place(at.x, at.y + 0.21, at.z) });
-          poles.push({ geo: box(0.05, 0.1, 0.05), color: 0xff7a1a, matrix: place(at.x, at.y + 0.44, at.z) });
+          poles.push(...polePart(at.x, at.y, at.z, PISTE[key].color));
         }
       }
 
@@ -497,73 +396,103 @@ export function createWorld(scene) {
       const signPos = surf(c + 0.5, v0 - 0.02, V3());
       const sign = new THREE.Group();
       sign.position.copy(signPos);
-      const pole = new THREE.Mesh(box(0.06, 0.9, 0.06), lambert({ color: 0x3a3f4a }));
-      pole.position.y = 0.45;
-      const plateGeo = key === 'g' ? new THREE.CylinderGeometry(0.3, 0.3, 0.06, 14) : box(0.5, 0.06, 0.5);
-      const plate = new THREE.Mesh(plateGeo, lambert({ color: PISTE[key].color, emissive: PISTE[key].color, emissiveIntensity: 0.25 }));
-      plate.position.y = 1.05;
-      plate.rotation.x = Math.PI / 2;
-      if (key === 'k') plate.rotation.y = Math.PI / 4;
-      const rim = new THREE.Mesh(key === 'g' ? new THREE.CylinderGeometry(0.36, 0.36, 0.04, 14) : box(0.6, 0.04, 0.6), lambert({ color: 0xffffff }));
-      rim.position.set(0, 1.05, -0.02);
-      rim.rotation.copy(plate.rotation);
+      const board = new THREE.Mesh(signGeo(key, PISTE[key].color), lambert({ vertexColors: true, emissive: PISTE[key].color, emissiveIntensity: 0.12 }));
       const cross = new THREE.Group();
       for (const a of [1, -1]) {
-        const bar = new THREE.Mesh(box(0.95, 0.13, 0.05), new THREE.MeshBasicMaterial({ color: 0xe02a1c }));
+        const bar = new THREE.Mesh(box(0.95, 0.13, 0.05), lambert({ color: 0xe02a1c, emissive: 0xe02a1c, emissiveIntensity: 0.55 }));
         bar.rotation.z = (a * Math.PI) / 4;
         cross.add(bar);
       }
       cross.position.set(0, 1.05, 0.08);
       cross.visible = false;
-      sign.add(pole, rim, plate, cross);
+      sign.add(board, cross);
       sign.traverse((o) => { if (o.isMesh) o.castShadow = true; });
       scene.add(sign);
       world.runs[key] = { sign, cross, cells, colour: PISTE[key].color, c, v0, v1 };
     }
-    const poleMesh = new THREE.Mesh(mergeParts(poles), lambert({ vertexColors: true }));
+    const poleMesh = new THREE.Mesh(mergeSmooth(poles), lambert({ vertexColors: true }));
+    poleMesh.castShadow = true;
     scene.add(poleMesh);
   }
   world.setRunClosed = (key, closed) => { world.runs[key].cross.visible = closed; };
+  // What skis carve into a groomed run through the day: pairs of thin lines in long turns,
+  // drawn once; the shader shows as much of them as the day has had skiers (the snowcat
+  // grooms them out at night).
+  {
+    const W = 512; const H = 1024;
+    const cv = document.createElement('canvas');
+    cv.width = W; cv.height = H;
+    const g = cv.getContext('2d');
+    g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
+    g.lineCap = 'round';
+    const tr = rng(77);
+    const X = (u) => (u / COLS) * W;
+    const Y = (v) => ((v - 3.6) / 6.4) * H;
+    for (const key of RUN_KEYS) {
+      const run = world.runs[key];
+      for (let k = 0; k < 11; k++) {
+        const off = (tr() - 0.5) * 0.3;
+        const amp = 0.1 + tr() * 0.17;
+        const len = 0.8 + tr() * 0.9;
+        const ph = tr() * 6.3;
+        const gap = 0.012 + tr() * 0.006;
+        g.strokeStyle = `rgba(255,255,255,${0.45 + tr() * 0.4})`;
+        g.lineWidth = 1.5;
+        for (const side of [-1, 1]) {
+          g.beginPath();
+          for (let v = run.v0 + 0.1; v <= run.v1; v += 0.03) {
+            const fade = Math.min(1, (v - run.v0) * 2);
+            const x = run.c + 0.5 + off + side * gap + Math.sin(v * (6.283 / len) + ph) * amp * fade;
+            const xc = Math.min(run.c + 0.84, Math.max(run.c + 0.16, x));
+            if (v === run.v0 + 0.1) g.moveTo(X(xc), Y(v)); else g.lineTo(X(xc), Y(v));
+          }
+          g.stroke();
+        }
+      }
+    }
+    const tex = new THREE.CanvasTexture(cv);
+    tex.flipY = false;
+    tex.anisotropy = 4;
+    AIR.tracks.value = tex;
+  }
+  const carved = { g: 0, b: 0, k: 0 };
+  const carving = { g: 0, b: 0, k: 0 };
+  world.setTracks = (keys, at = null) => { for (const key of RUN_KEYS) { carving[key] = keys.includes(key) ? 1 : 0; if (at !== null) carved[key] = at * carving[key]; } };
 
   // ---- the forest ----------------------------------------------------------------------
   // The Bannwald, the protection forest above the lodge: every tree can shake and fall.
   // Round the cirque and down in the valley stand trees that are only scenery.
-  const treeGeo = (() => {
-    const tier = (r, h, y, color) => ({ geo: new THREE.ConeGeometry(r, h, 6, 1), matrix: place(0, y + h / 2, 0), color });
-    return mergeParts([
-      { geo: new THREE.CylinderGeometry(0.045, 0.07, 0.36, 5), matrix: place(0, 0.18, 0), color: 0x5b4336 },
-      tier(0.36, 0.58, 0.24, 0x1f4a36),
-      tier(0.36 * 0.8, 0.26, 0.56, 0xe6f1f2), // snow lying on each tier of branches
-      tier(0.28, 0.52, 0.56, 0x275a40),
-      tier(0.28 * 0.8, 0.24, 0.84, 0xeef6f6),
-      tier(0.19, 0.46, 0.86, 0x2f6b4a),
-      tier(0.19 * 0.85, 0.3, 1.04, 0xf6fbfb),
-    ]);
-  })();
   const trees = [];
   {
     const tr = rng(33);
+    const tk = rng(34);
     for (let i = STEEP * COLS; i < ROWS * COLS; i++) {
       if (MOUNTAIN.feat[i] !== 'T') continue;
       const c = i % COLS;
       const r = Math.floor(i / COLS);
       for (let b = 0; b < 4; b++) {
         for (let a = 0; a < 4; a++) {
-          if (tr() < 0.1) continue;
+          if (tr() < 0.22) continue;
           const u = c + 0.16 + a * 0.225 + (tr() - 0.5) * 0.14 + (b % 2 ? 0.07 : -0.03);
           const v = r + 0.16 + b * 0.225 + (tr() - 0.5) * 0.14;
-          trees.push({ cell: i, u, v, pos: surf(u, v, V3()), h: 0.8 + tr() * 0.6, turn: tr() * 6, shake: 0, phase: tr() * 6, fall: 0, fallDir: (tr() - 0.5) * 0.9, shade: 0.82 + tr() * 0.3 });
+          trees.push({ cell: i, u, v, pos: surf(u, v, V3()), h: 0.8 + tr() * 0.6, turn: tr() * 6, shake: 0, phase: tr() * 6, fall: 0, fallDir: (tr() - 0.5) * 0.9, shade: 0.82 + tr() * 0.3, kind: tk() < 0.3 ? 1 : 0, wide: 0.82 + tk() * 0.3 });
         }
       }
     }
-    const mesh = new THREE.InstancedMesh(treeGeo, lambert({ vertexColors: true }), trees.length);
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    mesh.frustumCulled = false;
-    scene.add(mesh);
-    trees.forEach((tree, k) => mesh.setColorAt(k, cA.setRGB(tree.shade, tree.shade, tree.shade)));
+    // two kinds stand mixed: full young spruces, and older ones with a bare foot to the trunk
+    const stands = [0, 1].map((kind) => {
+      const of = trees.filter((t) => t.kind === kind);
+      const mesh = new THREE.InstancedMesh(treeGeo(kind), lambert({ vertexColors: true }), Math.max(1, of.length));
+      mesh.count = of.length;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      mesh.frustumCulled = false;
+      scene.add(mesh);
+      of.forEach((tree, k) => { tree.mesh = mesh; tree.slot = k; mesh.setColorAt(k, cA.setRGB(tree.shade, tree.shade, tree.shade)); });
+      return mesh;
+    });
     // the stump each one leaves when it is broken off
-    const stumps = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.06, 0.08, 0.16, 5), lambert({ color: 0x6b4c3a }), trees.length);
+    const stumps = new THREE.InstancedMesh(stumpGeo(), lambert({ vertexColors: true }), trees.length);
     trees.forEach((tree, k) => { _m.compose(_p.copy(tree.pos).setY(tree.pos.y + 0.06), _q.identity(), _s.setScalar(tree.h)); stumps.setMatrixAt(k, _m); });
     stumps.frustumCulled = false;
     scene.add(stumps);
@@ -580,14 +509,14 @@ export function createWorld(scene) {
         const down = tree.fall * tree.fall * 1.45;
         e.set(down + wob, tree.turn, tree.fallDir * tree.fall + wob * 0.6, 'ZXY');
         _q.setFromEuler(e);
-        _s.set(tree.h, tree.h, tree.h);
+        _s.set(tree.h * tree.wide, tree.h, tree.h * tree.wide);
         // a broken tree lies a little down the slope from its stump
         _p.copy(tree.pos);
         if (tree.fall > 0) { _p.z += 0.12 * tree.fall; _p.y += 0.05 * tree.fall; }
         _m.compose(_p, _q, _s);
-        mesh.setMatrixAt(k, _m);
+        tree.mesh.setMatrixAt(tree.slot, _m);
       });
-      mesh.instanceMatrix.needsUpdate = true;
+      for (const mesh of stands) mesh.instanceMatrix.needsUpdate = true;
     };
     world.treesDirty = true;
     world.shakeTrees = (cell, amount) => { for (const t of trees) if (t.cell === cell) t.shake = Math.max(t.shake, amount); };
@@ -615,14 +544,8 @@ export function createWorld(scene) {
       if (Math.abs(u - lineU) < 0.5 && v < ROWS + 0.9) continue;
       spots.push({ pos: surf(u, v, V3()), h: 0.75 + sr() * 0.85, turn: sr() * 6, shade: 0.78 + sr() * 0.34 });
     }
-    // (a lighter tree than the forest's: no trunk, no undersides; there are hundreds of them)
-    const tierLite = (r, h, y, color) => ({ geo: new THREE.ConeGeometry(r, h, 5, 1, true), matrix: place(0, y + h / 2, 0), color });
-    const liteGeo = mergeParts([
-      tierLite(0.36, 0.62, 0.1, 0x1f4a36),
-      tierLite(0.3, 0.3, 0.46, 0xe6f1f2),
-      tierLite(0.25, 0.6, 0.6, 0x2a6044),
-      tierLite(0.18, 0.36, 0.92, 0xf2f9f9),
-    ]);
+    // (a lighter tree than the forest's: three whorls of boughs; there are hundreds of them)
+    const liteGeo = treeGeo(2);
     const woods = new THREE.InstancedMesh(liteGeo, lambert({ vertexColors: true }), spots.length);
     spots.forEach((sp, k) => {
       _q.setFromAxisAngle(UP, sp.turn);
@@ -669,9 +592,6 @@ export function createWorld(scene) {
     const tu = (ti % COLS) + 0.5;
     const tv = Math.floor(ti / COLS) + 0.5;
     const TOWER_H = 2.5;
-    const steel = 0x56606e;
-    const dark = 0x2c323c;
-    const yellow = 0xf5c518;
     const towerBase = surf(tu, tv, V3());
     // the line runs straight (in plan) from the valley station, over the tower, up the west wall
     const baseAt = surf(3.1, 7.75, V3());
@@ -681,66 +601,45 @@ export function createWorld(scene) {
     const topAt = along(-8.3);
     const side = V3().crossVectors(UP, lineDir).normalize();
     const lineYaw = Math.atan2(side.z, -side.x); // turns a crossarm along `side`
-    const ARM = 0.34;
+    const ARM = 0.42; // each cable's distance from the middle of the line
+    const SEAT = -0.76; // a chair's seat hangs this far under the cable
+    const WHEEL_Y = 1.42;
 
-    // a lattice pylon: four legs leaning in, braced, with a crossarm and its sheaves
+    // a lattice pylon: four legs leaning in, braced, a ladder, a crossarm and its sheave trains (models.js)
     const pylon = (h, foot, head) => {
-      const parts = [{ geo: box(foot * 2 + 0.22, 0.22, foot * 2 + 0.22), matrix: place(0, 0.05, 0), color: 0xa7adb8 }];
-      const corner = (k, y) => { const w = lerp(foot, head, y / h); return V3(k % 2 ? w : -w, y, k < 2 ? w : -w); };
-      const levels = 4;
-      for (let k = 0; k < 4; k++) {
-        parts.push(strut(corner(k, 0.1), corner(k, h), 0.055, steel));
-        const next = [1, 3, 0, 2][k]; // the corner round the tower from this one
-        for (let l = 0; l < levels; l++) {
-          const y0 = 0.1 + ((h - 0.1) * l) / levels;
-          const y1 = 0.1 + ((h - 0.1) * (l + 1)) / levels;
-          parts.push(strut(corner(k, y0), corner(next, y1), 0.032, steel));
-          parts.push(strut(corner(k, y1), corner(next, y1), 0.032, dark));
-        }
-      }
-      parts.push({ geo: box(0.2, 0.24, 0.2), matrix: place(0, h * 0.62, 0, 0, Math.PI / 4), color: yellow }); // its number plate
-      parts.push({ geo: box(ARM * 2 + 0.34, 0.1, 0.14), matrix: place(0, h, 0, 0, lineYaw), color: steel });
-      for (const sgn of [-1, 1]) {
-        parts.push({ geo: box(0.12, 0.08, 0.66), matrix: place(sgn * side.x * ARM, h - 0.05, sgn * side.z * ARM, 0, lineYaw), color: dark });
-        for (const along2 of [-0.24, 0, 0.24]) parts.push({ geo: new THREE.CylinderGeometry(0.07, 0.07, 0.05, 8), matrix: place(sgn * side.x * ARM + lineDir.x * along2, h - 0.02, sgn * side.z * ARM + lineDir.z * along2, Math.PI / 2, lineYaw, 0), color: yellow });
-      }
-      const m = new THREE.Mesh(mergeParts(parts), lambert({ vertexColors: true }));
+      const m = new THREE.Mesh(pylonGeo(h, foot, head, ARM), lambert({ vertexColors: true }));
+      m.rotation.y = lineYaw;
       m.castShadow = true; m.receiveShadow = true;
       return m;
     };
 
     const tower = new THREE.Group();
     tower.position.copy(towerBase);
-    tower.add(pylon(TOWER_H, 0.27, 0.09));
+    tower.add(pylon(TOWER_H, 0.26, 0.085));
     scene.add(tower);
-    const tower2 = pylon(2.1, 0.22, 0.08);
+    const tower2 = pylon(2.1, 0.22, 0.075);
     tower2.position.copy(tower2At);
     scene.add(tower2);
+    // their footings stay where they are when a tower goes over
+    {
+      const feet = [];
+      for (const [at, foot] of [[towerBase, 0.26], [tower2At, 0.22]]) for (const part of footingParts(foot)) feet.push({ ...part, matrix: place(at.x, at.y, at.z, 0, lineYaw, 0) });
+      const footings = new THREE.Mesh(mergeSmooth(feet), lambert({ vertexColors: true }));
+      footings.receiveShadow = true;
+      scene.add(footings);
+    }
 
+    // a station: an arched roof over the bullwheel, the drive, the attendant's cabin (models.js)
+    const wheelGeo = bullwheelGeo(ARM);
+    const wheelMat = lambert({ vertexColors: true });
     const station = (at, big) => {
-      const w = big ? 1.4 : 1.05;
-      const d = big ? 1.1 : 0.85;
-      const parts = [
-        { geo: box(w, 0.62, d), matrix: place(0, 0.3, 0), color: 0x77808e },
-        { geo: box(w * 0.96, 0.2, d * 0.96), matrix: place(0, 0.7, 0), color: 0x8a5a3c }, // a timber band under the eaves
-        { geo: box(w + 0.2, 0.1, d + 0.2), matrix: place(0, 0.84, 0), color: 0x5a3a2a },
-        { geo: box(w + 0.24, 0.12, d + 0.24), matrix: place(0, 0.94, 0), color: 0xf7faff }, // snow on the roof
-        { geo: box(0.5, 0.12, 0.06), matrix: place(0, 0.45, d / 2 + 0.02), color: yellow },
-        { geo: box(0.3, 0.44, 0.05), matrix: place(-w * 0.28, 0.24, d / 2 + 0.01), color: 0x33384a }, // the door
-        { geo: box(0.1, 0.5, 0.1), matrix: place(0, 1.2, 0), color: dark }, // the bullwheel's shaft
-      ];
-      const m = new THREE.Mesh(mergeParts(parts), lambert({ vertexColors: true }));
+      const m = new THREE.Mesh(mergeSmooth(stationParts(big, WHEEL_Y, ARM)), lambert({ vertexColors: true }));
       m.position.copy(at); m.rotation.y = lineYaw; m.castShadow = true; m.receiveShadow = true;
       scene.add(m);
-      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(ARM, ARM, 0.07, 12), lambert({ color: yellow, flatShading: true }));
-      wheel.position.copy(at).add(_p.set(0, 1.42, 0));
+      const wheel = new THREE.Mesh(wheelGeo, wheelMat);
+      wheel.position.copy(at).add(_p.set(0, WHEEL_Y, 0));
       wheel.castShadow = true;
       scene.add(wheel);
-      for (const turn of [0, Math.PI / 2]) {
-        const spoke = new THREE.Mesh(box(ARM * 2, 0.09, 0.08), lambert({ color: dark }));
-        spoke.rotation.y = turn;
-        wheel.add(spoke);
-      }
       return wheel;
     };
     const wheelA = station(baseAt, true);
@@ -757,27 +656,19 @@ export function createWorld(scene) {
     const towerTopRest = nodes[1].clone();
     const SPAN_SEGS = 6;
     const spans = nodes.length - 1;
-    const cableMesh = new THREE.InstancedMesh(box(1, 1, 1), lambert({ color: 0x20242b }), spans * SPAN_SEGS * 2);
+    const cableMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.5, 0.5, 1, 6, 1, true), lambert({ color: 0x20242b }), spans * SPAN_SEGS * 2);
     cableMesh.castShadow = true;
     cableMesh.frustumCulled = false;
     scene.add(cableMesh);
 
     const N_CHAIRS = 9;
-    const chairGeo = mergeParts([
-      { geo: box(0.035, 0.62, 0.035), matrix: place(0, -0.31, 0), color: dark },
-      { geo: box(0.46, 0.05, 0.2), matrix: place(0, -0.64, 0.02), color: yellow },
-      { geo: box(0.46, 0.24, 0.04), matrix: place(0, -0.5, -0.09), color: dark },
-      { geo: box(0.035, 0.035, 0.24), matrix: place(-0.22, -0.52, 0.02), color: dark },
-      { geo: box(0.035, 0.035, 0.24), matrix: place(0.22, -0.52, 0.02), color: dark },
-      { geo: box(0.09, 0.06, 0.12), matrix: place(0, 0.01, 0), color: dark },
-    ]);
-    const chairMesh = new THREE.InstancedMesh(chairGeo, lambert({ vertexColors: true }), N_CHAIRS);
+    const chairMesh = new THREE.InstancedMesh(chairGeo(0.56, SEAT), lambert({ vertexColors: true }), N_CHAIRS);
     chairMesh.castShadow = true;
     chairMesh.frustumCulled = false;
     scene.add(chairMesh);
 
     const lift = {
-      tower, towerBase, towerCell: ti, towerHeight: TOWER_H, towerTop: towerTopRest.clone(),
+      tower, towerBase, towerCell: ti, towerHeight: TOWER_H, towerTop: towerTopRest.clone(), seat: SEAT,
       phase: 0, speed: 1, down: false, falling: false, fallT: 0, goT: 0, sag: [0.1, 0.16, 0.08], onClank: null,
       chairs: Array.from({ length: N_CHAIRS }, (_, k) => ({ k, drop: 0, tilt: 0, pos: V3(), quat: new THREE.Quaternion(), up: true })),
     };
@@ -804,7 +695,7 @@ export function createWorld(scene) {
             _n.subVectors(b, a);
             const len = _n.length();
             _q.setFromUnitVectors(UP, _n.normalize());
-            _s.set(0.035, len, 0.035);
+            _s.set(0.05, len * 1.02, 0.05);
             _m.compose(mid, _q, _s);
             cableMesh.setMatrixAt(n++, _m);
           }
@@ -899,6 +790,11 @@ export function createWorld(scene) {
   // ---- the lodge, the people, race day's dressing -------------------------------------------------
   const resort = createResort(scene, world);
   world.resort = resort;
+  {
+    // skiers on a run carve it; with nobody on it the tracks stay until the night's grooming
+    const setOpen = resort.setOpen;
+    resort.setOpen = (keys, ...rest) => { if (keys.length) world.setTracks(keys); else world.setTracks([], 0); return setOpen(keys, ...rest); };
+  }
   world.lodge = resort.lodge;
   world.race = 0;
   // 0: no race in sight; 1: announced, the course is being set; 2: race day
@@ -912,9 +808,51 @@ export function createWorld(scene) {
       if (!s.mesh.visible) continue;
       const pulse = goesAtNoon(s.state) ? 0.75 + 0.5 * (0.5 + 0.5 * Math.sin(t * 3.2 + s.c * 0.7)) : 1;
       s.mat.emissiveIntensity = pulse + s.lit * (0.9 + 0.5 * Math.sin(t * 7));
+      s.look.value.z = goesAtNoon(s.state) ? pulse : s.look.value.z;
     }
     resort.update(t, dt);
+    RUN_KEYS.forEach((key, k) => {
+      if (carved[key] < carving[key]) carved[key] = Math.min(carving[key], carved[key] + dt * 0.16);
+      AIR.runs.value[k].w = carved[key];
+    });
     if (camera) sky.update(t, dt, camera);
+  };
+
+  // A close look at one thing, for the stills: where the camera stands, what it looks at.
+  world.closeup = (name) => {
+    if (name === 'skiers') return resort.skierView();
+    if (name === 'patroller') {
+      const at = resort.patroller.position;
+      return { eye: at.clone().add(V3(1.2, 0.95, 3.1)), target: at.clone().add(V3(-0.42, 0.42, 0)), fov: 24 };
+    }
+    if (name === 'lift') {
+      const at = world.lift.towerBase;
+      return { eye: at.clone().add(V3(-3.2, 2.9, 7.2)), target: at.clone().add(V3(0.5, 1.45, 0)), fov: 30 };
+    }
+    if (name === 'lodge') {
+      const at = resort.lodge.pos;
+      return { eye: at.clone().add(V3(3.2, 2.3, 3.5)), target: at.clone().add(V3(0.12, 0.8, 0.1)), fov: 27 };
+    }
+    if (name === 'trees') {
+      const mid = V3();
+      for (const t of trees) mid.add(t.pos);
+      mid.multiplyScalar(1 / Math.max(1, trees.length));
+      return { eye: mid.clone().add(V3(3.6, 3.6, 5.0)), target: mid.clone().add(V3(0.1, 0.85, 0)), fov: 27 };
+    }
+    // (and, beyond what the stills ask for: the finish on race day, the snowcat, the valley station)
+    if (name === 'finish') {
+      const at = surf(world.runs.k.c + 0.5, world.runs.k.v0 + 2.2, V3());
+      return { eye: at.clone().add(V3(1.2, 2.0, 5.6)), target: at.clone().add(V3(0.2, 0.6, 0)), fov: 28 };
+    }
+    if (name === 'snowcat') {
+      const at = resort.cat.mesh.position;
+      return { eye: at.clone().add(V3(2.6, 1.5, 3.2)), target: at.clone().add(V3(0, 0.4, 0)), fov: 26 };
+    }
+    if (name === 'station') {
+      const at = world.stations.base;
+      return { eye: at.clone().add(V3(3.4, 2.4, 4.6)), target: at.clone().add(V3(0, 1.0, 0)), fov: 30 };
+    }
+    return null;
   };
 
   world.setTimeOfDay(0);

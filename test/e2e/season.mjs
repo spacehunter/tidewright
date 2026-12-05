@@ -527,7 +527,7 @@ const cardUp = (p, id) => p.pk((x) => document.getElementById(x).classList.conta
 // the credits name everything that ships
 async function readCredits(p, label) {
   const text = await p.text('creditlist');
-  for (const word of [TITLE, 'three.js', 'MIT', 'Barlow Condensed', 'Caveat', 'SIL Open Font License', 'Synthesised in the browser', CAST.patroller]) assert.ok(text.includes(word), `${label}: the credits name ${word}`);
+  for (const word of [TITLE, 'three.js', 'MIT', 'Barlow Condensed', 'SIL Open Font License', 'Synthesised in the browser', CAST.patroller]) assert.ok(text.includes(word), `${label}: the credits name ${word}`);
   await p.layout(`${label}: credits`);
 }
 // Pause and settings in the middle of a dawn: the clock stands, the two levels move and are kept,

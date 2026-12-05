@@ -8,13 +8,12 @@ Everything the game needs is in this repository and is served as static files. I
 | --- | --- | --- | --- | --- | --- |
 | three.js | `vendor/three/three.core.min.js`, `vendor/three/three.module.min.js` | r184 (0.184) | © 2010–2026 three.js authors | MIT, `vendor/three/LICENSE` | Keep the copyright and permission notice with copies. The notice is the banner at the top of both files and the full text is in `vendor/three/LICENSE`. In the build, the first line of `game.js` names three.js, its authors and its licence, and the full text is in `LICENSES.txt` beside it. |
 | Barlow Condensed (SemiBold, ExtraBold) | `vendor/fonts/BarlowCondensed-SemiBold.woff2`, `vendor/fonts/BarlowCondensed-ExtraBold.woff2` | Google Fonts `ofl/barlowcondensed`, fetched Dec 3, 2026 | © 2017 The Barlow Project Authors (https://github.com/jpt/barlow) | SIL Open Font License 1.1, `vendor/fonts/BarlowCondensed-OFL.txt` | Ship the licence with the font; do not sell the font by itself. No Reserved Font Name is declared, so the subset may keep its name. |
-| Caveat (SemiBold) | `vendor/fonts/Caveat-SemiBold.woff2` | Google Fonts `ofl/caveat`, fetched Dec 3, 2026 | © 2014 The Caveat Project Authors (https://github.com/googlefonts/caveat) | SIL Open Font License 1.1, `vendor/fonts/Caveat-OFL.txt` | As above. |
 
-The font files are subsets of the originals (Basic Latin, Latin-1 and the punctuation the game uses), made with fontTools `pyftsubset`; Caveat's variable font was first set to weight 600 with `fonttools varLib.instancer`. The OFL allows modified versions under the same licence. In the game they are used as web fonts under the names "PK Sign" and "PK Hand".
+The font files are subsets of the originals (Basic Latin, Latin-1 and the punctuation the game uses), made with fontTools `pyftsubset`. The OFL allows modified versions under the same licence. In the game they are used as one web font under the name "PK Sign": it is the only face on the page.
 
 ## In the build folder
 
-`npm run build` writes `LICENSES.txt` into the folder that is uploaded (`dist/jam/`): a credit line for the game, a statement of what it ships and does not, and the full text of the three licences above (the MIT licence from `vendor/three/LICENSE`, the two Open Font Licences from `vendor/fonts/`). three.js is inside `game.js`; the fonts are inside `style.css` (as data, so that they load in a sandboxed frame and from a disk). The single-file game (`dist/powder-keg-avalanche.html`) holds the same script and styles; its script's first line names three.js and points at the licence file.
+`npm run build` writes `LICENSES.txt` into the folder that is uploaded (`dist/jam/`): a credit line for the game, a statement of what it ships and does not, and the full text of the two licences above (the MIT licence from `vendor/three/LICENSE`, the Open Font Licence from `vendor/fonts/`). three.js is inside `game.js`; the fonts are inside `style.css` (as data, so that they load in a sandboxed frame and from a disk). The single-file game (`dist/powder-keg-avalanche.html`) holds the same script and styles; its script's first line names three.js and points at the licence file.
 
 ## Made for this game
 
@@ -22,7 +21,7 @@ The font files are subsets of the originals (Basic Latin, Latin-1 and the punctu
 | --- | --- | --- |
 | Code (`src/`, `avalanche/`, `tools/`, `test/`) | Written for this game in this repository. | The repository owner's. |
 | The mountain, the resort, the people, the sky, the snow | Geometry and small canvas textures built by the game's own code when the page loads (`avalanche/src/*.js`). The game ships no image files. | The repository owner's. |
-| Interface icons and the medal | Inline SVG and CSS in `avalanche/index.html`, `avalanche/style.css` and `avalanche/src/main.js`, drawn for this game. | The repository owner's. |
+| Interface icons, the title's emblem and the medal | Inline SVG and CSS in `avalanche/index.html` and `avalanche/style.css`, drawn for this game. | The repository owner's. |
 | Sound effects and music | Synthesised in the browser with WebAudio as the game runs (`avalanche/src/audio.js`, `avalanche/src/music.js`). No recordings or samples. | The repository owner's. |
 | Story, names and text | Written for this game. The people (Mara, Anselm, Ines, Tobi) and the Kegelalp are invented; every name is a placeholder kept in `src/names.js`. | The repository owner's. |
 

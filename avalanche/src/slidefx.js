@@ -9,11 +9,11 @@ import { COLS, STEEP } from '../../src/rules.js';
 import { surf, surfNormal } from './terrain.js';
 import { BLOCKS_PER_CELL } from './slideplan.js';
 import { SNOW_LOOK } from './world.js';
-import { sharedPuff, lambert } from './kit.js';
+import { lambert, AIR } from './kit.js';
 
 const MAX_BLOCKS = STEEP * COLS * BLOCKS_PER_CELL;
-export const MAX_PUFFS = 220; // free puffs
-export const MAX_NOSE = 64; // puffs that ride the front of a slide
+export const MAX_PUFFS = 300; // free puffs
+export const MAX_NOSE = 130; // puffs that ride the front of a slide
 
 const _p = new THREE.Vector3();
 const _n = new THREE.Vector3();
@@ -27,18 +27,21 @@ const _c2 = new THREE.Color();
 const _out = {};
 const HIDDEN = new THREE.Matrix4().makeScale(0, 0, 0);
 
-// a clod of snow: a knocked-about ball, flat faces
+// a lump of snow carried on the slide: a rounded, knocked-about ball, shaded in its hollows
 function clodGeometry() {
-  const geo = new THREE.IcosahedronGeometry(0.5, 0);
+  const geo = new THREE.IcosahedronGeometry(0.5, 2); // (its normals are a ball's, so it is lit as a round thing)
   const p = geo.getAttribute('position');
-  const seen = new Map();
+  const col = new Float32Array(p.count * 3);
+  const lump = (x, y, z) => Math.sin(x * 5.1 + 1.3) * Math.sin(y * 4.3 + 0.7) * Math.sin(z * 4.7 + 2.1) + 0.5 * Math.sin(x * 9.7 + y * 8.3 + z * 7.9);
   for (let k = 0; k < p.count; k++) {
-    const key = `${p.getX(k).toFixed(3)},${p.getY(k).toFixed(3)},${p.getZ(k).toFixed(3)}`;
-    if (!seen.has(key)) { const h = Math.sin(seen.size * 12.9898) * 43758.5453; seen.set(key, 0.74 + 0.5 * (h - Math.floor(h))); }
-    const f = seen.get(key);
-    p.setXYZ(k, p.getX(k) * f, p.getY(k) * f * 0.8, p.getZ(k) * f);
+    const x = p.getX(k); const y = p.getY(k); const z = p.getZ(k);
+    const l = lump(x, y, z);
+    const f = 1 + 0.22 * l;
+    p.setXYZ(k, x * f, y * f * 0.78, z * f);
+    const tone = 0.84 + 0.16 * Math.min(1, Math.max(0, 0.5 + l)) - 0.12 * Math.max(0, -y * 2);
+    col[k * 3] = tone * 0.97; col[k * 3 + 1] = tone * 0.985; col[k * 3 + 2] = Math.min(1, tone * 1.03);
   }
-  geo.computeVertexNormals();
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
   return geo;
 }
 
@@ -46,7 +49,7 @@ export function createSlideFx(scene, world, mass) {
   const fx = {};
 
   // ---- clods ---------------------------------------------------------------------
-  const mesh = new THREE.InstancedMesh(clodGeometry(), lambert({ color: 0xffffff, flatShading: true }), MAX_BLOCKS);
+  const mesh = new THREE.InstancedMesh(clodGeometry(), lambert({ color: 0xffffff, vertexColors: true }), MAX_BLOCKS);
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   mesh.castShadow = true;
   mesh.receiveShadow = true;
@@ -118,7 +121,7 @@ export function createSlideFx(scene, world, mass) {
     }
     run.moving = moving;
     run.mass = weight / BLOCKS_PER_CELL;
-    run.front = front;
+    run.front = front || run.front;
     run.done = t > plan.end + 0.05;
     return run;
   };
@@ -134,8 +137,9 @@ export function createSlideFx(scene, world, mass) {
       const dist = b.cv - b.v0;
       // it rides on the moving snow and hops as it goes; at rest it lies half sunk in the pile
       const hop = Math.abs(Math.sin(dist * (5 + b.seed * 4) + b.seed * 20)) * (0.05 + 0.3 * b.seed * fast) * fast;
-      const size = b.size * (b.atRest ? 0.8 : 1);
-      _p.addScaledVector(_n, mass.depthAt(b.cu, b.cv) * (b.atRest ? 0.86 : 0.92) + size * (b.atRest ? 0.05 : 0.2) + hop);
+      // (a lump riding the slide is small beside the mass, and where it stops it is all but buried in it)
+      const size = b.size * (b.atRest ? 0.5 : 0.68);
+      _p.addScaledVector(_n, mass.depthAt(b.cu, b.cv) * (b.atRest ? 0.9 : 0.92) + size * (b.atRest ? (b.seed > 0.35 ? -0.85 : -0.4) : 0.1) + hop * 0.8);
       // it rolls as far as it has travelled, so it stops turning when it stops
       _axis.set(1, (b.seed - 0.5) * 0.9, ((b.seed * 7) % 1 - 0.5) * 0.9).normalize();
       _q.setFromAxisAngle(_axis, dist * (2.4 + b.seed * 2.5) + b.seed * 6.28);
@@ -147,6 +151,9 @@ export function createSlideFx(scene, world, mass) {
     }
     mesh.instanceMatrix.needsUpdate = true;
   };
+
+  // where the front of a slide is (for the close look at it)
+  fx.frontOf = (run) => (run.front ? surf(run.front.u, run.front.v, new THREE.Vector3()) : null);
 
   fx.finish = (run) => {
     // make sure every block is exactly at rest, then let the run go
@@ -198,14 +205,24 @@ export function createSlideFx(scene, world, mass) {
   quad.setAttribute('iData', iData);
   quad.setAttribute('iMore', iMore);
   quad.instanceCount = 0;
+  // A billow is a soft ball of powder: its edge is eaten into by a boiling noise (shade.js draws
+  // the pattern), so it has no outline; it is lit from the sun's side, blue in its own shade and
+  // in the heart of the cloud, and bright where the light comes through its thin edge.
   const puffMat = new THREE.ShaderMaterial({
     uniforms: {
-      map: { value: sharedPuff() },
+      noise: AIR.noise,
+      time: AIR.time,
       lit: { value: new THREE.Color(0xffffff) },
       shade: { value: new THREE.Color(0x8fa3cf) },
       sunView: { value: new THREE.Vector3(0, 1, 0) },
+      fogColor: { value: new THREE.Color() }, fogNear: { value: 1 }, fogFar: { value: 2 },
+      // where the powder is drawn into a picture of its own (post.js): the depth of the scene behind it,
+      // and (one pixel of that picture, the camera's near and far)
+      sceneDepth: { value: null },
+      layer: { value: new THREE.Vector4(1, 1, 0.3, 500) },
+      layered: { value: 0 },
     },
-    vertexShader: `
+    vertexShader: /* glsl */`
       attribute vec3 iPos;
       attribute vec4 iData; // size, cover, turn, soot
       attribute vec2 iMore; // wear (0 fresh, 1 worn away), depth in the cloud
@@ -215,75 +232,114 @@ export function createSlideFx(scene, world, mass) {
       varying float vWear;
       varying float vDeep;
       varying vec2 vTurn;
+      varying vec2 vSeed;
+      #include <fog_pars_vertex>
       void main() {
         vUv = uv;
         vCover = iData.y;
         vSoot = iData.w;
         vWear = iMore.x;
         vDeep = iMore.y;
-        vec4 mv = viewMatrix * vec4(iPos, 1.0);
+        vSeed = fract( iPos.xz * 0.173 + iData.x * 0.61 );
+        vec4 mvPosition = viewMatrix * vec4( iPos, 1.0 );
         // a billow right at the lens would be one blank sheet: it thins as it reaches the camera,
         // and the ones behind it, which still have a shape, show through
-        vCover *= smoothstep(1.4, 5.0, -mv.z);
-        float c = cos(iData.z);
-        float s = sin(iData.z);
-        vTurn = vec2(c, s);
-        mv.xy += vec2(c * position.x - s * position.y, s * position.x + c * position.y) * iData.x;
-        gl_Position = projectionMatrix * mv;
-        if (vCover < 0.003) gl_Position = vec4(2.0, 2.0, 2.0, 1.0); // nothing to see: cost nothing
+        vCover *= smoothstep( 1.4, 5.0, - mvPosition.z );
+        float c = cos( iData.z );
+        float s = sin( iData.z );
+        vTurn = vec2( c, s );
+        mvPosition.xy += vec2( c * position.x - s * position.y, s * position.x + c * position.y ) * iData.x * 1.25;
+        gl_Position = projectionMatrix * mvPosition;
+        if ( vCover < 0.003 ) gl_Position = vec4( 2.0, 2.0, 2.0, 1.0 ); // nothing to see: cost nothing
+        #include <fog_vertex>
       }`,
-    fragmentShader: `
-      uniform sampler2D map;
+    fragmentShader: /* glsl */`
+      uniform sampler2D noise;
+      uniform float time;
       uniform vec3 lit;
       uniform vec3 shade;
       uniform vec3 sunView;
+      uniform sampler2D sceneDepth;
+      uniform vec4 layer;
+      uniform float layered;
       varying vec2 vUv;
       varying float vCover;
       varying float vSoot;
       varying float vWear;
       varying float vDeep;
       varying vec2 vTurn;
+      varying vec2 vSeed;
+      #include <common>
+      #include <fog_pars_fragment>
+      float billows( vec2 p ) {
+        // (read a little soft, so the seams between billows are folds and not lines)
+        return texture2D( noise, p + vec2( 0.0, - time * 0.035 ), 1.6 ).g * 0.62 + texture2D( noise, p * 2.3 + 0.37 - vec2( time * 0.05, 0.0 ), 1.2 ).g * 0.38;
+      }
       void main() {
-        vec4 t = texture2D(map, vUv);
-        // it wears away from its thin edges inwards, so an old billow breaks into wisps
-        float cover = smoothstep(vWear * 0.8, vWear * 0.8 + 0.2, t.b) * t.a * vCover;
-        if (cover < 0.006) discard;
-        // the lobes are lit as rounded things, but softly: it is a cloud, not a heap of balls
-        vec2 nt = (t.rg * 2.0 - 1.0) * 0.72;
-        // the whole billow is a ball too: its own roundness under the lobes
-        vec2 ball = (vUv - 0.5) * 1.1;
-        nt = nt * 0.75 + ball * 0.6;
-        vec3 n = vec3(vTurn.x * nt.x - vTurn.y * nt.y, vTurn.y * nt.x + vTurn.x * nt.y, 0.0);
-        n.z = sqrt(max(0.0, 1.0 - dot(n.xy, n.xy)));
-        float d = dot(n, sunView);
-        float sunlit = smoothstep(-0.55, 0.85, d);
+        vec2 q = ( vUv - 0.5 ) * 2.0;
+        float r2 = dot( q, q );
+        if ( r2 > 1.0 ) discard;
+        vec2 p = vUv * 0.36 + vSeed;
+        float b = billows( p );
+        // a ball of powder whose edge is eaten into by the billows, worn to wisps as it ages
+        float dens = ( 1.0 - r2 ) * 1.3 + ( b - 0.5 ) * 1.25 - 0.28 - vWear * 1.2;
+        float cover = smoothstep( 0.0, 0.16, dens ) * vCover;
+        if ( layered > 0.5 ) {
+          // in its own picture nothing hides the powder but this: what stands in front of it, and
+          // where it meets the snow it thins away instead of ending in a line
+          float zs = texture2D( sceneDepth, gl_FragCoord.xy * layer.xy ).r;
+          float nf = layer.z * layer.w;
+          float gap = nf / ( layer.w - zs * ( layer.w - layer.z ) ) - nf / ( layer.w - gl_FragCoord.z * ( layer.w - layer.z ) );
+          cover *= clamp( gap * 9.0, 0.0, 1.0 );
+        }
+        // powder that has hung a while is thin: what is left of it is haze in the sky's blue, not a sheet of white
+        cover *= 1.0 - 0.5 * vWear;
+        if ( cover < 0.004 ) discard;
+        // where the sun is, and which way is up, seen in the billow's own turning frame
+        vec2 sun2 = vec2( vTurn.x * sunView.x + vTurn.y * sunView.y, - vTurn.y * sunView.x + vTurn.x * sunView.y );
+        vec2 up2 = vec2( vTurn.y, vTurn.x );
+        // (seen from the sun's side every billow would be lit flat: there the light is taken to come from above)
+        vec2 from2 = sun2 + up2 * max( 0.0, 0.75 - length( sun2 ) );
+        float towards = billows( p + from2 * 0.03 );
+        // lit as a ball, and each billow on it as a smaller ball; its top catches the sky
+        float ball = dot( vec3( q, sqrt( max( 0.0, 1.0 - r2 ) ) ), vec3( sun2, sunView.z ) );
+        float d = ball * 1.0 + ( b - towards ) * 3.2 + dot( q, up2 ) * 0.4;
+        float sunlit = smoothstep( -0.3, 0.6, d );
         // low and deep in the cloud little light arrives
-        sunlit *= 1.0 - 0.7 * vDeep;
-        vec3 col = mix(shade, lit, sunlit);
-        // the folds between lobes are darker
-        col *= mix(0.88, 1.0, smoothstep(0.1, 0.7, t.b));
-        cover *= smoothstep(0.5, 0.3, length(vUv - 0.5));
-        col = mix(col, vec3(0.09, 0.08, 0.08), vSoot);
-        gl_FragColor = vec4(col, cover);
+        sunlit *= 1.0 - 0.42 * vDeep;
+        vec3 col = mix( shade, lit, sunlit );
+        // the folds between billows hold shade, the thin edge lets the light through
+        float fold = smoothstep( 0.22, 0.6, b );
+        col = mix( mix( shade, col, 0.5 ) * 0.8, col, fold );
+        col = mix( col, lit, ( 1.0 - smoothstep( 0.0, 0.2, dens ) ) * 0.2 * ( 1.0 - 0.7 * vDeep ) );
+        col = mix( col, shade * 1.04, vWear * 0.65 );
+        col = mix( col, vec3( 0.05, 0.045, 0.045 ), vSoot );
+        gl_FragColor = vec4( col, cover );
+        #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
     transparent: true,
     depthWrite: false,
+    fog: true,
   });
   const cloud = new THREE.Mesh(quad, puffMat);
   cloud.frustumCulled = false;
   cloud.renderOrder = 8;
   scene.add(cloud);
   fx.cloud = cloud;
+  fx.cloudLight = puffMat.uniforms; // (the cut inside the powder is lit the same: post.js)
 
   // powder takes the colour of the light it hangs in
-  fx.setLight = (sunColor, horizon) => {
-    puffMat.uniforms.lit.value.set(0xffffff).lerp(sunColor, 0.3);
-    puffMat.uniforms.shade.value.set(0x6f84b8).lerp(horizon, 0.22);
+  fx.setLight = (sunColor, horizon, dark) => {
+    puffMat.uniforms.lit.value.set(0xffffff).lerp(sunColor, 0.35).multiplyScalar(1.08 * (dark === undefined ? 1 : 1 - 0.62 * dark));
+    puffMat.uniforms.shade.value.set(0xa2b2d8).lerp(horizon, 0.12).multiplyScalar(dark === undefined ? 1 : 1 - 0.6 * dark);
   };
 
   let cursor = 0;
-  const nose = []; // this frame's riding puffs
+  // this frame's riding puffs (kept and written over, so a slide makes no litter for the page to sweep up)
+  const nose = Array.from({ length: MAX_NOSE }, () => ({ x: 0, y: 0, z: 0, size: 0, alpha: 0, rot: 0, soot: 0, wear: 0, deep: 0, d: 0 }));
+  let noses = 0;
+  const drawn = Array.from({ length: MAX_PUFFS }, () => ({ x: 0, y: 0, z: 0, size: 0, alpha: 0, rot: 0, soot: 0, wear: 0, deep: 0, d: 0 }));
   fx.puff = (pos, vel, o = {}) => {
     // reuse the oldest slot when the pool is full
     let slot = -1;
@@ -315,14 +371,19 @@ export function createSlideFx(scene, world, mass) {
   const _fwd = new THREE.Vector3();
   function drawPuffs(camera) {
     order.length = 0;
-    for (const p of puffs) {
+    for (let k = 0; k < MAX_PUFFS; k++) {
+      const p = puffs[k];
       if (p.life <= 0) continue;
       const f = p.age / p.life;
       const fadeIn = Math.min(1, p.age / 0.14);
-      order.push({ x: p.pos.x, y: p.pos.y, z: p.pos.z, size: p.size0 + (p.size1 - p.size0) * (1 - (1 - f) * (1 - f)), alpha: p.alpha * fadeIn, rot: p.rot, soot: p.tint, wear: f * f, deep: p.deep });
+      const o = drawn[k];
+      o.x = p.pos.x; o.y = p.pos.y; o.z = p.pos.z;
+      o.size = p.size0 + (p.size1 - p.size0) * (1 - (1 - f) * (1 - f));
+      o.alpha = p.alpha * fadeIn; o.rot = p.rot; o.soot = p.tint; o.wear = f * f; o.deep = p.deep;
+      order.push(o);
     }
-    for (const p of nose) if (order.length < TOTAL) order.push(p);
-    nose.length = 0;
+    for (let k = 0; k < noses; k++) order.push(nose[k]);
+    noses = 0;
     if (camera) {
       camera.getWorldPosition(_eye);
       camera.getWorldDirection(_fwd);
@@ -409,7 +470,7 @@ export function createSlideFx(scene, world, mass) {
     return m;
   });
   fx.fadeShadows = (dt) => { for (const m of shadows) if (m.visible && !m.userData.held) { m.material.opacity -= dt * 0.35; if (m.material.opacity <= 0) m.visible = false; } else m.userData.held = false; };
-  const NOSE_PUFFS = 18;
+  const NOSE_PUFFS = 30;
   fx.updateCloud = (run, t, rand) => {
     const plan = run.plan;
     // each billow of a nose: where it sits across (lat), how far back (back) and how high (h) in the cloud
@@ -429,7 +490,7 @@ export function createSlideFx(scene, world, mass) {
       const grown = Math.min(1, (t - tongue.ts[0]) / 0.7);
       st.m = Math.max(st.m || 0, m) * 0.999 + m * 0.001; // it does not thin out the moment the slide shrinks
       const mm = Math.max(m, (st.m || m) * 0.8);
-      const count = Math.min(st.puffs.length, Math.round((4 + 3.5 * mm) * (0.5 + 0.5 * fx.detail)));
+      const count = Math.min(st.puffs.length, Math.round((7 + 5.5 * mm) * (0.5 + 0.5 * fx.detail)));
       const lets = tongue.stops ? t >= plan.top[tongue.last] + plan.stopDur[tongue.last] * 0.22 : t >= tongue.tStop - 0.25;
       surf(u, v, _p);
       surf(u, v + 0.3, _dir).sub(_p).normalize();
@@ -462,7 +523,10 @@ export function createSlideFx(scene, world, mass) {
           const speed = Math.max(1.6, st.speed || 2) * (0.75 + rand() * 0.6);
           fx.puff(_p, _vel.copy(_dir).multiplyScalar(speed).setY(_dir.y * speed + 0.3), { life: 1.3 + 0.35 * mm + rand() * 1.2, size0: size, size1: size * (1.6 + rand() * 0.6), alpha, drag: 0.7, rise: 0.25 + rand() * 0.45, deep });
         } else {
-          nose.push({ x: _p.x, y: _p.y, z: _p.z, size: size * swell, alpha, rot: p.phase + t * p.turn, soot: 0, wear: 0, deep });
+          if (noses < MAX_NOSE) {
+            const o = nose[noses++];
+            o.x = _p.x; o.y = _p.y; o.z = _p.z; o.size = size * swell; o.alpha = alpha; o.rot = p.phase + t * p.turn; o.soot = 0; o.wear = 0; o.deep = deep;
+          }
         }
       }
       if (lets) st.gone = true;

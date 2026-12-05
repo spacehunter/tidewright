@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import {
   COLS, ROWS, STEEP, MOUNTAIN, RUNS, RUN_KEYS, FULL_DAY, RULES,
-  canFire, previewSlide, previewNoon, stormMap, runIncome,
+  canFire, previewSlide, previewNoon, stormMap, runIncome, newState, cloneState, slide,
 } from '../../src/rules.js';
 import { FIRST_SEASON, stormShort, stormWords } from '../../src/content.js';
 import * as Season from '../../src/season.js';
@@ -20,6 +20,8 @@ import { dawnNote, eveningLines, ending, speaker } from '../../src/story.js';
 import { surf, surfLift, rayToBoard } from './terrain.js';
 import { createWorld, SNOW_LOOK, DAY } from './world.js';
 import { rng } from './kit.js';
+import { initShade, AIR } from './shade.js';
+import { createPost } from './post.js';
 import { planSlide } from './slideplan.js';
 import { createSnowMass } from './snowmass.js';
 import { createSlideFx } from './slidefx.js';
@@ -84,17 +86,27 @@ let pixelRatio = quality.steps[quality.start].ratio;
 renderer.setPixelRatio(pixelRatio);
 renderer.shadowMap.enabled = !SOFTWARE; // decided before any shader is built, so nothing is built twice
 renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.toneMapping = THREE.CustomToneMapping; // shade.js: the brightest snow rolls off instead of clipping
+initShade(renderer);
+// with a graphics card the frame goes through post.js (light brighter than the screen, its glow);
+// without one the materials fit their own colours to the screen and nothing is drawn twice
+const post = SOFTWARE || params.get('post') === '0' ? null : createPost(renderer);
+renderer.info.autoReset = false; // (a frame is several draws of the renderer with post.js: its counts are a whole frame's)
+const draw = () => { renderer.info.reset(); if (post) post.render(scene, camera); else renderer.render(scene, camera); };
+if (post) $('white').style.visibility = 'hidden'; // (the cut inside the powder is drawn as cloud by post.js; the page's own white is for machines without it)
+const sizePost = (w, h) => { if (post) post.setSize(w * pixelRatio, h * pixelRatio); };
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(34, 1, 0.3, 500);
 const world = createWorld(scene);
 const mass = createSnowMass(scene);
 const fx = createSlideFx(scene, world, mass);
+if (post) post.setPowder(fx.cloud); // the powder is drawn into a picture of its own (post.js)
 const preview = createPreview(scene, world);
 const rand = rng(5);
 const storm = createStorm(scene, rng(9));
 const spray = createSpray(scene);
-world.onLight = () => { fx.setLight(world.sunColor, world.horizon); spray.setLight(world.sunColor, world.dark); };
+world.onLight = () => { fx.setLight(world.sunColor, world.horizon, world.dark); spray.setLight(world.sunColor, world.dark); };
 world.onLight();
 
 let now = 0; // the game's clock, in seconds
@@ -196,19 +208,17 @@ function applySettings() {
   for (const k of ['sound', 'music']) {
     const el = $(`vol-${k}`);
     el.value = String(Math.round(settings[k] * 100));
-    el.style.setProperty('--fill', `${el.value}%`);
+    el.style.setProperty('--fill-to', `${el.value}%`);
     $(`vol-${k}-out`).textContent = el.value;
   }
 }
 
 const status = (html) => { $('status').innerHTML = html; };
 const inSeason = () => !['intro', 'over'].includes(game.phase);
-// small pictures for the forecast line, so it reads the same on every device
-const ICON = {
-  snow: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9"/><path d="M9.5 4.5 12 7l2.5-2.5M9.5 19.5 12 17l2.5 2.5"/></svg>',
-  sun: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>',
-  flag: '<svg class="ico" viewBox="0 0 24 24" fill="currentColor"><path d="M5 2.5h2v19H5z"/><path d="M8 4h4v3.5H8zM12 7.5h4V11h-4zM16 4h4v3.5h-4zM8 11h4v-.01zM16 11h4V7.5h-4z" opacity="0.95"/><path d="M8 4h12v7H8z" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>',
-};
+// A drawn icon from the sheet in index.html: every picture on the page is one of these.
+const icon = (name, cls = 'ico') => `<svg class="${cls}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
+// a button's words (its icon and its key stay where they are)
+const label = (id, text) => { const el = $(id); (el.querySelector('.lbl') || el).textContent = text; };
 
 // ---- the story: one line at a time, never in the way ------------------------------------------
 const note = { open: false, until: 0 };
@@ -218,9 +228,9 @@ function showNote(line) {
   $('notewho').textContent = who.name;
   $('notetext').textContent = line.text;
   $('note').classList.toggle('short', Boolean(line.short));
-  // just above the controls, over the foot of the mountain: no start cell is under it
-  $('note').style.bottom = `${Math.round(window.innerHeight - $('bar').getBoundingClientRect().top + (wideQuery.matches ? 14 : 2))}px`;
+  placeNote();
   $('note').classList.add('show');
+  document.body.classList.add('noting');
   note.open = true;
   note.until = now + 9;
   audio.play('page');
@@ -229,7 +239,23 @@ function hideNote() {
   if (!note.open) return;
   note.open = false;
   $('note').classList.remove('show');
+  document.body.classList.remove('noting');
 }
+// The page lies where it covers nothing of the mountain: on a phone on top of the dawn's words
+// (it is put away by the first tap), in a wide window in the console between the words and the controls.
+function placeNote() {
+  const el = $('note');
+  const h = window.innerHeight;
+  if (wideQuery.matches) {
+    el.style.bottom = `${Math.round(h - $('bar').offsetTop + 0.5 * emPx())}px`;
+    el.style.minHeight = '';
+  } else {
+    const brief = $('brief');
+    el.style.bottom = `${Math.round(h - brief.offsetTop - brief.offsetHeight)}px`;
+    el.style.minHeight = `${brief.offsetHeight}px`;
+  }
+}
+const emPx = () => parseFloat(getComputedStyle(document.body).fontSize);
 // the evening's lines, one after the other in the night's banner
 const said = { lines: [], k: -1, until: 0 };
 function sayLine() {
@@ -325,10 +351,10 @@ function dawnTitle(S) {
 // what is coming: tonight's storm, tomorrow's weather, race day while it is on the notice board
 function forecastLine(S, kind) {
   const parts = [];
-  if (kind) parts.push(`${ICON.snow}Tonight: <b>${stormShort(kind)}</b>`);
-  if (Season.carriesOver(S) && Season.weatherAt(S, S.dawn + 1) === 'thaw') parts.push(`${ICON.sun}Tomorrow: <b>the thaw</b>`);
+  if (kind) parts.push(`<span class="nb">${icon(/WW|EW/.test(kind) ? 'wind' : 'snow')}Tonight:</span> <b>${stormShort(kind)}</b>`);
+  if (Season.carriesOver(S) && Season.weatherAt(S, S.dawn + 1) === 'thaw') parts.push(`<span class="nb">${icon('drop')}Tomorrow:</span> <b>the thaw</b>`);
   const race = Season.raceIn(S);
-  if (race > 0) parts.push(`${ICON.flag}<b>Race day</b> ${race === 1 ? 'tomorrow' : `in ${race} dawns`}`);
+  if (race > 0) parts.push(`<span class="nb">${icon('flag')}<b>Race day</b></span> ${race === 1 ? 'tomorrow' : `in ${race} dawns`}`);
   if (!parts.length && S.dawn === Season.DAWNS) return 'The last day: no storm to plan for.';
   return parts.join(' · ');
 }
@@ -352,10 +378,10 @@ function refresh() {
   document.body.classList.toggle('paused', game.paused);
 
   $('dawnno').innerHTML = dawnTitle(S);
-  $('bank').textContent = game.practice ? 'practice' : money(S.bank);
+  $('bankno').textContent = game.practice ? 'practice' : money(S.bank);
   const tag = game.practice ? ['practice', 'PRACTICE'] : thawToday(S) ? ['thaw', 'THAW'] : Season.raceAt(S) ? ['race', 'RACE DAY'] : null;
   $('daytag').hidden = !tag;
-  if (tag) { $('daytag').className = tag[0]; $('daytag').textContent = tag[1]; }
+  if (tag) { $('daytag').className = tag[0]; $('daytag').innerHTML = `${icon(tag[0] === 'race' ? 'flag' : tag[0] === 'thaw' ? 'drop' : 'retry')}${tag[1]}`; }
   const tip = coach(S, { input: game.input, shown: shownCell(), view: game.view, sawTomorrow: game.sawTomorrow });
   if (dawn || game.phase === 'busy') {
     if (tip) game.lastTip = tip.text;
@@ -404,6 +430,7 @@ function refresh() {
     $('banner').innerHTML = game.phase === 'night' && game.nightText ? `<b>Night</b>${game.nightText}` : '';
     $('banner').className = game.phase === 'night' && game.nightText ? 'show night' : '';
   }
+  fitGuard();
 }
 
 // ---- what the mountain shows ------------------------------------------------------------------
@@ -678,11 +705,11 @@ const flashTex = (() => {
   g.fillStyle = grad; g.fillRect(0, 0, 64, 64);
   return new THREE.CanvasTexture(c);
 })();
-const flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: flashTex, blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false, transparent: true }));
+const flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: flashTex, color: new THREE.Color(5.5, 3.6, 1.7), blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false, transparent: true, fog: false })); // (brighter than the screen: it glows, post.js)
 flash.visible = false;
 flash.renderOrder = 30;
 scene.add(flash);
-const ring = new THREE.Mesh(new THREE.RingGeometry(0.82, 1, 28), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+const ring = new THREE.Mesh(new THREE.RingGeometry(0.82, 1, 28), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 2.0, 1.7), transparent: true, depthWrite: false, side: THREE.DoubleSide }));
 ring.visible = false;
 ring.renderOrder = 6;
 scene.add(ring);
@@ -793,7 +820,7 @@ let cameraNear = 0; // 0 in the overview, 1 down by the tower: how hard a slide 
 let cameraDriver = null; // (dt) => void while a sequence owns the camera
 let resultSettled = false; // the camera has moved clear of the result card
 const probe = new THREE.PerspectiveCamera();
-const wideQuery = window.matchMedia('(min-width: 900px) and (min-aspect-ratio: 5/4)');
+const wideQuery = window.matchMedia('(min-width: 600px) and (min-aspect-ratio: 5/4)');
 
 // The whole board, as large as it fits inside the window less what the page covers
 // (`inset`: pixels kept clear at the top, right, bottom and left).
@@ -804,9 +831,16 @@ function fit(inset, withHut = false) {
   const el = (30 * Math.PI) / 180;
   const dir = V3(0, Math.sin(el), Math.cos(el));
   const pts = [];
-  for (const u of [0, COLS]) for (const v of [-0.35, 0, STEEP, ROWS, ROWS + 0.25]) pts.push(surfLift(u, v, v < STEEP ? 0.5 : 0, V3()));
+  // (a short phone has no room to spare above the top row or below the lodge's)
+  const tight = h > w && h < 700;
+  for (const u of [0, COLS]) for (const v of [tight ? -0.12 : -0.35, 0, STEEP, ROWS, ROWS + (h > w ? 0.04 : 0.25)]) pts.push(surfLift(u, v, v < STEEP ? 0.5 : 0, V3()));
   pts.push(world.lift.towerBase.clone().add(V3(0, world.lift.towerHeight + 0.2, 0)));
+  for (const c of lodgeBox()) pts.push(c); // no panel may lie on the lodge
   if (withHut) pts.push(world.resort.patrolHut.clone().add(V3(0, 0.9, 0))); // where there is room, the patrol hut on the crest is in the picture
+  // `inset.sky`: pixels of open sky kept between the top of the safe area and the crest behind
+  // the board, where tonight's storm stands (the crest itself may rise into the safe area's top)
+  const crest = inset.sky ? crestPoints() : [];
+  const skyNdc = inset.sky ? (2 * inset.sky) / h : 0;
   const safe = { x0: -1 + (2 * (inset.left + 12)) / w, x1: 1 - (2 * (inset.right + 12)) / w, y0: -1 + (2 * inset.bottom) / h, y1: 1 - (2 * inset.top) / h };
   const target = surf(COLS / 2, 3.5, V3());
   probe.fov = fov;
@@ -819,6 +853,7 @@ function fit(inset, withHut = false) {
     probe.updateMatrixWorld();
     const e = { x0: 9, x1: -9, y0: 9, y1: -9 };
     for (const p of pts) { _p.copy(p).project(probe); e.x0 = Math.min(e.x0, _p.x); e.x1 = Math.max(e.x1, _p.x); e.y0 = Math.min(e.y0, _p.y); e.y1 = Math.max(e.y1, _p.y); }
+    for (const p of crest) { _p.copy(p).project(probe); e.y1 = Math.max(e.y1, _p.y + skyNdc); }
     return e;
   };
   let d = 40;
@@ -841,23 +876,80 @@ function fit(inset, withHut = false) {
   return { pos: target.clone().addScaledVector(dir, d), look: target.clone(), fov };
 }
 
+// the corners of the lodge and of the lift tower, for keeping the page off them
+function lodgeBox() {
+  const at = world.resort.lodge.pos;
+  const out = [];
+  for (const x of [-1.25, 1.25]) for (const y of [0, 1.75]) for (const z of [-0.95, 0.95]) out.push(V3(at.x + x, at.y + y, at.z + z));
+  return out;
+}
+function towerBox() {
+  const at = world.lift.towerBase;
+  const out = [];
+  for (const x of [-0.55, 0.55]) for (const y of [0, world.lift.towerHeight + 0.2]) for (const z of [-0.45, 0.45]) out.push(V3(at.x + x, at.y + y, at.z + z));
+  return out;
+}
+// the skyline behind the board: the highest ground above each of its columns
+let crestCache = null;
+function crestPoints() {
+  if (crestCache) return crestCache;
+  crestCache = [];
+  for (let u = 1.25; u <= COLS - 1.25 + 1e-6; u += 0.5) { // (the ridges either side of it stand higher and frame the sky)
+    let best = null;
+    for (let v = -0.4; v >= -3.5; v -= 0.2) { const p = surf(u, v, V3()); if (!best || p.y > best.y) best = p; }
+    crestCache.push(best);
+  }
+  return crestCache;
+}
+// The console on a phone: the dawn's words lie on top of the controls. `--bar-h` is where
+// the controls begin, measured from the bottom of the window.
+function syncConsole() {
+  const bar = $('bar');
+  document.body.style.setProperty('--bar-h', `${Math.round(window.innerHeight - bar.offsetTop)}px`);
+  if (note.open) placeNote();
+}
+if (window.ResizeObserver) new ResizeObserver(syncConsole).observe($('bar'));
+
+let fitted = { top: 0, height: 0 }; // where the dawn's words began when the mountain was last fitted
 function fitOverview() {
   const h = window.innerHeight;
-  const em = parseFloat(getComputedStyle(document.body).fontSize);
+  const em = emPx();
   const tools = $('mute').getBoundingClientRect();
+  syncConsole();
   if (wideQuery.matches) {
     // the console is on the left: the mountain has the rest of the window
-    const left = $('top').getBoundingClientRect().width * 0.9;
-    overview = fit({ top: 0.8 * em, right: 0.5 * em, bottom: 0.8 * em, left }, true);
+    const left = Math.max($('top').offsetLeft + $('top').offsetWidth, $('bar').offsetLeft + $('bar').offsetWidth) + 0.2 * em;
+    // (a band of open sky is kept above the crest here too: the country beyond the ridge and tonight's storm are seen in it)
+    overview = fit({ top: 0.8 * em, right: 0.5 * em, bottom: 0.8 * em, left, sky: h * 0.085 * clamp01((h - 520) / 200) }, true);
     resultView = overview;
+    fitted = { top: 0, height: h };
   } else {
-    // text above, controls below: the mountain between them. The room kept for the text does
-    // not follow its length, or the mountain would jump with every sentence.
-    const top = Math.min($('top').getBoundingClientRect().bottom - em, $('titlerow').getBoundingClientRect().bottom + 6.3 * em);
-    overview = fit({ top, right: 0, bottom: Math.max(0, h - $('bar').getBoundingClientRect().top - 1.2 * em), left: 0 });
+    // the title row above, the dawn's words and the controls below: the mountain between them,
+    // and on a screen tall enough a band of open sky above its crest, where the weather is seen coming
+    const brief = $('brief');
+    const top = $('titlerow').getBoundingClientRect().bottom + 0.35 * em;
+    const sky = h * 0.115 * clamp01((h - 690) / 110);
+    overview = fit({ top, right: 0, bottom: Math.max(0, h - brief.offsetTop + 0.35 * em), left: 0, sky });
+    fitted = { top: brief.offsetTop, height: h };
     const card = $('result').getBoundingClientRect();
     resultView = fit({ top: tools.bottom + 6, right: 0, bottom: card.height + 26, left: 0 });
   }
+  // the storm's banks stand in the sky this view leaves free (sky.js)
+  {
+    const w = window.innerWidth;
+    const wide = wideQuery.matches;
+    const left = wide ? $('top').getBoundingClientRect().right : 0;
+    const top = wide ? 0 : $('titlerow').getBoundingClientRect().bottom;
+    world.sky.frame(overview, w / h, { x0: -1 + (2 * left) / w, x1: 1, top: 1 - (2 * (top + 6)) / h });
+  }
+}
+
+// The dawn's words can run to another line. If they would come up over the foot of the mountain
+// the mountain is fitted again; at the start of a dawn it is fitted to them either way.
+function fitGuard() {
+  if (wideQuery.matches || game.phase !== 'dawn' || fitted.height !== window.innerHeight) return;
+  const top = $('brief').offsetTop;
+  if (top < fitted.top - 1 || (game.dawnTime < 0.05 && top > fitted.top + 1)) { fitOverview(); if (!cameraDriver) setPose(overview); }
 }
 
 function setPose(p) { pose.pos.copy(p.pos); pose.look.copy(p.look); pose.fov = p.fov; }
@@ -877,8 +969,11 @@ function titleView() {
   if (portrait) return { pos: V3(1.2 + drift * 1.4, 9.2, 38), look: V3(0, 4.3, 0), fov: 46 };
   return { pos: V3((wide ? -7.5 : 0) + drift * 1.6, 7.2, 29), look: V3(wide ? -5.2 : 0, 5.0, 0), fov: 34 };
 }
+// A close look at one thing on the mountain, for the stills (`__pk.look`).
+let closeup = null;
 function applyCamera(dt) {
-  if (cameraDriver) cameraDriver(dt);
+  if (closeup) setPose(closeup);
+  else if (cameraDriver) cameraDriver(dt);
   else if (game.phase === 'intro') setPose(titleView());
   else if (game.phase === 'result' && resultSettled) setPose(resultView);
   else if (game.phase !== 'result') setPose(overview);
@@ -897,6 +992,7 @@ function resize() {
   const h = Math.max(1, window.innerHeight);
   renderer.setPixelRatio(pixelRatio);
   renderer.setSize(w, h, false);
+  sizePost(w, h);
   spray.resize(h * pixelRatio * 1.6);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
@@ -906,7 +1002,7 @@ function resize() {
 
 // ---- noon ----------------------------------------------------------------------------------------
 let white = 0; // how white the picture is: 1 at the cut inside the powder
-const setWhite = (a) => { white = a; $('white').style.opacity = a.toFixed(3); };
+const setWhite = (a) => { white = a; $('white').style.opacity = a.toFixed(3); if (post) post.setWhite(a); };
 
 // what a noon slide is watched from: down by the lift, down by the lodge, or from above
 function stageTarget(plan, before) {
@@ -1047,7 +1143,7 @@ async function stageSlide(plan, run, target, { noon: isNoon }) {
       after(2.25, () => {
         audio.play('thud', 1); shake += 1.2;
         const top = world.lift.towerTop;
-        for (let k = 0; k < 8; k++) fx.puff(_p.set(top.x + (rand() - 0.5) * 2, top.y + 0.3, top.z + (rand() - 0.5) * 2), _v.set((rand() - 0.5) * 2.5, 1.2, (rand() - 0.5) * 2.5), { life: 1.8, size0: 0.7, size1: 2.8, alpha: 0.85, drag: 1.6 });
+        for (let k = 0; k < 8; k++) fx.puff(_p.set(top.x + (rand() - 0.5) * 2, top.y + 0.3, top.z + (rand() - 0.5) * 2), _v.set((rand() - 0.5) * 2.5, 1.2, (rand() - 0.5) * 2.5), { life: 1.8, size0: 0.7, size1: 2.8, alpha: 0.85, drag: 1.6, deep: (k % 3) * 0.35 });
         for (let k = 0; k < 5; k++) after(0.15 + k * 0.11 + rand() * 0.05, () => audio.play('clack', 0.25, 1400 + rand() * 1200));
         if (navigator.vibrate) navigator.vibrate(120);
       });
@@ -1231,7 +1327,7 @@ function showResult() {
   $('runs').innerHTML = RUN_KEYS.map((k) => {
     const open = day.open.includes(k);
     const why = s.lodgeHit ? 'closed' : s.towerDown ? 'no lift' : 'buried';
-    return `<li class="${k}${open ? '' : ' shut'}"><i></i>${RUNS[k].name}<b>${open ? money(runIncome(k, Season.raceAt(S))) : why}</b></li>`;
+    return `<li class="${k}${open ? '' : ' shut'}">${icon(`run-${k}`)}${RUNS[k].name}<b>${open ? money(runIncome(k, Season.raceAt(S))) : why}</b></li>`;
   }).join('');
   const lesson = S.spec.id === 0 && !game.practice ? teachingResult(S) : null;
   // what the dawn could have paid, by the solver: the most on a line that keeps the lodge tomorrow too
@@ -1259,10 +1355,10 @@ function showResult() {
       : `Practice: ${money(day.income)} today, and tomorrow could then pay ${money(then)}. In the season: ${money(was.income)}, then ${money(was.worth - was.income)}.`;
   }
   $('lesson').innerHTML = lesson ? (lesson.met ? `<span class="good">Goal met.</span> ${lesson.tomorrow || ''}` : `<span class="bad">Goal missed.</span> ${lesson.tomorrow || ''} ${lesson.hint}`) : par;
-  $('total').innerHTML = `<b>${money(day.income)}</b> of ${money(Season.dayPossible(S))} today<span>${game.practice ? 'Nothing is banked' : `Bank ${money(S.bank + day.income)}`}</span>`;
+  $('total').innerHTML = `<b style="--to:${day.income}">${money(day.income)}</b> of ${money(Season.dayPossible(S))} today<span>${game.practice ? 'Nothing is banked' : `Bank ${money(S.bank + day.income)}`}</span>`;
   const last = s.lodgeHit || S.dawn >= Season.DAWNS;
   $('retry').hidden = !Season.canRetry(S);
-  $('next').textContent = game.practice ? 'Back to the season' : last ? 'The season' : S.dawn + 1 <= S.spec.boards.length && S.dawn + 1 <= S.spec.retry ? `Dawn ${S.dawn + 1}` : 'Night falls';
+  label('next', game.practice ? 'Back to the season' : last ? 'The season' : S.dawn + 1 <= S.spec.boards.length && S.dawn + 1 <= S.spec.retry ? `Dawn ${S.dawn + 1}` : 'Night falls');
   const retryFirst = Boolean(lesson && !lesson.met);
   $('retry').classList.toggle('primary', retryFirst);
   $('next').classList.toggle('primary', !retryFirst);
@@ -1354,6 +1450,25 @@ function enterDawn() {
   // a page of the notebook as the dawn comes up: once a dawn, not again on a Retry
   const page = `${S.spec.id}:${S.dawn}`;
   if (S.shots.length === 0 && game.notePage !== page) { game.notePage = page; showNote(dawnNote(S)); }
+}
+// as the camera comes down from the title the pieces of the page arrive one after the other (style.css)
+function arrive() {
+  const b = document.body;
+  b.classList.remove('arrive');
+  void b.offsetWidth;
+  b.classList.add('arrive');
+}
+$('bar').addEventListener('animationend', (e) => { if (e.target === $('bar') && e.animationName === 'hud-in') document.body.classList.remove('arrive'); });
+// The page's own motion (cards, the medal, the title leaving) keeps the game's clock while a
+// recording steps it a frame at a time: every transition and animation is held and moved on by hand.
+function stepPage(dt) {
+  for (const a of document.getAnimations()) {
+    if (a.playState === 'running') a.pause();
+    if (a.playState !== 'paused') continue;
+    const end = a.effect ? Number(a.effect.getComputedTiming().endTime) : Infinity;
+    a.currentTime = Math.min(end, (Number(a.currentTime) || 0) + dt * 1000);
+    if (Number.isFinite(end) && a.currentTime >= end) a.finish();
+  }
 }
 // from the title down onto the mountain, or wherever the camera was
 function sweepIn(from, seconds = 1.5) {
@@ -1486,7 +1601,7 @@ function showSummary(ceremony = false) {
   $('sumtitle').textContent = sum.lodgeStands ? 'The season is over. The lodge stands.' : `The lodge was lost at Dawn ${sum.lostAt}.`;
   $('summedal').className = mark.medal;
   $('summedal').textContent = mark.perfect ? 'Gold medal · a perfect season' : MEDAL_WORDS[mark.medal];
-  $('sumbank').innerHTML = `Banked <b>${money(sum.bank)}</b> of the ${money(sum.best)} the best line banks (${Math.floor(mark.share * 100)}%)`;
+  $('sumbank').innerHTML = `Banked <b style="--to:${sum.bank}">${money(sum.bank)}</b> of the ${money(sum.best)} the best line banks (${Math.floor(mark.share * 100)}%)`;
   const full = sum.days.filter((d) => d.open.length === RUN_KEYS.length).length;
   $('sumnote').textContent = `${sum.lodgeStands ? `${full} of ${Season.DAWNS} days with every run open.` : `${plural(Season.DAWNS - sum.played, 'dawn')} never came. A lost lodge earns no medal.`} Gold from 90% of the best, silver from 70%, bronze from 50%.${S.spec.id ? ` This winter is seed ${S.spec.id}.` : ''}`;
   let cells = '';
@@ -1512,9 +1627,9 @@ function showSummary(ceremony = false) {
       : worst.worth === worst.income && worst.best === worst.bestToday
         ? `<b>Dawn ${worst.dawn}</b> is where you were furthest from the best: you banked ${money(worst.income)}, the best line ${money(worst.best)}.`
         : `<b>Dawn ${worst.dawn}</b> is where you were furthest from the best: your day and the next were worth ${money(worst.worth)}, the best line ${money(worst.best)}.`;
-    $('replay').textContent = `Replay Dawn ${worst.dawn}`;
+    label('replay', `Replay Dawn ${worst.dawn}`);
   }, 60);
-  $('again').textContent = S.spec.id ? `Play seed ${S.spec.id} again` : 'Play again';
+  label('again', S.spec.id ? `Play seed ${S.spec.id} again` : 'Play again');
   $('result').className = '';
   $('summary').classList.remove('ceremony');
   if (ceremony) { void $('summary').offsetWidth; $('summary').classList.add('ceremony'); }
@@ -1556,7 +1671,7 @@ function newSeason(spec = FIRST_SEASON) {
   closeConfirm();
   showCard(null);
   enterDawn();
-  if (title) sweepIn(from);
+  if (title) { sweepIn(from); arrive(); }
   audio.play('tick', 1.2);
 }
 const sameSeason = () => newSeason(game.practice ? game.practice.S.spec : game.S.spec);
@@ -1568,7 +1683,7 @@ function continueSeason() {
   if (game.S.phase === 'over') { enterDawn(); showSummary(); return; }
   game.notePage = `${game.S.spec.id}:${game.S.dawn}`; // a season picked up again does not start with a page
   enterDawn();
-  if (game.phase === 'dawn') sweepIn(from);
+  if (game.phase === 'dawn') { sweepIn(from); arrive(); }
 }
 
 // ---- a winter by its seed ---------------------------------------------------------------------------
@@ -1615,8 +1730,8 @@ function showIntro() {
   }
   if (!canSave) game.toldNoSave = true;
   $('continue').hidden = !kept || S.phase === 'over';
-  $('continue').textContent = `Continue at Dawn ${S.dawn}`;
-  $('start').textContent = kept ? 'The first season' : 'Start the season';
+  label('continue', `Continue at Dawn ${S.dawn}`);
+  label('start', kept ? 'The first season' : 'Start the season');
   $('start').classList.toggle('primary', $('continue').hidden);
   $('seed').placeholder = String(seedOfTheDay());
   $('seednote').textContent = `Seeds 1 to ${WINTER_COUNT}: each a different winter, the same for everyone who types it. No coaching. Today’s is ${seedOfTheDay()}.`;
@@ -1676,8 +1791,8 @@ function ask({ title, text, yes, no, run }) {
   game.confirm = run;
   $('confirmtitle').textContent = title;
   $('confirmtext').textContent = text;
-  $('confirm-yes').textContent = yes;
-  $('confirm-no').textContent = no;
+  label('confirm-yes', yes);
+  label('confirm-no', no);
   $('confirm').classList.add('show');
   $('confirm-no').focus({ preventScroll: true });
   syncPause();
@@ -1703,6 +1818,7 @@ function syncPause() {
   const on = (Boolean(game.card) || Boolean(game.confirm)) && inSeason();
   if (on !== game.paused) { game.paused = on; audio.pause(on); }
   document.body.classList.toggle('paused', game.paused);
+  document.body.classList.toggle('carded', Boolean(game.card) || Boolean(game.confirm)); // the mountain steps back behind a card
   // what cannot be done in the middle of a slide or a night is not offered then
   document.body.classList.toggle('locked', inSeason() && !(game.phase === 'dawn' || game.phase === 'result'));
 }
@@ -1715,7 +1831,7 @@ function showCard(id, back = null) {
   game.cardBack = id ? back : null;
   if (id === 'pause') {
     $('pausetitle').textContent = inSeason() ? 'Paused' : 'Settings';
-    $('resume').firstChild.nodeValue = inSeason() ? 'Resume' : 'Done';
+    label('resume', inSeason() ? 'Resume' : 'Done');
     $('pseed').placeholder = String(seedOfTheDay());
   }
   audio.play('ui', id ? 'open' : 'close');
@@ -1773,7 +1889,7 @@ canvas.addEventListener('pointerup', (e) => {
   if (viewing) setView('board');
   if (viewing && mouse) return;
   const i = cellAt(e.clientX, e.clientY);
-  if (i < 0 || i >= START_CELLS) hideNote(); // a tap off the slope puts the notebook away
+  hideNote(); // any tap on the mountain puts the notebook away
   if (mouse) { game.hover = i >= 0 && i < START_CELLS && canFire(game.S.state, i) ? i : -1; fireAt(i); } else tapCell(i);
 });
 canvas.addEventListener('pointercancel', () => { press = null; });
@@ -1954,6 +2070,7 @@ function applyQuality(level) {
     pixelRatio = q.ratio;
     renderer.setPixelRatio(pixelRatio);
     renderer.setSize(Math.max(1, window.innerWidth), Math.max(1, window.innerHeight), false);
+    sizePost(Math.max(1, window.innerWidth), Math.max(1, window.innerHeight));
     spray.resize(window.innerHeight * pixelRatio * 1.6);
   }
   if (renderer.shadowMap.enabled) {
@@ -1963,8 +2080,8 @@ function applyQuality(level) {
     shadowEvery = q.shadows;
     renderer.shadowMap.autoUpdate = q.shadows === 1;
     sun.shadow.intensity = q.shadows ? SHADOW_STRENGTH : 0;
-    if (sun.shadow.mapSize.x !== q.shadowMap) {
-      sun.shadow.mapSize.set(q.shadowMap, q.shadowMap);
+    if (sun.shadow.mapSize.x !== q.shadowMap * 2) {
+      sun.shadow.mapSize.set(q.shadowMap * 2, q.shadowMap * 2);
       if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
     }
     if (q.shadows) renderer.shadowMap.needsUpdate = true;
@@ -1972,6 +2089,7 @@ function applyQuality(level) {
   fx.detail = q.powder;
   storm.setDetail(q.powder);
   world.sky.detail = q.clouds;
+  if (post) post.glow = q.shadows ? 1 : 0; // the glow goes with the shadows, far down the ladder
   world.woods.count = Math.max(1, Math.ceil(WOODS * q.woods));
 }
 if (FIXED_QUALITY) governor.level = governor.want = Math.max(0, Math.min(quality.steps.length - 1, Math.round(Number(QUALITY_ASK)) || 0));
@@ -2003,7 +2121,9 @@ function frame(dt, realMs) {
   updateEngulf(dt);
   fx.updatePuffs(dt, camera);
   if (shadowEvery > 1 && (shadowTick = (shadowTick + 1) % shadowEvery) === 0) renderer.shadowMap.needsUpdate = true;
-  renderer.render(scene, camera);
+  AIR.time.value = now;
+  if (post && white > 0) post.setCloud(fx.cloudLight.lit.value, fx.cloudLight.shade.value, fx.cloudLight.sunView.value);
+  draw();
   if (!fpsLog.firstFrameMs) fpsLog.firstFrameMs = performance.now(); // the first screen is up and can be played
 
   if (fpsLog.recording && realMs) fpsLog.frames.push(realMs);
@@ -2022,13 +2142,13 @@ world.lift.onClank = () => { if (liftLevel > 0.02 && game.phase !== 'intro') aud
 loadSettings();
 applySettings();
 document.title = TITLE;
-$('introtitle').textContent = TITLE;
+$('introtitle').innerHTML = TITLE.split(' ').map((word) => `<span>${word}</span>`).join(' '); // the lockup sets each word on its own line
 $('introplace').textContent = PLACE.resort;
 $('introline').textContent = TAGLINE;
 $('creditlist').innerHTML = [
   ['The game', `<b>${TITLE}</b>, an entry for OpenGame Game Jam #1. Design, code, pictures and sound by ${MAKER}.`],
   ['The mountain', `Drawn with <b>three.js</b> r${THREE.REVISION} (MIT licence, © 2010–2026 three.js authors). Every shape and texture is made by the game’s own code: it ships no image files.`],
-  ['The lettering', '<b>Barlow Condensed</b> (© 2017 The Barlow Project Authors) and <b>Caveat</b> (© 2014 The Caveat Project Authors), both under the SIL Open Font License 1.1.'],
+  ['The lettering', '<b>Barlow Condensed</b> (© 2017 The Barlow Project Authors), under the SIL Open Font License 1.1.'],
   ['Sound and music', 'Synthesised in the browser as you play. No recordings.'],
   ['The people', `${CAST.patroller}, ${CAST.mentor}, ${CAST.owner} and ${CAST.liftman} are invented, and so is the ${PLACE.resort}.`],
 ].map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
@@ -2061,14 +2181,67 @@ if (document.fonts && document.fonts.load) document.fonts.load('800 54px "PK Sig
 // when the rest are, one unseen frame with everything in it puts every shape and texture on
 // the card (it is drawn over before the browser shows anything). A player who starts before
 // that is done gets the unseen frame at that moment instead.
+// The first slide and the first result must not be the first time their code runs: on a slow
+// processor code that has never run costs several times what it costs afterwards, and that was a
+// late frame at the release and another as the result came up. So a small slide is played through
+// unseen (nothing of it is drawn or heard, and the mountain is put back as it was), and the result
+// card is laid out once with a day's worth of words while it is still out of sight.
+function rehearse() {
+  if (!runs.length && !fx.restingBlocks.length && !fx.clods.count) {
+    const before = newState();
+    for (const i of [1, 2, 3, COLS + 1, COLS + 2, COLS + 3, 2 * COLS + 2, 2 * COLS + 3]) before.snow[i] = 2;
+    const starts = [1, 2, 3];
+    const log = slide(cloneState(before), starts);
+    const plan = planSlide(before, log, starts);
+    const kept = mass.keep();
+    const quiet = rng(4242);
+    const run = fx.begin(plan, () => {});
+    for (let t = 0; t < plan.end + 0.2; t += 0.05) {
+      mass.beginFrame();
+      fx.update(run, t);
+      mass.commit(t);
+      fx.place(run);
+      fx.emitFromRun(run, t, 0.05, quiet);
+      fx.updateCloud(run, t, quiet);
+      fx.updatePuffs(0.05, camera);
+    }
+    fx.finish(run);
+    fx.reset();
+    mass.put(kept);
+    mass.commit(0);
+  }
+  const card = $('result');
+  if (!card.classList.contains('show')) {
+    const ids = ['headline', 'detail', 'runs', 'lesson', 'total'];
+    const was = ids.map((id) => $(id).innerHTML);
+    $('headline').textContent = 'Every run is open.';
+    $('detail').textContent = 'The noon slide died one cell above the lift. The upper forest is flattened, for good.';
+    $('runs').innerHTML = RUN_KEYS.map((k, n) => `<li class="${k}${n ? '' : ' shut'}">${icon(`run-${k}`)}${RUNS[k].name}<b>${n ? money(runIncome(k, false)) : 'buried'}</b></li>`).join('');
+    $('lesson').innerHTML = '<span class="good">Goal met.</span> Tomorrow every run opens with no charge needed. <span class="bad">Goal missed.</span>';
+    $('total').innerHTML = `<b style="--to:9">${money(9)}</b> of ${money(9)} today<span>Bank ${money(27)}</span>`;
+    card.style.transition = 'none';
+    card.style.animation = 'none';
+    card.classList.add('show', 'good');
+    card.style.visibility = 'hidden';
+    card.getBoundingClientRect();
+    card.classList.remove('show', 'good');
+    card.getBoundingClientRect();
+    card.style.visibility = '';
+    card.style.transition = '';
+    card.style.animation = '';
+    ids.forEach((id, k) => { $(id).innerHTML = was[k]; });
+  }
+}
+
 let warmed = false;
 function warm() {
   if (warmed) return;
   warmed = true;
+  rehearse();
   const hidden = [];
   scene.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true; } });
   fx.warm(true);
-  renderer.render(scene, camera);
+  draw();
   fx.warm(false);
   for (const o of hidden) o.visible = false;
   fpsLog.warmMs = performance.now();
@@ -2081,7 +2254,13 @@ if (CAPTURE) {
 } else {
   const later = () => requestAnimationFrame(() => { if (!warmed) { warm(); frame(0, 0); } });
   // (a browser that cannot build shaders side by side builds them in that one frame, behind the first screen)
-  if (renderer.getContext().getExtension('KHR_parallel_shader_compile')) renderer.compileAsync(scene, camera).then(later, later);
+  if (renderer.getContext().getExtension('KHR_parallel_shader_compile')) {
+    // (built for the picture they will be drawn into: post.js's, where there is one)
+    if (post) renderer.setRenderTarget(post.target);
+    const built = renderer.compileAsync(scene, camera);
+    renderer.setRenderTarget(null);
+    built.then(later, later);
+  }
   else requestAnimationFrame(later);
   let last = performance.now();
   const loop = (time) => {
@@ -2120,7 +2299,8 @@ window.__pk = {
   capture: CAPTURE,
   saveKey: SAVE_KEY,
   canSave: () => canSave,
-  step: (dt = 1 / 30) => frame(dt, 0),
+  step: (dt = 1 / 30) => { frame(dt, 0); if (CAPTURE) stepPage(dt); },
+  stepsPage: CAPTURE, // a stepped clock moves the page's animations too: a recorder must not move them again
   now: () => now,
   pixelRatio: () => pixelRatio,
   detail: () => fx.detail,
@@ -2132,8 +2312,57 @@ window.__pk = {
   pretend: (ms) => { pretendMs = ms; },
   steps: quality.steps,
   warmed: () => warmed,
+  // a close look at 'skiers', 'patroller', 'lift', 'lodge', 'trees' or 'slide'; null goes back
+  look: (name) => {
+    closeup = null;
+    document.body.classList.toggle('closeup', Boolean(name)); // (the page steps aside for a close look)
+    if (!name) return true;
+    let v = null;
+    if (name === 'slide' || name === 'cloud') {
+      const run = runs[0];
+      const front = run && fx.frontOf ? fx.frontOf(run) : null;
+      if (!front) { document.body.classList.remove('closeup'); return false; }
+      const side = front.x > 0 ? 1 : -1; // from the outer side of the mountain, looking in across the slope
+      v = name === 'slide'
+        ? { eye: front.clone().add(V3(side * 8.5, 2.6, 6.5)), target: front.clone().add(V3(0, 1.0, -1.3)), fov: 24 }
+        : { eye: front.clone().add(V3(side * 7.5, 4.6, 7.5)), target: front.clone().add(V3(0, 1.5, -2.6)), fov: 34 };
+    } else v = world.closeup ? world.closeup(name) : null;
+    if (!v) { document.body.classList.remove('closeup'); return false; }
+    closeup = { pos: v.eye.clone(), look: v.target.clone(), fov: v.fov || 28 };
+    return true;
+  },
   renderInfo: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, programs: renderer.info.programs.length }),
   wide: () => wideQuery.matches,
+  // Where the lift tower, the lodge and tonight's storm are on the screen (CSS pixels), which of
+  // the page's panels lie on any of them, and the band of open sky above the crest on a phone.
+  panels: () => {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const box = (pts) => {
+      const b = { x0: 1e9, y0: 1e9, x1: -1e9, y1: -1e9 };
+      for (const q of pts) {
+        _p.copy(q).project(camera);
+        const x = ((_p.x + 1) / 2) * w;
+        const y = ((1 - _p.y) / 2) * h;
+        b.x0 = Math.min(b.x0, x); b.x1 = Math.max(b.x1, x); b.y0 = Math.min(b.y0, y); b.y1 = Math.max(b.y1, y);
+      }
+      for (const k of Object.keys(b)) b[k] = Math.round(b[k]);
+      return b;
+    };
+    const tower = box(towerBox());
+    const lodge = box(lodgeBox());
+    const cloud = world.sky.frontBox ? world.sky.frontBox(camera, w, h) : null;
+    const shown = (el) => { for (let e = el; e && e !== document.documentElement; e = e.parentElement) { const st = getComputedStyle(e); if (e.hidden || st.display === 'none' || st.visibility === 'hidden' || Number(st.opacity) < 0.05) return false; } return true; };
+    const hits = (r, b) => b && r.left < b.x1 && r.right > b.x0 && r.top < b.y1 && r.bottom > b.y0;
+    const covered = [];
+    for (const id of [wideQuery.matches ? 'top' : 'dawnchip', 'bank', 'brief', 'bar', 'mute', 'menu', 'note', 'banner', 'result', 'introbody', 'lockup', 'summary', 'pause', 'help', 'credits', 'confirm']) {
+      const el = $(id);
+      const r = el.getBoundingClientRect();
+      if (r.width > 0 && shown(el) && (hits(r, tower) || hits(r, lodge) || hits(r, cloud))) covered.push(id);
+    }
+    const crest = box(crestPoints());
+    return { tower, lodge, cloud, covered, sky: { top: Math.round($('titlerow').getBoundingClientRect().bottom), crest: crest.y0 } };
+  },
   // where a cell is on the screen, in CSS pixels
   cellPoint: (i) => {
     const thick = i < START_CELLS ? SNOW_LOOK[game.S.state.snow[i]].thick : 0;

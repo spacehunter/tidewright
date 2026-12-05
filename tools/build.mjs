@@ -46,7 +46,7 @@ const banner = '/* Powder Keg. Includes three.js (c) 2010-2026 three.js authors,
 const script = banner + bundle.outputFiles[0].text;
 
 // ---- the styles ---------------------------------------------------------------------------------------
-// The three fonts go inside the stylesheet. As files of their own they are refused wherever the
+// The fonts (one face, two weights) go inside the stylesheet. As files of their own they are refused wherever the
 // page has no origin: in a sandboxed frame (how a jam may host an entry) and from a folder opened
 // straight off a disk (how it may be reviewed offline), a font file is a cross-origin request.
 const FONTS = [];
@@ -83,7 +83,8 @@ const html = page({
   style: '<link rel="stylesheet" href="style.css">',
   code: '<script src="game.js" defer></script>',
 });
-if (/(src|href)="(?!game\.js"|style\.css"|data:)/.test(html)) throw new Error('the page points at a file the build does not hold');
+// (a reference that starts with # points at a drawing inside the page itself)
+if (/(src|href)="(?!game\.js"|style\.css"|data:|#)/.test(html)) throw new Error('the page points at a file the build does not hold');
 
 // ---- licences and credits -------------------------------------------------------------------------------
 const { TITLE, MAKER } = await import(resolve(root, 'src/names.js'));
@@ -97,7 +98,7 @@ pictures are geometry, small textures and vector shapes made by its own code; al
 sound and music is synthesised in the browser as it plays. It ships no image, audio or
 model files, and no image or audio generation model made anything in it.
 
-Three works by others ship with it, each under the licence below.
+Two works by others ship with it, each under the licence below.
 
 ${rule}
 three.js r184 (inside game.js)
@@ -113,14 +114,6 @@ SIL Open Font License 1.1. Used in the game under the name "PK Sign".
 ${rule}
 
 ${read('vendor/fonts/BarlowCondensed-OFL.txt').trim()}
-
-${rule}
-Caveat, SemiBold (inside style.css, a Latin subset)
-Copyright 2014 The Caveat Project Authors (https://github.com/googlefonts/caveat)
-SIL Open Font License 1.1. Used in the game under the name "PK Hand".
-${rule}
-
-${read('vendor/fonts/Caveat-OFL.txt').trim()}
 `;
 
 // ---- write the folder -------------------------------------------------------------------------------------
