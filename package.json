@@ -2,13 +2,13 @@
   "name": "powder-keg-prototype",
   "private": true,
   "type": "module",
-  "description": "Powder Keg: plain playable prototype (rules + one flat web page)",
+  "description": "Powder Keg: avalanche control as a turn-based puzzle",
   "scripts": {
     "test": "node --test test/*.test.js",
     "bots": "node test/bots.js",
     "serve": "npx --yes serve -l 5179 .",
     "standalone": "node tools/make-standalone.js",
     "standalone:avalanche": "node tools/make-avalanche-standalone.js",
-    "e2e:avalanche": "node test/e2e/avalanche.mjs"
+    "e2e:season": "node test/e2e/season.mjs"
   }
 }

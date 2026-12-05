@@ -4,7 +4,7 @@
 
 import * as THREE from 'three';
 import { COLS, ROWS, STEEP, N, MOUNTAIN } from '../../src/rules.js';
-import { surfLift, surf } from './terrain.js';
+import { surfLift, surf, surfNormal } from './terrain.js';
 import { SNOW_LOOK } from './world.js';
 
 const SAFE = 0xdff3ff;
@@ -53,6 +53,39 @@ function ringTexture() {
   const g = c.getContext('2d');
   g.beginPath(); g.arc(64, 64, 52, 0, Math.PI * 2);
   g.lineWidth = 12; g.strokeStyle = '#ffffff'; g.stroke();
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+// four corner brackets: the frame of the keyboard's cursor and of the coach's mark
+function bracketTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  const corners = (width, colour) => {
+    g.strokeStyle = colour;
+    g.lineWidth = width;
+    g.lineCap = 'round';
+    g.lineJoin = 'round';
+    for (const [x, y, dx, dy] of [[12, 12, 1, 1], [116, 12, -1, 1], [12, 116, 1, -1], [116, 116, -1, -1]]) {
+      g.beginPath(); g.moveTo(x + dx * 30, y); g.lineTo(x, y); g.lineTo(x, y + dy * 30); g.stroke();
+    }
+  };
+  corners(16, 'rgba(14,22,60,0.85)');
+  corners(9, '#ffffff');
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function arrowTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d');
+  g.beginPath(); g.moveTo(8, 10); g.lineTo(56, 10); g.lineTo(32, 56); g.closePath();
+  g.fillStyle = '#ffe36b'; g.fill();
+  g.lineWidth = 6; g.lineJoin = 'round'; g.strokeStyle = '#1a2250'; g.stroke();
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
@@ -196,7 +229,54 @@ export function createPreview(scene, world) {
     world.highlight(null);
   };
 
+  // a frame lying on a start cell
+  const _n = new THREE.Vector3();
+  const _a = new THREE.Vector3();
+  const brackets = bracketTexture();
+  const frame = (colour, order) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 2.1), new THREE.MeshBasicMaterial({ map: brackets, color: colour, transparent: true, depthTest: false, depthWrite: false }));
+    m.renderOrder = order;
+    m.visible = false;
+    scene.add(m);
+    return m;
+  };
+  const lay = (m, cell, state) => {
+    m.visible = cell >= 0;
+    if (cell < 0) return;
+    const u = (cell % COLS) + 0.5;
+    const v = Math.floor(cell / COLS) + 0.5;
+    const lift = (cell < STEEP * COLS ? SNOW_LOOK[state.snow[cell]].thick : 0) + 0.1;
+    surfLift(u, v, lift, m.position);
+    surfNormal(u, v, _n);
+    m.up.copy(surf(u, v - 0.5, _a).sub(surf(u, v + 0.5, new THREE.Vector3())).normalize()); // its top edge is uphill
+    m.lookAt(_a.copy(m.position).add(_n));
+  };
+  // the keyboard's cursor
+  const cursor = frame(0xffffff, 25);
+  preview.setCursor = (cell, state) => lay(cursor, cell, state);
+  // the coach's mark: a yellow frame and an arrow bobbing over the cell
+  const mark = frame(0xffe36b, 24);
+  const arrow = new THREE.Sprite(new THREE.SpriteMaterial({ map: arrowTexture(), depthTest: false, depthWrite: false, transparent: true }));
+  arrow.renderOrder = 26;
+  arrow.visible = false;
+  arrow.scale.setScalar(0.8);
+  scene.add(arrow);
+  const arrowBase = new THREE.Vector3();
+  preview.marked = -1;
+  preview.setMark = (cell, state) => {
+    preview.marked = cell;
+    lay(mark, cell, state);
+    arrow.visible = cell >= 0;
+    if (cell >= 0) surfLift((cell % COLS) + 0.5, Math.floor(cell / COLS) + 0.5, SNOW_LOOK[state.snow[cell]].thick + 1.25, arrowBase);
+  };
+
   preview.update = (t) => {
+    if (mark.visible) {
+      const bob = 0.5 + 0.5 * Math.sin(t * 5);
+      arrow.position.copy(arrowBase);
+      arrow.position.y += 0.22 * bob;
+      mark.material.opacity = 0.65 + 0.35 * bob;
+    }
     if (!preview.shown) return;
     chevrons.offset.y = (t * 0.9) % 1;
     const beat = 0.5 + 0.5 * Math.sin(t * 6);

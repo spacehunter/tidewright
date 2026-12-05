@@ -70,13 +70,20 @@ const PISTE = {
   k: { color: 0x1b1f27, name: 'Black' },
 };
 
-// The light at four times of the morning; setTimeOfDay blends between them.
+// The light round the clock; setTimeOfDay blends between these. 0 is first light,
+// 1 noon, 1.5 dusk, 2 the middle of the night and 3 first light again.
 const SKY_KEYS = [
   { at: 0.0, el: 13, az: 34, sun: 0xff9a70, sunI: 1.9, sky: 0xa3a4ea, ground: 0xd9a9b0, hemiI: 2.3, top: 0x3d417c, horizon: 0xffb59c },
   { at: 0.4, el: 22, az: 30, sun: 0xffc392, sunI: 2.1, sky: 0xa9bbee, ground: 0xd6b9b0, hemiI: 2.0, top: 0x5676bf, horizon: 0xffd7b4 },
   { at: 0.7, el: 35, az: 24, sun: 0xffe6c6, sunI: 2.3, sky: 0xb4cdf5, ground: 0xd3d3da, hemiI: 1.6, top: 0x4d8ad8, horizon: 0xdcecff },
   { at: 1.0, el: 62, az: 8, sun: 0xffffff, sunI: 2.5, sky: 0xbcd9ff, ground: 0xe6eefc, hemiI: 1.15, top: 0x2c7be0, horizon: 0xcfe5ff },
+  { at: 1.5, el: 15, az: -58, sun: 0xff9f7a, sunI: 1.5, sky: 0x8c95dc, ground: 0xa99bc4, hemiI: 1.55, top: 0x2f3a7c, horizon: 0xf0a08c },
+  { at: 1.85, el: 30, az: -40, sun: 0x93a9ff, sunI: 0.62, sky: 0x50609f, ground: 0x363d68, hemiI: 1.25, top: 0x0c1232, horizon: 0x2a3566 },
+  { at: 2.5, el: 34, az: -8, sun: 0x93a9ff, sunI: 0.62, sky: 0x50609f, ground: 0x363d68, hemiI: 1.25, top: 0x0c1232, horizon: 0x2a3566 },
+  { at: 2.8, el: 14, az: 30, sun: 0xc79ad0, sunI: 1.0, sky: 0x7d83cc, ground: 0x8a7fa8, hemiI: 1.8, top: 0x232a63, horizon: 0xb98fa8 },
+  { at: 3.0, el: 13, az: 34, sun: 0xff9a70, sunI: 1.9, sky: 0xa3a4ea, ground: 0xd9a9b0, hemiI: 2.3, top: 0x3d417c, horizon: 0xffb59c },
 ];
+export const DAY = { dawn: 0, noon: 1, dusk: 1.5, night: 2.15, nextDawn: 3 };
 
 export function createWorld(scene) {
   const world = {};
@@ -102,6 +109,25 @@ export function createWorld(scene) {
   sky.renderOrder = -10;
   scene.add(sky);
 
+  // stars, for the nights between the dawns
+  const stars = (() => {
+    const sr = rng(77);
+    const pts = [];
+    for (let k = 0; k < 220; k++) {
+      const a = sr() * Math.PI * 2;
+      const h = 0.12 + sr() * 0.85;
+      const r = Math.sqrt(1 - h * h);
+      pts.push(Math.cos(a) * r * 215, h * 215, Math.sin(a) * r * 215);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+    const points = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xffffff, size: 1.6, sizeAttenuation: false, transparent: true, opacity: 0, fog: false, depthWrite: false }));
+    points.renderOrder = -9;
+    points.visible = false;
+    scene.add(points);
+    return points;
+  })();
+
   const cA = new THREE.Color();
   const cB = new THREE.Color();
   const mix = (a, b, t, out) => out.set(a).lerp(cB.set(b), t);
@@ -109,7 +135,7 @@ export function createWorld(scene) {
   world.sunColor = new THREE.Color();
   world.tod = -1;
   world.setTimeOfDay = (tod) => {
-    tod = Math.min(1, Math.max(0, tod));
+    tod = Math.min(3, Math.max(0, tod));
     if (Math.abs(tod - world.tod) < 0.0005) return;
     world.tod = tod;
     let k = 0;
@@ -140,6 +166,10 @@ export function createWorld(scene) {
     }
     col.needsUpdate = true;
     world.horizon = horizon;
+    // how dark it is: 0 by day, 1 in the middle of the night
+    world.dark = smooth(1.5, 1.85, tod) * (1 - smooth(2.5, 3, tod));
+    stars.material.opacity = world.dark * 0.9;
+    stars.visible = world.dark > 0.02;
     if (world.onLight) world.onLight();
   };
 
@@ -297,6 +327,22 @@ export function createWorld(scene) {
       if (state > 0) shapeSlab(s);
     }
   };
+  // a slab part-way between two states: the storm loading a cell, k from 0 to 1
+  world.blendSlab = (i, from, to, k) => {
+    const s = slabs[i];
+    const A = SNOW_LOOK[from];
+    const B = SNOW_LOOK[to];
+    s.state = k >= 0.6 ? to : from;
+    s.thick = lerp(A.thick, B.thick, k);
+    s.gape = 0.03;
+    s.mesh.visible = s.thick > 0.004;
+    s.crack.visible = to === 2 && k >= 0.85;
+    // fresh snow on a bare slope takes its colour as it deepens
+    s.mat.color.set(A.color).lerp(cB.set(B.color), from === 0 ? Math.min(1, k * 2.5) : k);
+    s.mat.emissive.set(A.glow).lerp(cB.set(B.glow), k);
+    s.lit = 0;
+    if (s.mesh.visible) shapeSlab(s);
+  };
   world.hideSlab = (i) => { slabs[i].mesh.visible = false; slabs[i].crack.visible = false; slabs[i].state = 0; };
   // the fracture opening across the primed band just before it lets go
   world.gapeCracks = (amount) => {
@@ -444,6 +490,8 @@ export function createWorld(scene) {
     world.treesDirty = true;
     world.shakeTrees = (cell, amount) => { for (const t of trees) if (t.cell === cell) t.shake = Math.max(t.shake, amount); };
     world.flattenTrees = (cell) => { for (const t of trees) if (t.cell === cell) { t.falling = true; t.shake = 0.6; } };
+    // are the trees of a forest cell lying flat? (for the tests)
+    world.treesDown = (cell) => trees.filter((t) => t.cell === cell).every((t) => t.falling || t.fall >= 1);
     world.resetTrees = (forest) => { for (const t of trees) { t.shake = 0; t.falling = false; t.fall = forest[t.cell] ? 0 : 1; } world.treesDirty = true; };
   }
 
@@ -478,7 +526,24 @@ export function createWorld(scene) {
     const windows = new THREE.Mesh(mergeParts(win), new THREE.MeshBasicMaterial({ color: 0xffd27a }));
     windows.position.copy(at);
     scene.add(windows);
-    world.lodge = { mesh: lodge, windows, pos: at, cell: i };
+    const lodgeState = { mesh: lodge, windows, pos: at, cell: i, wreck: 0, wrecked: false };
+    const pose = () => {
+      const w = lodgeState.wreck;
+      const k = 1 - (1 - w) * (1 - w);
+      for (const m of [lodge, windows]) {
+        m.position.set(at.x + 0.12 * k, at.y - 0.42 * k, at.z + 0.34 * k);
+        m.rotation.set(0.48 * k, 0.16 * k, 0.24 * k);
+      }
+    };
+    lodgeState.hit = () => { lodgeState.wrecked = true; };
+    lodgeState.set = (wrecked) => { lodgeState.wrecked = wrecked; lodgeState.wreck = wrecked ? 1 : 0; pose(); };
+    lodgeState.update = (dt) => {
+      const goal = lodgeState.wrecked ? 1 : 0;
+      if (lodgeState.wreck === goal) return;
+      lodgeState.wreck = goal ? Math.min(1, lodgeState.wreck + dt * 2.4) : 0;
+      pose();
+    };
+    world.lodge = lodgeState;
   }
 
   // ---- the lift ----------------------------------------------------------------------------
@@ -668,6 +733,16 @@ export function createWorld(scene) {
     };
     lift.hit = () => { if (!lift.down) { lift.down = true; lift.fallT = 0; } }; // struck: it stops and leans
     lift.fall = () => { if (lift.down && !lift.falling) { lift.falling = true; lift.goT = 0; } }; // and then it goes over
+    // down at once, with no fall to watch: a dawn that starts with the lift out
+    lift.setDown = () => {
+      lift.down = true; lift.falling = true; lift.fallT = 1; lift.goT = 4; lift.speed = 0;
+      lift.sag = [1.7, 2.76, 0.58];
+      tower.quaternion.setFromAxisAngle(fallAxis, 1.42);
+      lift.towerTop.set(0, TOWER_H, 0).applyQuaternion(tower.quaternion).add(towerBase);
+      nodes[1].copy(lift.towerTop);
+      for (const c of lift.chairs) c.tilt = 1.2;
+      lift.cableDirty = true;
+    };
     lift.reset = () => {
       lift.down = false; lift.falling = false; lift.fallT = 0; lift.goT = 0; lift.speed = 1;
       lift.sag = [0.1, 0.16, 0.08];
@@ -689,8 +764,10 @@ export function createWorld(scene) {
       const pulse = s.state === 2 ? 0.75 + 0.5 * (0.5 + 0.5 * Math.sin(t * 3.2 + s.c * 0.7)) : 1;
       s.mat.emissiveIntensity = pulse + s.lit * (0.9 + 0.5 * Math.sin(t * 7));
     }
-    // the lodge windows glow at first light and pale by noon
-    world.lodge.windows.material.color.setRGB(1, 0.82, 0.48).multiplyScalar(lerp(1.5, 0.75, world.tod));
+    // the lodge windows glow at first light and at night and pale by noon; a wrecked lodge is dark
+    world.lodge.update(dt);
+    const day = world.tod <= 1 ? world.tod : 1 - Math.min(1, (world.tod - 1) * 2);
+    world.lodge.windows.material.color.setRGB(1, 0.82, 0.48).multiplyScalar(lerp(1.5, 0.75, Math.max(0, day)) * (1 - world.lodge.wreck));
   };
 
   world.setTimeOfDay(0);

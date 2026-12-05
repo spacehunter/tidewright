@@ -4,44 +4,100 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#2b2f5e">
-<title>Powder Keg: one dawn</title>
+<title>Powder Keg</title>
 <link rel="stylesheet" href="style.css">
 <script type="importmap">{ "imports": { "three": "../vendor/three/three.module.min.js" } }</script>
 </head>
-<body>
+<body class="intro">
 <canvas id="view" aria-label="The mountain"></canvas>
 <div id="white"></div>
 <div id="flash"></div>
 
 <header id="top">
-  <p id="goal">Three charges. Make the noon slide stop short of the lift.</p>
+  <div id="titlerow">
+    <h1 id="dawnno">Dawn 1 <small>of 12</small></h1>
+    <span id="bank" aria-label="Banked so far">$0k</span>
+  </div>
+  <p id="goal"></p>
   <p id="status" aria-live="polite"></p>
 </header>
 
-<button id="mute" type="button" aria-label="Mute sound" aria-pressed="false">
-  <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
-    <path d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z" fill="currentColor"/>
-    <g id="mute-on" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
-      <path d="M15.2 9.2a4 4 0 0 1 0 5.6"/><path d="M17.6 6.8a7.4 7.4 0 0 1 0 10.4"/>
-    </g>
-    <g id="mute-off" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-      <path d="M15.5 9.5l5 5"/><path d="M20.5 9.5l-5 5"/>
-    </g>
-  </svg>
-</button>
+<div id="tools">
+  <button id="restart" type="button" aria-label="Start the season again" title="Start the season again (R)">
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M5 12a7 7 0 1 0 2.2-5.1"/><path d="M4.5 4.5v4h4"/>
+    </svg>
+  </button>
+  <button id="mute" type="button" aria-label="Mute sound" aria-pressed="false" title="Sound (M)">
+    <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
+      <path d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z" fill="currentColor"/>
+      <g id="mute-on" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+        <path d="M15.2 9.2a4 4 0 0 1 0 5.6"/><path d="M17.6 6.8a7.4 7.4 0 0 1 0 10.4"/>
+      </g>
+      <g id="mute-off" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <path d="M15.5 9.5l5 5"/><path d="M20.5 9.5l-5 5"/>
+      </g>
+    </svg>
+  </button>
+</div>
+
+<p id="banner" aria-live="polite"></p>
 
 <div id="bar">
-  <div id="charges" role="img" aria-label="3 charges left"><i></i><i></i><i></i><span>charges</span></div>
-  <button id="noon" type="button"><b>Noon</b><span>the red lets go</span></button>
+  <div id="viewrow">
+    <p id="forecast"></p>
+    <button id="noonview" type="button" class="toggle" aria-pressed="false">Noon view<kbd>V</kbd></button>
+    <button id="tomorrow" type="button" class="toggle" aria-pressed="false">Tomorrow<kbd>T</kbd></button>
+  </div>
+  <div id="firerow">
+    <div id="charges" role="img" aria-label="3 charges left"><i></i><i></i><i></i><span>charges</span></div>
+    <button id="retrydawn" type="button">Retry<kbd>R</kbd></button>
+    <button id="noon" type="button"><b>Noon</b><span>the red lets go</span><kbd>N</kbd></button>
+  </div>
+  <p id="keys">Arrows move over the slope &middot; Enter fires &middot; Esc clears</p>
 </div>
 
 <section id="result" aria-live="polite">
   <h2 id="headline"></h2>
   <p id="detail"></p>
   <ul id="runs"></ul>
+  <p id="lesson"></p>
   <div id="resultrow">
     <p id="total"></p>
     <button id="retry" type="button">Retry</button>
+    <button id="next" type="button">Next dawn</button>
+  </div>
+</section>
+
+<section id="intro" class="card" aria-labelledby="introtitle">
+  <h1 id="introtitle">Powder Keg</h1>
+  <p class="lead">You keep a ski resort safe from avalanches.</p>
+  <p>Each dawn you get <b>three charges</b>. A charge brings loaded snow down as a slide, and you see where it will run before you fire. At <b>noon</b> the red snow comes down by itself.</p>
+  <p>A slide that reaches a run closes it for the day. The lift: two days with no income. <b>The lodge: the season is over.</b></p>
+  <p id="saved" hidden></p>
+  <div class="buttons">
+    <button id="continue" type="button" class="primary" hidden>Continue</button>
+    <button id="start" type="button" class="primary">Start the season</button>
+  </div>
+  <p class="small">Twelve dawns. The first three teach and can be played again. Sound starts with your first tap.</p>
+</section>
+
+<section id="summary" class="card" aria-labelledby="sumtitle">
+  <h1 id="sumtitle"></h1>
+  <p id="sumbank"></p>
+  <p id="sumnote"></p>
+  <ol id="sumdays"></ol>
+  <div class="buttons">
+    <button id="again" type="button" class="primary">Play again</button>
+  </div>
+</section>
+
+<section id="confirm" class="card" aria-labelledby="confirmtitle">
+  <h2 id="confirmtitle">Start the season again?</h2>
+  <p>This season&rsquo;s progress is erased and you begin at Dawn 1.</p>
+  <div class="buttons">
+    <button id="confirm-no" type="button">Keep playing</button>
+    <button id="confirm-yes" type="button" class="primary">Start again</button>
   </div>
 </section>
 

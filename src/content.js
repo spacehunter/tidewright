@@ -55,6 +55,17 @@ export const RUN = {
   bestBank: 22,
 };
 
+// The season of the game: twelve dawns. Dawn 1 and Dawn 2 are fixed boards; Dawn 3
+// is fixed too, and from it the mountain carries over to Dawn 12. The storms are
+// the ones season 18 of the checked model drew (seed 18; see seasonStorms in
+// season.js): storms[k] falls on the night after Dawn 3 + k. The document's
+// Dawn 6 and Dawn 8 are this season, reached by careful play.
+export const SEASON = {
+  dawns: 12,
+  seed: 18,
+  storms: ['WW', 'RG', 'A', 'RG', 'A', 'WW+CF', 'LO', 'EW+LO', 'WW'],
+};
+
 export const teachingState = (dawn) => stateFromRows(dawn.rows);
 export const runStartState = () => stateFromRows(RUN.start.rows, RUN.start);
 
@@ -66,6 +77,28 @@ const STORM_TEXT = {
   CF: 'Face (C, B2, D2)',
   A: 'everywhere',
 };
+
+// the same without cell names, for the mountain that carries no labels
+const STORM_WORDS = {
+  WW: 'west wind loads the east side',
+  EW: 'east wind loads the west side',
+  RG: 'ridge storm on the top two rows',
+  LO: 'low storm on the bottom two rows',
+  CF: 'snow on the Face',
+  A: 'the dump, snow everywhere',
+};
+
+// a few words for the forecast line: the flakes on the mountain show the cells
+const STORM_SHORT = { WW: 'west wind', EW: 'east wind', RG: 'ridge storm', LO: 'low storm', CF: 'snow on the Face', A: 'the dump' };
+export function stormShort(kind) {
+  if (!kind || kind === '0') return 'clear';
+  return kind.split('+').map((part) => STORM_SHORT[part]).join(' + ');
+}
+
+export function stormWords(kind) {
+  if (!kind || kind === '0') return 'a clear night';
+  return kind.split('+').map((part) => STORM_WORDS[part]).join(', and ');
+}
 
 export function stormText(kind) {
   if (!kind || kind === '0') return 'clear';
